@@ -606,6 +606,11 @@ async def test_live_harness_audits_guided_decisions_edges_and_exports_rl_dataset
         del val
         return _ToolOut(result="verified")
 
+    @tool(name="archive_lookup", description="Cold archive lookup", lazy_load=True)
+    async def archive_lookup(_ctx: ToolCallContext, val: _QueryInput) -> _ToolOut:
+        del val
+        return _ToolOut(result="archived")
+
     audit_store = InMemoryAuditStore()
     graph = _sample_two_tool_graph()
     client = _ScriptedGuidedModelClient()
@@ -613,7 +618,7 @@ async def test_live_harness_audits_guided_decisions_edges_and_exports_rl_dataset
     harness = AgentHarness(
         model="test-model",
         model_client=client,  # type: ignore[arg-type]
-        tools=[search_kb, verify_facts],
+        tools=[search_kb, verify_facts, archive_lookup],
         procedural_guidance=ProceduralGuidanceConfig(graph=graph, hops=2, window=3),
         procedural_graph_version_id="ver-123",
         audit_sink=audit_store,
@@ -622,6 +627,7 @@ async def test_live_harness_audits_guided_decisions_edges_and_exports_rl_dataset
                 "account": "acc1",
                 "agent_id": "cfo-agent",
                 "workflow_id": "finance",
+                "task_description": "Assess enterprise cash runway and financial solvency.",
             }
         },
     )
@@ -649,6 +655,28 @@ async def test_live_harness_audits_guided_decisions_edges_and_exports_rl_dataset
     assert traj.episode.graph_version_id == "ver-123"
     assert traj.episode.graph_fingerprint == graph.fingerprint
     assert traj.episode.reward == 1.0
+    assert (
+        traj.episode.metadata["task_description"]
+        == "Assess enterprise cash runway and financial solvency."
+    )
+    assert "archive_lookup" in traj.episode.metadata["available_tools"]
+    assert traj.episode.metadata["lazy_tools"] == ["archive_lookup"]
+    lazy_entry = next(
+        item
+        for item in traj.episode.metadata["tool_catalog"]
+        if item["name"] == "archive_lookup"
+    )
+    assert lazy_entry == {
+        "name": "archive_lookup",
+        "description": "Cold archive lookup",
+        "lazy_load": True,
+    }
+    stored_events = [ev async for ev in harness.history()]
+    assert all(
+        ev.metadata.get("task_description")
+        == "Assess enterprise cash runway and financial solvency."
+        for ev in stored_events
+    )
 
     tool_decisions = [d for d in traj.decisions if d.decision_type == "tool_call"]
     assert [d.action_name for d in tool_decisions] == ["search_kb", "verify_facts"]
@@ -907,14 +935,46 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         assert diff_resp.status_code == 200
         assert [n["id"] for n in diff_resp.json()["added_nodes"]] == ["lookup"]
 
-        # 4) Verify AgentManager.get_agent_config() automatically wires active ProceduralGraph!
+        # 4) Verify AgentManager.get_agent_config() automatically wires active ProceduralGraph + description!
         runtime_cfg = await manager.get_agent_config(
             "acc", "ag1", workflow_id="default"
         )
+        assert runtime_cfg.description == "Default workflow"
         assert runtime_cfg.procedural_guidance is not None
         assert runtime_cfg.procedural_guidance.hops == 2
         assert runtime_cfg.procedural_guidance.window == 4
         assert runtime_cfg.procedural_graph_version_id == v2_id
+
+        # Verify HarnessAgent propagates workflow description (`task_description`) to both storage events & AuditEpisode
+        from hyperforge.engine import main as engine_main
+        from hyperforge.harness_sdk import InMemoryHarnessStorage
+
+        mem_storage = InMemoryHarnessStorage()
+        mem_audit = InMemoryAuditStore()
+        await engine_main(
+            retrieval_config=hyperforge.harness.HarnessAgentConfig(
+                execution_mode="code",
+                description="Resolve billing disputes accurately.",
+                workflow_code="output('Dispute resolved')\n",
+            ),
+            question="Check dispute #7",
+            session_id="billing-sess-1",
+            storage=mem_storage,
+            audit_sink=mem_audit,
+        )
+        persisted_evs = [ev async for ev in mem_storage.iter_events("billing-sess-1")]
+        assert persisted_evs
+        assert all(
+            ev.metadata.get("task_description")
+            == "Resolve billing disputes accurately."
+            for ev in persisted_evs
+        )
+        audited_eps = await mem_audit.query_episodes()
+        assert len(audited_eps) == 1
+        assert (
+            audited_eps[0].episode.metadata["task_description"]
+            == "Resolve billing disputes accurately."
+        )
 
         # 5) Record an audited episode in PostgresHarnessAuditStore, attach reward via API, and export JSONL
         from hyperforge.harness_sdk.audit import (

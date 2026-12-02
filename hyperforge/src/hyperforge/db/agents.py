@@ -1047,10 +1047,13 @@ class AgentManager:
             harness_settings["procedural_guidance"] = pg_cfg
             harness_settings["procedural_graph_version_id"] = pg_ver.id
 
+        task_desc = workflow_row["description"] or agent_row["description"]
+
         return HarnessAgentConfig.model_validate(
             {
                 "execution_mode": execution_mode,
                 "model": model_id,
+                "description": task_desc,
                 "workflow_code": workflow_row["workflow_code"],
                 "toolkits": toolkits,
                 "drivers": drivers,

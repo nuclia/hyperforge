@@ -100,14 +100,17 @@ class HarnessAgent:
             "rules": [rule for rule in rules_list if rule is not None],
             "user_info": dict(memory.session.user_info),
         }
+        conv_metadata: dict[str, Any] = {
+            "account": self.account,
+            "agent_id": memory.get_agent_id(),
+            "workflow_id": memory.get_workflow_id(),
+            "question_id": memory.original_question_uuid,
+        }
+        if self.config.description:
+            conv_metadata["task_description"] = self.config.description
         execution_context: dict[str, Any] = {
             "user_id": memory.session.user_info.get("id", "system"),
-            "conversation_metadata": {
-                "account": self.account,
-                "agent_id": memory.get_agent_id(),
-                "workflow_id": memory.get_workflow_id(),
-                "question_id": memory.original_question_uuid,
-            },
+            "conversation_metadata": conv_metadata,
             "memory": memory,
             "manager": manager,
             "drivers": manager.drivers,

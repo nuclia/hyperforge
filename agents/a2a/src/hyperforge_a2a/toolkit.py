@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, cast
 from uuid import uuid4
 
@@ -10,12 +10,14 @@ from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessContextType,
+    HarnessEventType,
     HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
     tool,
 )
+from hyperforge.interaction import Feedback
 from hyperforge.models import Chunk, Context
 from hyperforge.toolkits.common import (
     RetrievalOutput,
@@ -25,13 +27,46 @@ from hyperforge.toolkits.common import (
 from pydantic import BaseModel, Field
 
 from .client import (
+    RemoteFeedbackRequest,
     ResponseTextAccumulator,
     build_feedback_request,
     build_send_request,
     extract_feedback_request,
+    extract_steps_from_stream_response,
     raise_for_terminal_task_error,
 )
 from .driver import A2ADriver
+
+
+def build_feedback_data(remote: RemoteFeedbackRequest) -> dict[str, str]:
+    """Build local correlation data linking a relayed feedback request to its remote A2A task."""
+    return {
+        "a2a_task_id": remote.task_id,
+        "a2a_context_id": remote.context_id,
+        "a2a_feedback_id": remote.feedback_id,
+        "a2a_request_id": remote.request_id,
+    }
+
+
+def build_local_feedback(
+    remote: RemoteFeedbackRequest,
+    *,
+    local_request_id: str,
+    module: str = "a2a",
+    agent_id: str = "a2a",
+    timeout_ms: int = 60_000,
+) -> Feedback:
+    """Create a local `Feedback` model for a relayed remote A2A `input-required` request."""
+    return Feedback(
+        request_id=local_request_id,
+        feedback_id=uuid4().hex,
+        question=remote.question,
+        module=module,
+        agent_id=agent_id,
+        data=build_feedback_data(remote),
+        timeout_ms=timeout_ms,
+        response_schema=remote.response_schema,
+    )
 
 
 class A2ASendInput(BaseModel):
@@ -51,9 +86,24 @@ class A2AToolkitConfig(ToolkitConfig):
         title="A2A driver identifier",
         description="Identifier of the configured A2A gRPC driver.",
     )
-    remote_workflow_id: str = Field(default="default")
-    extra_metadata: dict[str, str] = Field(default_factory=dict)
-    valid_headers: list[str] = Field(default_factory=list)
+    remote_workflow_id: str = Field(
+        default="default",
+        title="Remote workflow id",
+        description="'workflow_id' routing metadata sent to the remote A2A agent.",
+    )
+    extra_metadata: dict[str, str] = Field(
+        default_factory=dict,
+        title="Extra metadata",
+        description="Additional metadata forwarded to the remote A2A message.",
+    )
+    valid_headers: list[str] = Field(
+        default_factory=list,
+        title="Valid headers to forward to the remote A2A agent",
+        description=(
+            "Request headers allowed for delegation. 'authorization' is sent as "
+            "A2A transport authentication and is never included in message metadata."
+        ),
+    )
 
 
 @toolkit(
@@ -76,6 +126,29 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             raw.update(ctx_headers)
         return raw
 
+    def _authorization(self, headers: Mapping[str, str]) -> str | None:
+        if "authorization" in self.config.valid_headers:
+            return headers.get("authorization")
+        return None
+
+    def _build_metadata(
+        self,
+        headers: Mapping[str, str],
+        extra_metadata: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        forwarded_headers = {
+            h: headers[h]
+            for h in self.config.valid_headers
+            if h != "authorization" and h in headers
+        }
+        metadata: dict[str, Any] = {"workflow_id": self.config.remote_workflow_id}
+        if forwarded_headers:
+            metadata["headers"] = forwarded_headers
+        metadata.update(self.config.extra_metadata)
+        if extra_metadata:
+            metadata.update(extra_metadata)
+        return metadata
+
     def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
@@ -95,21 +168,8 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             driver = cast(A2ADriver, drv)
 
             all_headers = self._extract_headers(call_context)
-            authorization = (
-                all_headers.get("authorization")
-                if "authorization" in cfg.valid_headers
-                else None
-            )
-            forwarded_headers = {
-                h: all_headers[h]
-                for h in cfg.valid_headers
-                if h != "authorization" and h in all_headers
-            }
-            metadata: dict[str, Any] = {"workflow_id": cfg.remote_workflow_id}
-            if forwarded_headers:
-                metadata["headers"] = forwarded_headers
-            metadata.update(cfg.extra_metadata)
-            metadata.update(value.extra_metadata)
+            authorization = self._authorization(all_headers)
+            metadata = self._build_metadata(all_headers, value.extra_metadata)
 
             accumulator = ResponseTextAccumulator()
             client = await driver.client(authorization=authorization)
@@ -130,6 +190,8 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
                                         response_schema=remote_fb.response_schema,
                                         timeout_ms=driver.config.read_timeout_seconds
                                         * 1000,
+                                        module="a2a",
+                                        data=build_feedback_data(remote_fb),
                                     )
                                 )
                                 if user_reply is None or not user_reply.strip():
@@ -140,6 +202,18 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
                                     user_reply, remote_fb
                                 )
                                 break
+                            for step in extract_steps_from_stream_response(response):
+                                await call_context.harness.emit(
+                                    HarnessEventType.WORKFLOW_STEP,
+                                    {
+                                        "module": step.module or "a2a",
+                                        "title": step.title or "A2A step",
+                                        "agent_path": step.agent_path
+                                        or "/harness/tool/a2a",
+                                        "value": step.value,
+                                        "reason": step.reason,
+                                    },
+                                )
                             accumulator.add(response)
                         request = continuation
             except TimeoutError as exc:
@@ -195,4 +269,6 @@ __all__ = [
     "A2ASendInput",
     "A2AToolkit",
     "A2AToolkitConfig",
+    "build_feedback_data",
+    "build_local_feedback",
 ]

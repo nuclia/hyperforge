@@ -33,6 +33,7 @@ from hyperforge.prompts import PromptConfig
 class HarnessAgentConfig(BaseModel):
     execution_mode: Literal["loop", "code"] = "loop"
     model: str = ""
+    description: str | None = None
     workflow_code: str | None = None
     agents: list[AgentConfig] = Field(default_factory=list)
     toolkits: list[ToolkitConfig] = Field(default_factory=list)

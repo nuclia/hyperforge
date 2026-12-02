@@ -188,6 +188,7 @@ class StaticAgentManager:
             return HarnessAgentConfig.model_validate(
                 {
                     "execution_mode": compiled["execution_mode"],
+                    "description": workflow.description or agent_config.description,
                     "workflow_code": compiled["workflow_code"],
                     "toolkits": compiled["toolkits"],
                     "drivers": agent_config.drivers,
@@ -204,6 +205,7 @@ class StaticAgentManager:
         return HarnessAgentConfig(
             execution_mode=exec_mode,
             model=model_id,
+            description=workflow.description or agent_config.description,
             workflow_code=workflow.workflow_code,
             toolkits=workflow.toolkits,
             drivers=agent_config.drivers,

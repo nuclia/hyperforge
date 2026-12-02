@@ -9,7 +9,6 @@ import socket
 from concurrent import futures
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
-from types import SimpleNamespace
 from uuid import uuid4
 
 import grpc
@@ -21,16 +20,15 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-from hyperforge_a2a.agent import A2AClientAgent
 from hyperforge_a2a.client import (
     build_grpc_client,
     build_send_request,
     collect_text_from_stream_response,
     extract_steps_from_stream_response,
 )
-from hyperforge_a2a.config import A2AAgentConfig
 from hyperforge_a2a.config_driver import A2ADriverConfig, A2AInnerConfig
 from hyperforge_a2a.driver import A2ADriver
+from hyperforge_a2a.toolkit import A2AToolkit, A2AToolkitConfig
 from nuclia_models.predict.generative_responses import GenerativeFullResponse
 from redis.asyncio import Redis
 
@@ -41,10 +39,12 @@ from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import RedisA2ATaskStore
 from hyperforge.broker.local import LocalBroker
 from hyperforge.configure import load_all_configurations, scan
+from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.interaction import AnswerOperation, AragAnswer, Feedback
+from hyperforge.llm import NoopNuaClient
 from hyperforge.manager import Manager
 from hyperforge.memory.memory import NoMemorySessionMemory
-from hyperforge.models import MemoryConfig, Step
+from hyperforge.models import Context, MemoryConfig, Step
 from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.server.cache import NoCache
 from hyperforge.server.session import SessionManager
@@ -53,18 +53,33 @@ from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
 
 
-async def _a2a_client(endpoint: str, **config):
+async def _a2a_harness_client(
+    endpoint: str, *, feedback_enabled: bool = False, **config
+) -> tuple[HarnessAgent, Manager]:
     source = "remote-a2a"
-    client_agent = await A2AClientAgent.from_config(
-        A2AAgentConfig(source=source, **config)
+    tk = await A2AToolkit.from_config(
+        A2AToolkitConfig(source=source, namespace="a2a_remote", **config)
     )
-    driver = A2ADriver(
+    harness_cfg = HarnessAgentConfig(
+        execution_mode="code",
+        feedback_enabled=feedback_enabled,
+        workflow_code=(
+            "res = a2a_remote__a2a_send(question=question)\n"
+            "ctxs = res.get('contexts', [])\n"
+            "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
+            "output({'answer': ans, 'contexts': ctxs})\n"
+        ),
+    )
+    agent = HarnessAgent(harness_cfg, agents=[], toolkits=[tk])
+    manager = Manager()
+    manager.nua = NoopNuaClient()
+    manager.drivers[source] = A2ADriver(
         name="Remote A2A",
         provider="a2a",
         config=A2AInnerConfig(endpoint=endpoint),
         allow_private_network_endpoints=True,
     )
-    return client_agent, SimpleNamespace(drivers={source: driver})
+    return agent, manager
 
 
 class _FakeContext:
@@ -424,7 +439,7 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
     )
 
     try:
-        client_agent, manager = await _a2a_client(
+        client_agent, manager = await _a2a_harness_client(
             f"127.0.0.1:{port}",
             id="local-a2a-client",
             remote_workflow_id="deterministic-workflow",
@@ -442,11 +457,8 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
             headers={"authorization": "test-header-value"},
         )
 
-        context = await client_agent.a2a_query(
-            "Run the deterministic workflow",
-            memory,
-            manager=manager,  # type: ignore[arg-type]
-        )
+        await client_agent(memory, manager)
+        context: Context = memory.contexts[0]
     finally:
         await server.stop(grace=1)
 
@@ -525,12 +537,26 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
     )
 
     try:
-        client_agent = await A2AClientAgent.from_config(
-            A2AAgentConfig(
+        tk = await A2AToolkit.from_config(
+            A2AToolkitConfig(
                 source="remote-a2a",
+                namespace="a2a_remote",
                 id="local-a2a-client",
                 remote_workflow_id=workflow_id,
             )
+        )
+        client_agent = HarnessAgent(
+            HarnessAgentConfig(
+                execution_mode="code",
+                workflow_code=(
+                    "res = a2a_remote__a2a_send(question=question)\n"
+                    "ctxs = res.get('contexts', [])\n"
+                    "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
+                    "output({'answer': ans, 'contexts': ctxs})\n"
+                ),
+            ),
+            agents=[],
+            toolkits=[tk],
         )
         monkeypatch.setattr("hyperforge.manager.get_driver_klass", lambda _: A2ADriver)
         manager = await Manager.from_config(
@@ -542,7 +568,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
                     config=A2AInnerConfig(endpoint=f"127.0.0.1:{port}"),
                 )
             ],
-            nua=None,  # type: ignore[arg-type]
+            nua=NoopNuaClient(),
             allow_private_network_endpoints=True,
         )
         session = NoMemorySessionMemory(
@@ -554,11 +580,8 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
         session.init("local-a2a-session")
         memory = session.start_question("Is the A2A release ready?")
 
-        context = await client_agent.a2a_query(
-            "Is the A2A release ready?",
-            memory,
-            manager=manager,
-        )
+        await client_agent(memory, manager)
+        context = memory.contexts[0]
     finally:
         await server.stop(grace=1)
         await worker.finalize()
@@ -743,7 +766,9 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
     )
 
     try:
-        client_agent, manager = await _a2a_client(f"127.0.0.1:{port}", id="a2a-client")
+        client_agent, manager = await _a2a_harness_client(
+            f"127.0.0.1:{port}", feedback_enabled=True, id="a2a-client"
+        )
         session = NoMemorySessionMemory(
             MemoryConfig(), "client-agent", "default", cache=NoCache()
         )
@@ -765,11 +790,8 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
             )
 
         memory.set_feedback_fn(answer_feedback)
-        context = await client_agent.a2a_query(
-            "Find sales data",
-            memory,
-            manager=manager,  # type: ignore[arg-type]
-        )
+        await client_agent(memory, manager)
+        context = memory.contexts[0]
     finally:
         await server.stop(grace=1)
 

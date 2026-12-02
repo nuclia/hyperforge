@@ -799,19 +799,23 @@ class AgentHarness:
         question: str,
         response_schema: dict[str, Any],
         timeout_ms: int,
+        module: str | None = None,
+        data: dict[str, Any] | None = None,
     ) -> str | None:
         request_id = uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         self.feedback_requests[request_id] = future
-        await self.emit(
-            HarnessEventType.FEEDBACK_REQUESTED,
-            {
-                "request_id": request_id,
-                "question": question,
-                "response_schema": response_schema,
-                "timeout_ms": timeout_ms,
-            },
-        )
+        payload: dict[str, Any] = {
+            "request_id": request_id,
+            "question": question,
+            "response_schema": response_schema,
+            "timeout_ms": timeout_ms,
+        }
+        if module is not None:
+            payload["module"] = module
+        if data is not None:
+            payload["data"] = dict(data)
+        await self.emit(HarnessEventType.FEEDBACK_REQUESTED, payload)
         try:
             return await asyncio.wait_for(future, timeout=timeout_ms / 1000)
         except TimeoutError:
@@ -888,11 +892,30 @@ class AgentHarness:
                 "code" if payload.get("mode") == "code" else "loop"
             )
             try:
+                all_tools = (
+                    list(self.iter_tools(include_inactive=True))
+                    if event_type == HarnessEventType.TURN_STARTED
+                    else []
+                )
+                tool_catalog = [
+                    {
+                        "name": t.name,
+                        "description": (
+                            t.description_factory(self)
+                            if t.description_factory is not None
+                            else t.description
+                        ),
+                        "lazy_load": t.lazy_load,
+                    }
+                    for t in all_tools
+                ]
                 await self._audit_observer.on_event(
                     event,
                     execution_mode=exec_mode,
                     model=self.model,
-                    available_tools=[t.name for t in self.iter_tools()],
+                    available_tools=[t.name for t in all_tools],
+                    lazy_tools=[t.name for t in all_tools if t.lazy_load],
+                    tool_catalog=tool_catalog,
                     skills_loaded=sorted(self._loaded_skills),
                     usage=self.usage,
                 )

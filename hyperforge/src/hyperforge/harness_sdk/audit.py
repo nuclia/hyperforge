@@ -613,6 +613,8 @@ class HarnessAuditObserver:
         execution_mode: Literal["loop", "code"] = "loop",
         model: str = "",
         available_tools: Sequence[str] = (),
+        lazy_tools: Sequence[str] = (),
+        tool_catalog: Sequence[dict[str, Any]] = (),
         skills_loaded: Sequence[str] = (),
         usage: Any = None,
     ) -> None:
@@ -630,6 +632,20 @@ class HarnessAuditObserver:
             self._pending_guidance.clear()
             self._pending_tools.clear()
             self._llm_starts.clear()
+            ep_meta: dict[str, Any] = {
+                k: v
+                for k, v in event.metadata.items()
+                if k not in {"account", "agent_id", "workflow_id"}
+            }
+            ep_meta.update(
+                {
+                    "available_tools": list(available_tools),
+                    "lazy_tools": list(lazy_tools),
+                    "tool_catalog": [dict(item) for item in tool_catalog],
+                    "skills_loaded": list(skills_loaded),
+                    "tags": list(event.tags),
+                }
+            )
             ep = AuditEpisode(
                 account=self.account,
                 agent_id=self.agent_id,
@@ -641,11 +657,7 @@ class HarnessAuditObserver:
                 graph_fingerprint=self.graph.fingerprint if self.graph else None,
                 model=model,
                 query=str(payload.get("prompt", "")),
-                metadata={
-                    "available_tools": list(available_tools),
-                    "skills_loaded": list(skills_loaded),
-                    "tags": list(event.tags),
-                },
+                metadata=ep_meta,
             )
             self._episode_id = await self.sink.start_episode(ep)
             self._last_episode_id = self._episode_id

@@ -42,6 +42,7 @@ def ensure_harness_config(
     raw_dict: dict[str, Any]
     if isinstance(config, RetrievalAgentConfig):
         raw_dict = {
+            "description": config.workflow.description,
             "drivers": [d.model_dump() for d in config.drivers],
             "rules": config.rules.model_dump(),
             "memory": config.memory.model_dump(),
@@ -84,9 +85,14 @@ def ensure_harness_config(
         for sid in enabled_skill_ids
         if (reg := GLOBAL_REGISTRY.skills.get(sid)) and reg.skill is not None
     ]
+    wf_meta = raw_dict.get("workflow")
+    wf_desc = (
+        wf_meta.get("description") if isinstance(wf_meta, dict) else None
+    ) or raw_dict.get("description")
     return HarnessAgentConfig.model_validate(
         {
             "execution_mode": compiled["execution_mode"],
+            "description": wf_desc,
             "workflow_code": compiled["workflow_code"],
             "toolkits": compiled["toolkits"],
             "drivers": raw_dict.get("drivers", []),
