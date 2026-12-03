@@ -11,7 +11,6 @@ resolution-markers = [
 members = [
     "hyperforge",
     "hyperforge-a2a",
-    "hyperforge-conditional",
     "hyperforge-external",
     "hyperforge-generate",
     "hyperforge-google",
@@ -1262,47 +1261,6 @@ dev = [
 ]
 
 [[package]]
-name = "hyperforge-conditional"
-version = "1.0.0"
-source = { editable = "agents/conditional" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hyperforge-static" },
-    { name = "hyperforge-summarize" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-    { name = "respx" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hyperforge-static", editable = "agents/static" },
-    { name = "hyperforge-summarize", editable = "agents/summarize" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-    { name = "respx" },
-]
-
-[[package]]
 name = "hyperforge-external"
 version = "1.0.0"
 source = { editable = "agents/external" }
@@ -1952,7 +1910,6 @@ default-groups = "all"
 dependencies = [
     { name = "hyperforge" },
     { name = "hyperforge-a2a" },
-    { name = "hyperforge-conditional" },
     { name = "hyperforge-external" },
     { name = "hyperforge-generate" },
     { name = "hyperforge-google" },
@@ -2007,7 +1964,6 @@ dev = [
 requires-dist = [
     { name = "hyperforge", editable = "hyperforge" },
     { name = "hyperforge-a2a", editable = "agents/a2a" },
-    { name = "hyperforge-conditional", editable = "agents/conditional" },
     { name = "hyperforge-external", editable = "agents/external" },
     { name = "hyperforge-generate", editable = "agents/generate" },
     { name = "hyperforge-google", editable = "agents/google" },

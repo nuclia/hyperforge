@@ -53,7 +53,7 @@ class HTTPToolkitConfig(ToolkitConfig):
 class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
     toolkit_id = "http"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -117,7 +117,7 @@ class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
 
         return [http_fetch]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="http_connector_guide",

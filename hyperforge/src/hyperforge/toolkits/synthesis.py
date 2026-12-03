@@ -267,7 +267,7 @@ class SynthesisToolkitConfig(ToolkitConfig):
 class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
     toolkit_id = "synthesis"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -461,7 +461,7 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
 
         return [synthesize_answer, generate_text, passthrough_contexts]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="synthesis_guide",

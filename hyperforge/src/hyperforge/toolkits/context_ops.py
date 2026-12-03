@@ -106,7 +106,7 @@ class StaticContextToolkitConfig(ToolkitConfig):
 class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
     toolkit_id = "context_ops"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -301,7 +301,7 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
 
         return [validate_contexts, rephrase_for_next]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="context_chaining_guide",
@@ -332,7 +332,7 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
 class StaticContextToolkit(BaseToolkit[StaticContextToolkitConfig]):
     toolkit_id = "static"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(

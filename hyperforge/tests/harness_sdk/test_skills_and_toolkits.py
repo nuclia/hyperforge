@@ -204,7 +204,7 @@ async def test_toolkit_ingests_namespaced_tools_and_skills() -> None:
             del runtime
             self.preloaded = True
 
-        def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+        async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
             tag = self.config.prefix_tag
 
             @tool(name="lookup", description="Look up items.")
@@ -215,7 +215,7 @@ async def test_toolkit_ingests_namespaced_tools_and_skills() -> None:
 
             return [lookup]
 
-        def build_skills(self) -> Sequence[HarnessSkill]:
+        async def build_skills(self) -> Sequence[HarnessSkill]:
             return [
                 HarnessSkill(
                     id="playbook",

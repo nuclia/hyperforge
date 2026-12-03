@@ -238,7 +238,7 @@ async def test_full_four_stage_pipeline_with_restart_runs_via_harness_code_mode(
     class PipelineToolkit(BaseToolkit[PipelineToolkitConfig]):
         toolkit_id = "pipeline_demo"
 
-        def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+        async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
             @tool(name="split_query", description="Preprocess: split complex query")
             async def split_query(
                 _ctx: ToolCallContext, value: QueryInput

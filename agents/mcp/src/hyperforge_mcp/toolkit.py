@@ -540,7 +540,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
             payload_budget=budget,
         )
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         built: list[HarnessTool[Any, Any]] = [
             self._build_remote_tool(item) for item in self.tools
         ]
@@ -642,7 +642,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
 
         return built
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         skills: list[HarnessSkill] = []
         tool_names = tuple(_safe_identifier(t.name) for t in self.tools)
         summary_lines = [

@@ -118,18 +118,18 @@ class BaseToolkit(abc.ABC, Generic[T_ToolkitConfig]):
         del runtime
 
     @abc.abstractmethod
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         """Return the raw `HarnessTool` definitions for this toolkit."""
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         """Return optional `HarnessSkill` playbooks bundled with this toolkit."""
         return ()
 
-    def get_tools(self) -> list[HarnessTool[Any, Any]]:
+    async def get_tools(self) -> list[HarnessTool[Any, Any]]:
         """Return tools with `namespace` prefixing and `lazy_load` applied."""
         prefix = f"{self.namespace}__" if self.namespace else ""
         resolved: list[HarnessTool[Any, Any]] = []
-        for item in self.build_tools():
+        for item in await self.build_tools():
             target_name = (
                 item.name
                 if not prefix or item.name.startswith(prefix)
@@ -141,11 +141,14 @@ class BaseToolkit(abc.ABC, Generic[T_ToolkitConfig]):
             resolved.append(item)
         return resolved
 
-    def get_skills(self) -> list[HarnessSkill]:
+    async def get_skills(self) -> list[HarnessSkill]:
         """Return bundled skills scoped to `namespace` when `ingest_skills` is True."""
         if not self.config.ingest_skills:
             return []
-        return [namespace_skill(skill, self.namespace) for skill in self.build_skills()]
+        return [
+            namespace_skill(skill, self.namespace)
+            for skill in await self.build_skills()
+        ]
 
 
 async def assemble_toolkits(
@@ -161,12 +164,12 @@ async def assemble_toolkits(
 
     for toolkit in toolkits:
         await toolkit.preload(effective_runtime)
-        for item in toolkit.get_tools():
+        for item in await toolkit.get_tools():
             if item.name in seen_tools:
                 raise ValueError(f"Duplicate toolkit tool name: {item.name}")
             seen_tools.add(item.name)
             tools.append(item)
-        for skill in toolkit.get_skills():
+        for skill in await toolkit.get_skills():
             if skill.id in seen_skills:
                 raise ValueError(f"Duplicate toolkit skill id: {skill.id}")
             seen_skills.add(skill.id)

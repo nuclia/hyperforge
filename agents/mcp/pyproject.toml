@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "hyperforge_mcp"
 version = "1.0.0"
 license = "Apache-2.0"
-description = "Conditional Hyperforge agent"
+description = "MCP Hyperforge agent"
 authors = [{ name = "Nuclia", email = "nucliadb@nuclia.com" }]
 readme = "README.md"
 classifiers = [

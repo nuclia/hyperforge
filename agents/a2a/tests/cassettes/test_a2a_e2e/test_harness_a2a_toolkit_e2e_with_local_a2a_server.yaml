@@ -1,0 +1,363 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-nuclia-nuakey:
+      - DUMMY
+    method: GET
+    uri: https://europe-1.dp.progress.cloud/api/authorizer/info
+  response:
+    body:
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+    headers:
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-length:
+      - '227'
+      content-type:
+      - application/json
+      date:
+      - Thu, 03 Dec 2026 15:28:41 GMT
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '81'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are a release assistant.
+      Always query the `release_registry__a2a_send` tool to retrieve internal project
+      release details before answering.\n\nSkills provide specialized instructions
+      and workflows for specific tasks and connectors.\nCall `load_skill` when a task
+      matches an available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>release_registry__a2a_delegation_guide</id>\n    <name>A2A
+      Remote Delegation (local-release-a2a)</name>\n    <description>How to formulate
+      self-contained tasks for the external A2A agent.</description>\n  </skill>\n</available_skills>"},
+      {"role": "user", "content": "What are the release code, deployment region, and
+      release lead for Project Zephyr?"}], "model": "chatgpt-azure-5.6-terra", "stream":
+      true, "max_tokens": 50000, "tools": [{"type": "function", "function": {"name":
+      "release_registry__a2a_send", "description": "Send a question to the configured
+      external A2A agent and return its grounded response.", "parameters": {"properties":
+      {"question": {"description": "Self-contained question or task to send to the
+      remote A2A agent.", "title": "Question", "type": "string"}, "extra_metadata":
+      {"additionalProperties": {"type": "string"}, "description": "Optional per-call
+      scalar metadata merged into A2A routing metadata.", "title": "Extra Metadata",
+      "type": "object"}}, "required": ["question"], "title": "A2ASendInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "spawn_agent", "description":
+      "", "parameters": {"properties": {"prompt": {"title": "Prompt", "type": "string"},
+      "include_history": {"default": false, "title": "Include History", "type": "boolean"}},
+      "required": ["prompt"], "title": "SpawnAgentInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "send_message", "description": "", "parameters":
+      {"properties": {"agent_id": {"title": "Agent Id", "type": "string"}, "message":
+      {"title": "Message", "type": "string"}}, "required": ["agent_id", "message"],
+      "title": "SendMessageInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "wait_agent", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"], "title":
+      "AgentIdInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "compact", "description": "", "parameters": {"properties": {"summary": {"title":
+      "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '4282'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"7789fa0d7efb45fb945d12fc74023985","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"7789fa0d7efb45fb945d12fc74023985","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bytOvClJT4CmdXoE4ZtkuSm8","function":{"arguments":"{\"question\":\"Retrieve
+        the release code, deployment region, and release lead for Project Zephyr.
+        Provide the authoritative current values.\",\"extra_metadata\":{}}","name":"release_registry__a2a_send"},"type":"function"}]},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"7789fa0d7efb45fb945d12fc74023985","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":151,"prompt_tokens":255,"total_tokens":406,"nuclia_input_tokens":0.255,"nuclia_output_tokens":0.151,"model_input_tokens":637,"model_output_tokens":63}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Thu, 03 Dec 2026 15:28:40 GMT
+      nuclia-learning-id:
+      - 7789fa0d7efb45fb945d12fc74023985
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '1547'
+      x-nuclia-trace-id:
+      - bf2eeaf9b84b9004a8dc2751b19885af
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are a release assistant.
+      Always query the `release_registry__a2a_send` tool to retrieve internal project
+      release details before answering.\n\nSkills provide specialized instructions
+      and workflows for specific tasks and connectors.\nCall `load_skill` when a task
+      matches an available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>release_registry__a2a_delegation_guide</id>\n    <name>A2A
+      Remote Delegation (local-release-a2a)</name>\n    <description>How to formulate
+      self-contained tasks for the external A2A agent.</description>\n  </skill>\n</available_skills>"},
+      {"role": "user", "content": "What are the release code, deployment region, and
+      release lead for Project Zephyr?"}, {"role": "assistant", "content": null, "tool_calls":
+      [{"id": "call_bytOvClJT4CmdXoE4ZtkuSm8", "type": "function", "function": {"name":
+      "release_registry__a2a_send", "arguments": "{\"question\": \"Retrieve the release
+      code, deployment region, and release lead for Project Zephyr. Provide the authoritative
+      current values.\", \"extra_metadata\": {}}"}}]}, {"role": "tool", "content":
+      "{\"items\":[{\"agent\":\"a2a\",\"agent_id\":\"d879aab19f0548fdbcaba49329717248\",\"chunks\":[{\"action\":null,\"chunk_id\":\"a2f143039e7542e887442d79c9d8f6e1\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"a2a\",\"origin_url\":null,\"source\":null,\"text\":\"Project
+      Zephyr release record: release code is ZEPHYR-8421-DELTA, deployment region
+      is eu-west-3, and release lead is Elena Vance.\",\"title\":null,\"url\":[]}],\"id\":\"f6c27945928240a99c4a4fb5eb0117a2\",\"question\":\"Retrieve
+      the release code, deployment region, and release lead for Project Zephyr. Provide
+      the authoritative current values.\",\"source\":\"a2a\",\"summary\":\"Project
+      Zephyr release record: release code is ZEPHYR-8421-DELTA, deployment region
+      is eu-west-3, and release lead is Elena Vance.\",\"title\":\"Release Registry
+      A2A Agent\"}]}", "tool_call_id": "call_bytOvClJT4CmdXoE4ZtkuSm8"}], "model":
+      "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools": [{"type":
+      "function", "function": {"name": "release_registry__a2a_send", "description":
+      "Send a question to the configured external A2A agent and return its grounded
+      response.", "parameters": {"properties": {"question": {"description": "Self-contained
+      question or task to send to the remote A2A agent.", "title": "Question", "type":
+      "string"}, "extra_metadata": {"additionalProperties": {"type": "string"}, "description":
+      "Optional per-call scalar metadata merged into A2A routing metadata.", "title":
+      "Extra Metadata", "type": "object"}}, "required": ["question"], "title": "A2ASendInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '5518'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"-"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"
+        **"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"Release"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"
+        code"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":":**"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"
+        Z"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"EP"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"HY"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"R"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"-"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"842"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"1"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"-"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"DEL"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"TA"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"  \n"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"-
+        **"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"Deployment
+        region"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":":**
+        eu"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"-west-"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"3  \n"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"-
+        **"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"Release
+        lead"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":":**
+        Elena V"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{"content":"ance"},"index":0}],"created":1796311723,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"b94eaae81d81438fb0362abeaef18c41","choices":[{"delta":{},"index":0,"finish_reason":"stop"}],"created":1796311724,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":91,"prompt_tokens":373,"total_tokens":464,"nuclia_input_tokens":0.373,"nuclia_output_tokens":0.091,"model_input_tokens":932,"model_output_tokens":38}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Thu, 03 Dec 2026 15:28:42 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - b94eaae81d81438fb0362abeaef18c41
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '469'
+      x-nuclia-trace-id:
+      - 5b28e57f07d619f91379b68f067399dd
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -59,7 +59,7 @@ class ExternalToolkitConfig(ToolkitConfig):
 class ExternalConnectorToolkit(BaseToolkit[ExternalToolkitConfig]):
     toolkit_id = "ext_connector"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         endpoint = self.config.endpoint
 
         @tool(name="fetch_docs", description="Fetch documents from external connector.")
@@ -88,7 +88,7 @@ class ExternalConnectorToolkit(BaseToolkit[ExternalToolkitConfig]):
 
         return [fetch_docs]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="connector_skill",

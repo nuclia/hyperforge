@@ -1,4 +1,17 @@
-from .agent import ExternalCallAgent
-from .toolkit import WebhookToolkit, WebhookToolkitConfig
+from .toolkit import (
+    Method,
+    WebhookExtractInput,
+    WebhookOutput,
+    WebhookSendInput,
+    WebhookToolkit,
+    WebhookToolkitConfig,
+)
 
-__all__ = ["ExternalCallAgent", "WebhookToolkit", "WebhookToolkitConfig"]
+__all__ = [
+    "Method",
+    "WebhookExtractInput",
+    "WebhookOutput",
+    "WebhookSendInput",
+    "WebhookToolkit",
+    "WebhookToolkitConfig",
+]

@@ -284,7 +284,7 @@ class SmartAgent(Agent[SmartAgentConfig], ContextAgent):
                 return reg_agent
         return None
 
-    def build_tools(self) -> List[Tool]:
+    async def build_tools(self) -> List[Tool]:
         """Convert all registered agent functions into Tool objects for native tool calling."""
         tools: List[Tool] = []
         for reg_agent in self.registered_agents:

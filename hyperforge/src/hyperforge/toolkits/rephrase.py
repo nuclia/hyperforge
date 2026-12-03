@@ -140,7 +140,7 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
             rules.append(extra_rule)
         return rules
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -258,7 +258,7 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
 
         return [rephrase_query, split_query]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="query_decomposition_guide",

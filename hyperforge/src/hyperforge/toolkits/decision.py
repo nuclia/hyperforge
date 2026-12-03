@@ -193,7 +193,7 @@ class DecisionToolkitConfig(ToolkitConfig):
 class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
     toolkit_id = "decision"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -343,7 +343,7 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
             generate_plan,
         ]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="decision_routing_guide",

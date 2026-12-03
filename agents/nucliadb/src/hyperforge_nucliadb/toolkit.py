@@ -342,7 +342,7 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
             ctx.summary = resp.answer
         return ctx
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -643,7 +643,7 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
             get_images,
         ]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="nucliadb_search_guide",

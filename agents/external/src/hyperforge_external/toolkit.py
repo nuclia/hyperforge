@@ -4,6 +4,7 @@ import inspect
 import json
 from collections.abc import Sequence
 from copy import deepcopy
+from enum import Enum
 from typing import Any, Literal
 
 from hyperforge import PROMPT_ENVIRONMENT
@@ -24,7 +25,12 @@ from hyperforge.utils import http as http_utils
 from hyperforge.utils import sync_dns_validation
 from pydantic import BaseModel, Field, field_validator
 
-from .config import Method
+
+class Method(str, Enum):
+    GET = "GET"
+    POST = "POST"
+    PATCH = "PATCH"
+
 
 _EXTRACT_WEBHOOK_PROMPT = PROMPT_ENVIRONMENT.from_string(
     """Collect parameters matching the schema from the question, context, and answer:
@@ -60,19 +66,52 @@ class WebhookOutput(BaseModel):
 
 class WebhookToolkitConfig(ToolkitConfig):
     toolkit: Literal["external"] = "external"
-    url: str
-    method: Method = Method.POST
-    headers: dict[str, str] = Field(default_factory=dict)
-    prompt: str | None = None
-    description: str | None = None
-    call_schema: dict[str, Any] | None = None
-    call_obj: dict[str, Any] | None = None
+    url: str = Field(
+        ...,
+        title="URL to call",
+        description="",
+    )
+    method: Method = Field(
+        Method.POST,
+        title="Request method",
+        description="POST, GET and PATCH are supported",
+    )
+    headers: dict[str, str] = Field(
+        default_factory=dict,
+        title="Headers to use on the API call ",
+    )
+    prompt: str | None = Field(
+        None,
+        title="Extra Prompt",
+        description="Extra prompt to provide more clues to extract parameters",
+    )
+    description: str | None = Field(
+        None,
+        title="Description of the operation ",
+        description="Description to help the LLM to extract the parameters",
+    )
+    call_schema: dict[str, Any] | None = Field(
+        None,
+        title="JSON Schema to compute parameters ",
+        description="Valid JSON Schema to define the parameters to call the URL Its incompatible with call_obj and context",
+    )
+    call_obj: dict[str, Any] | None = Field(
+        None,
+        title="Object to call the endpoint ",
+        description="Object that will be used to call the endpoint adding the answer and the question to it. Its incompatible with call_schema and context",
+    )
     model: LLMField = Field(
         default=LLMConfig(model_id=llm_defaults.reasoning),
-        title="Parameter extraction model",
+        title="Generative model",
+        description="Model used to extract the parameters to call the URL",
     )
     timeout: int = Field(default=30, ge=1, le=300)
-    max_response_bytes: int = Field(default=1024 * 1024, ge=1, le=10 * 1024 * 1024)
+    max_response_bytes: int = Field(
+        default=1024 * 1024,
+        ge=1,
+        le=10 * 1024 * 1024,
+        description="Maximum accepted HTTP response size in bytes",
+    )
 
     @field_validator("url")
     @classmethod
@@ -90,15 +129,8 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
     toolkit_id = "external"
 
     async def _dispatch_json(self, body: Any) -> WebhookOutput:
-        from . import agent as legacy_ext_agent
-
         cfg = self.config
-        client_factory = (
-            legacy_ext_agent.safe_http_client
-            if legacy_ext_agent.safe_http_client is not http_utils.safe_http_client
-            else http_utils.safe_http_client
-        )
-        async with client_factory(timeout=cfg.timeout) as client:
+        async with http_utils.safe_http_client(timeout=cfg.timeout) as client:
             built: Any = client.build_request(
                 method=cfg.method.value,
                 url=cfg.url,
@@ -122,7 +154,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
             response_text=raw.decode("utf-8", errors="replace"),
         )
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -192,7 +224,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
 
         return [webhook_send, webhook_extract_and_send]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="webhook_integration_guide",
@@ -210,6 +242,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
 
 
 __all__ = [
+    "Method",
     "WebhookExtractInput",
     "WebhookOutput",
     "WebhookSendInput",

@@ -36,7 +36,6 @@ Framework guides:
 
 Agent packages:
 
-- `hyperforge_conditional`
 - `hyperforge_external`
 - `hyperforge_generate`
 - `hyperforge_historical`

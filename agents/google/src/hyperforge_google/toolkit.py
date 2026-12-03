@@ -53,7 +53,7 @@ class GoogleSearchToolkitConfig(ToolkitConfig):
 class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
     toolkit_id = "google"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
         search_tool = GenAITool(google_search=GoogleSearch())
 
@@ -146,7 +146,7 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
 
         return [internet_search]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="google_search_guide",

@@ -1,6 +1,5 @@
 COMPONENTS := \
 	hyperforge \
-	agents/conditional \
 	agents/external \
 	agents/generate \
 	agents/google \

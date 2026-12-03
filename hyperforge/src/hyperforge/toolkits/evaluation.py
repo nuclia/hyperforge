@@ -153,7 +153,7 @@ def _contexts_to_strings(
 class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
     toolkit_id = "evaluation"
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -342,7 +342,7 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
 
         return [evaluate_remi, suggest_related_questions, detect_missing_info]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="evaluation_and_retry_guide",

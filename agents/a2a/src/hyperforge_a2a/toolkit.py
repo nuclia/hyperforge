@@ -149,7 +149,7 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             metadata.update(extra_metadata)
         return metadata
 
-    def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
+    async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
 
         @tool(
@@ -249,7 +249,7 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
 
         return [a2a_send]
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[HarnessSkill]:
         return [
             HarnessSkill(
                 id="a2a_delegation_guide",
