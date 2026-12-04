@@ -1,10 +1,9 @@
-name: Rephrase Agents Tests
+name: Rephrase Agents Tests 1.x
 
 on:
     push:
         branches:
-            - main
-            - dev
+            - v1.x
         paths:
             - "agents/rephrase/**"
             - "hyperforge.mk"
@@ -13,8 +12,7 @@ on:
             - ".github/workflows/hyperforge_agent_package_workflow.yaml"
     pull_request:
         branches:
-            - main
-            - dev
+            - v1.x
         paths:
             - "agents/rephrase/**"
             - "hyperforge.mk"

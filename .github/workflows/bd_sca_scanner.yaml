@@ -1,26 +1,26 @@
-name: BD SCA Scanner
+name: BD SCA Scanner 1.x
 on:
   push:
     branches:
-      - main
+      - v1.x
     paths:
-      - '**/*.lock'
-      - '**/package.json'
-      - '**/package-lock.json'
+      - "**/*.lock"
+      - "**/package.json"
+      - "**/package-lock.json"
   pull_request:
     branches:
-      - main
+      - v1.x
     paths:
-      - '**/*.lock'
-      - '**/package.json'
-      - '**/package-lock.json'
+      - "**/*.lock"
+      - "**/package.json"
+      - "**/package-lock.json"
   workflow_dispatch:
 
 jobs:
   blackduck-sca-scan:
     runs-on: ubuntu-latest
     permissions:
-      contents: read    # actions/checkout
+      contents: read # actions/checkout
     concurrency:
       group: bd-sca-scan-${{ github.ref_name }}
       cancel-in-progress: true
@@ -48,11 +48,11 @@ jobs:
           DETECT_PROJECT_VERSION_NAME: main
         with:
           bridgecli_download_version: "3.7.1" # Issue with Bridge_CLI 3.8.0
-          blackducksca_url: 'https://progresssoftware.app.blackduck.com'
+          blackducksca_url: "https://progresssoftware.app.blackduck.com"
           blackducksca_token: ${{ secrets.BD_SCA_TOKEN }}
           blackducksca_scan_full: ${{ github.event_name == 'pull_request' && 'false' || 'true' }}
-          project_directory: '.'
-          blackducksca_scan_failure_severities: 'BLOCKER,CRITICAL,MAJOR'
+          project_directory: "."
+          blackducksca_scan_failure_severities: "BLOCKER,CRITICAL,MAJOR"
           detect_search_depth: 3
           detect_args: ${{ steps.calculate-detect-args.outputs.DETECT_ARGS }}
           include_diagnostics: false

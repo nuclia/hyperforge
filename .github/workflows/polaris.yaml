@@ -1,11 +1,11 @@
-name: Polaris SAST Security Scan
+name: Polaris SAST Security Scan 1.x
 on:
   push:
     branches:
-      - main
+      - v1.x
   pull_request:
     branches:
-      - main
+      - v1.x
   workflow_dispatch:
 
 jobs:
@@ -26,15 +26,15 @@ jobs:
         id: polaris-pr-scan
         uses: blackduck-inc/black-duck-security-scan@659a0742e793a093377fab3117b0d90f23b04bfa # v2.9.0
         with:
-            polaris_server_url: 'https://polaris.blackduck.com'
-            polaris_access_token: ${{ secrets.POLARIS_ACCESS_TOKEN }}
-            polaris_application_name: Nuclia
-            polaris_project_name: nuclia-${{ github.event.repository.name }}
-            polaris_assessment_types: "SAST"
-            polaris_test_sast_type: ${{ github.event_name == 'pull_request' && 'SAST_RAPID' || 'SAST_FULL' }}
-            polaris_assessment_mode: CI
-            project_directory: '.'
-            include_diagnostics: false
-            polaris_prComment_enabled: true
-            polaris_prComment_severities: 'critical,high,medium'
-            github_token: ${{ github.token }}
+          polaris_server_url: "https://polaris.blackduck.com"
+          polaris_access_token: ${{ secrets.POLARIS_ACCESS_TOKEN }}
+          polaris_application_name: Nuclia
+          polaris_project_name: nuclia-${{ github.event.repository.name }}
+          polaris_assessment_types: "SAST"
+          polaris_test_sast_type: ${{ github.event_name == 'pull_request' && 'SAST_RAPID' || 'SAST_FULL' }}
+          polaris_assessment_mode: CI
+          project_directory: "."
+          include_diagnostics: false
+          polaris_prComment_enabled: true
+          polaris_prComment_severities: "critical,high,medium"
+          github_token: ${{ github.token }}

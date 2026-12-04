@@ -1,22 +1,22 @@
-name: Trufflehog - Secrets security scan
+name: Trufflehog - Secrets security scan 1.x
 on:
   push:
     branches:
-      - main
+      - v1.x
   pull_request:
 
 jobs:
   trufflehog-scan:
     runs-on: ubuntu-latest
     permissions:
-      contents: read    # actions/checkout
+      contents: read # actions/checkout
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      
+
       - name: TruffleHog
         uses: trufflesecurity/trufflehog@3bd2b5887eb0efb8fa18bfd1d296032924e4ffdc # v3.99.9
         with:

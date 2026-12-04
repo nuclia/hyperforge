@@ -1,21 +1,21 @@
-name: GitHub Actions Security Analysis with zizmor
+name: GitHub Actions Security Analysis with zizmor 1.x
 
 on:
   push:
-    branches: [main]
+    branches: [v1.x]
   pull_request:
     paths:
-      - '.github/workflows/**'
-      - '.github/actions/**'
+      - ".github/workflows/**"
+      - ".github/actions/**"
 
 jobs:
   zizmor:
     name: Run zizmor
     runs-on: ubuntu-latest
     permissions:
-      security-events: write  # required by github/codeql-action/upload-sarif
-      contents: read          # required by actions/checkout (private-repo safe default)
-      actions: read           # required by upload-sarif to read workflow run info on private repos
+      security-events: write # required by github/codeql-action/upload-sarif
+      contents: read # required by actions/checkout (private-repo safe default)
+      actions: read # required by upload-sarif to read workflow run info on private repos
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
