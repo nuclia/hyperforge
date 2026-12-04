@@ -71,7 +71,10 @@ def _make_harness_with_manager(
     )
 
 
-def test_all_builtin_and_connector_toolkits_register_with_bundled_skills() -> None:
+@pytest.mark.asyncio
+async def test_all_builtin_and_connector_toolkits_register_with_bundled_skills() -> (
+    None
+):
     reg = Registry()
     load_entry_point_plugins(_context=reg)
     for mod in (
@@ -120,7 +123,7 @@ def test_all_builtin_and_connector_toolkits_register_with_bundled_skills() -> No
         ),
     ]
     for instance in connector_instances:
-        skills = instance.get_skills()
+        skills = await instance.get_skills()
         assert skills, f"{type(instance).__name__} should bundle skills"
         assert all(s.id.startswith(f"{instance.namespace}__") for s in skills)
 

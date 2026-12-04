@@ -813,8 +813,8 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
             )
         )
 
-    def build_skills(self) -> Sequence[HarnessSkill]:
-        base = list(super().build_skills())
+    async def build_skills(self) -> Sequence[HarnessSkill]:
+        base = list(await super().build_skills())
         base.append(
             HarnessSkill(
                 id="nucliadb_sync_guide",

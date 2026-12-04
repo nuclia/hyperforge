@@ -129,6 +129,7 @@ async def build_grpc_server_from_runtime(
             owner_resolver=lambda _context: task_owner,
         ),
         agent_card=agent_card,
+        extended_agent_card=agent_card,
     )
     grpc_handler = GrpcHandler(request_handler=request_handler)
 

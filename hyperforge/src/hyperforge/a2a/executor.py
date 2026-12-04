@@ -25,12 +25,14 @@ from hyperforge.pubsub import AgentAnswer, AgentDone, UserToAgentInteraction
 
 # Metadata keys read from the incoming A2A message to route the interaction.
 META_WORKFLOW_ID = "workflow_id"
+META_SKILL_ID = "skill_id"
 META_SESSION = "session"
 META_HEADERS = "headers"
 META_ARGUMENTS = "arguments"
 META_FEEDBACK_ID = "feedback_id"
 _ALLOWED_METADATA = {
     META_WORKFLOW_ID,
+    META_SKILL_ID,
     META_SESSION,
     META_HEADERS,
     META_ARGUMENTS,
@@ -124,10 +126,20 @@ def parse_routing_metadata(
         headers_list = ", ".join(sorted(disallowed_headers))
         raise ValueError(f"A2A metadata contains disallowed header(s): {headers_list}")
 
+    explicit_workflow_id = _optional_string(metadata, META_WORKFLOW_ID)
+    skill_id = _optional_string(metadata, META_SKILL_ID)
+    inferred_workflow_id: str | None = None
+    if skill_id:
+        prefix = f"{settings.a2a_agent_id}:"
+        if skill_id.startswith(prefix):
+            candidate = skill_id[len(prefix) :].strip()
+            if candidate:
+                inferred_workflow_id = candidate
+
     return A2ARouting(
         account=settings.a2a_account,
         agent_id=settings.a2a_agent_id,
-        workflow_id=_optional_string(metadata, META_WORKFLOW_ID) or "default",
+        workflow_id=explicit_workflow_id or inferred_workflow_id or "default",
         session=_optional_string(metadata, META_SESSION) or context_id,
         headers=headers,
         arguments=_string_mapping(metadata, META_ARGUMENTS),

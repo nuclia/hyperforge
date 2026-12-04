@@ -64,7 +64,7 @@ async def _a2a_harness_client(
         execution_mode="code",
         feedback_enabled=feedback_enabled,
         workflow_code=(
-            "res = a2a_remote__a2a_send(question=question)\n"
+            "res = a2a_remote__ask(question=question)\n"
             "ctxs = res.get('contexts', [])\n"
             "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
             "output({'answer': ans, 'contexts': ctxs})\n"
@@ -159,12 +159,16 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-async def _serve(executor, port: int, credentials=None, sdk_task_store=None):
+async def _serve(
+    executor, port: int, credentials=None, sdk_task_store=None, skills=None
+):
     settings = A2ASettings(a2a_grpc_host="127.0.0.1", a2a_grpc_port=port)
+    card = build_agent_card(settings, skills)
     handler = DefaultRequestHandler(
         executor,
         sdk_task_store or InMemoryTaskStore(),
-        build_agent_card(settings),
+        card,
+        extended_agent_card=card,
     )
     server = grpc.aio.server(futures.ThreadPoolExecutor(max_workers=4))
     a2a_pb2_grpc.add_A2AServiceServicer_to_server(GrpcHandler(handler), server)
@@ -524,6 +528,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
         a2a_account="local",
         a2a_agent_id=remote_agent_id,
     )
+    skills = await build_agent_skills(agent_manager, "local", remote_agent_id)
     server = await _serve(
         HyperforgeA2AExecutor(
             _FakeContext(
@@ -534,6 +539,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
             )
         ),
         port,
+        skills=skills,
     )
 
     try:
@@ -542,14 +548,13 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
                 source="remote-a2a",
                 namespace="a2a_remote",
                 id="local-a2a-client",
-                remote_workflow_id=workflow_id,
             )
         )
         client_agent = HarnessAgent(
             HarnessAgentConfig(
                 execution_mode="code",
                 workflow_code=(
-                    "res = a2a_remote__a2a_send(question=question)\n"
+                    "res = a2a_remote__default(question=question)\n"
                     "ctxs = res.get('contexts', [])\n"
                     "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
                     "output({'answer': ans, 'contexts': ctxs})\n"
@@ -928,10 +933,20 @@ async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
     assert any("Unknown workflow_id: unknown-workflow" in text for text in texts)
 
 
+def test_parse_routing_metadata_infers_workflow_from_skill_id():
+    routing = parse_routing_metadata(
+        {"skill_id": "research-agent:deep-dive"},
+        A2ASettings(a2a_account="account", a2a_agent_id="research-agent"),
+        "a2a-context",
+    )
+    assert routing.workflow_id == "deep-dive"
+
+
 def test_build_agent_card_defaults():
     card = build_agent_card(A2ASettings(a2a_grpc_host="127.0.0.1"))
     assert card.name == "Hyperforge"
     assert card.capabilities.streaming is True
+    assert card.capabilities.extended_agent_card is True
     assert card.skills
     assert card.supported_interfaces[0].protocol_binding == "GRPC"
 

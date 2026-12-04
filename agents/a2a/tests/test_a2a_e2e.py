@@ -1,4 +1,4 @@
-"""End-to-end test of AgentHarness + A2AToolkit against a local A2A gRPC server using NUA."""
+"""End-to-end test of AgentHarness + A2AToolkit dynamic AgentCard discovery using NUA."""
 
 from __future__ import annotations
 
@@ -49,15 +49,17 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-class _LocalReleaseA2AExecutor(AgentExecutor):
-    """Local example A2A agent serving deterministic release registry facts."""
+class _LocalEngineeringOpsA2AExecutor(AgentExecutor):
+    """Multi-capability local A2A agent dispatching strictly by discovered ``skill_id``."""
 
     def __init__(self) -> None:
-        self.received_questions: list[str] = []
+        self.invocations: list[tuple[str, str]] = []
 
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         question = get_message_text(context.message)
-        self.received_questions.append(question)
+        skill_id = str(context.metadata.get("skill_id") or "")
+        self.invocations.append((skill_id, question))
+
         task = context.current_task or new_task_from_user_message(context.message)
         if context.current_task is None:
             await event_queue.enqueue_event(task)
@@ -65,17 +67,32 @@ class _LocalReleaseA2AExecutor(AgentExecutor):
         updater = TaskUpdater(event_queue, task.id, task.context_id)
         await updater.update_status(
             state=TaskState.TASK_STATE_WORKING,
-            message=new_text_message("Looking up release registry..."),
+            message=new_text_message(f"Executing skill {skill_id or 'unknown'}..."),
         )
-        await updater.add_artifact(
-            [
-                new_text_part(
-                    "Project Zephyr release record: release code is ZEPHYR-8421-DELTA, "
-                    "deployment region is eu-west-3, and release lead is Elena Vance."
-                )
-            ],
-            name="answer",
-        )
+
+        if skill_id == "incident_postmortems":
+            answer_text = (
+                "Incident INC-2026-0419 postmortem: Atlas database connection pool "
+                "exhaustion resolved by increasing max_connections to 500."
+            )
+        elif skill_id == "release_registry":
+            answer_text = (
+                "Project Zephyr release record: release code is ZEPHYR-8421-DELTA, "
+                "deployment region is eu-west-3, and release lead is Elena Vance."
+            )
+        elif skill_id == "vendor_contracts":
+            answer_text = (
+                "Vendor contract VND-9910: CloudMetrics annual renewal on 2027-03-01, "
+                "cap $140,000, procurement owner Marcus Chen."
+            )
+        else:
+            await updater.update_status(
+                state=TaskState.TASK_STATE_FAILED,
+                message=new_text_message(f"Unknown or missing skill_id: {skill_id!r}"),
+            )
+            return
+
+        await updater.add_artifact([new_text_part(answer_text)], name="answer")
         await updater.update_status(
             state=TaskState.TASK_STATE_COMPLETED,
             message=new_text_message("Completed"),
@@ -90,10 +107,13 @@ async def _start_local_a2a_server(
     executor: AgentExecutor, port: int
 ) -> grpc.aio.Server:
     card = AgentCard(
-        name="Local Release Registry A2A Agent",
-        description="Provides internal Project Zephyr release codes, regions, and leads.",
+        name="Engineering Operations A2A Hub",
+        description=(
+            "Central engineering operations hub providing incident postmortems, "
+            "software release registry records, and vendor procurement contracts."
+        ),
         version="1.0.0",
-        capabilities=AgentCapabilities(streaming=True),
+        capabilities=AgentCapabilities(streaming=True, extended_agent_card=True),
         default_input_modes=["text/plain"],
         default_output_modes=["text/plain"],
         supported_interfaces=[
@@ -101,15 +121,49 @@ async def _start_local_a2a_server(
         ],
         skills=[
             AgentSkill(
-                id="release_lookup",
-                name="Release Registry Lookup",
-                description="Look up internal release codes, deployment regions, and leads.",
+                id="incident_postmortems",
+                name="Incident Postmortem Archive",
+                description=(
+                    "Search historical production outage timelines, root-cause analyses, "
+                    "and SEV-1 remediation tickets."
+                ),
+                tags=["incidents", "sre", "postmortem"],
+                examples=["What caused incident INC-2026-0419?"],
                 input_modes=["text/plain"],
                 output_modes=["text/plain"],
-            )
+            ),
+            AgentSkill(
+                id="release_registry",
+                name="Release Registry Lookup",
+                description=(
+                    "Look up active software project release codes, target deployment "
+                    "regions, and assigned release leads."
+                ),
+                tags=["releases", "deployments", "engineering"],
+                examples=["What is the release code and lead for Project Zephyr?"],
+                input_modes=["text/plain"],
+                output_modes=["text/plain"],
+            ),
+            AgentSkill(
+                id="vendor_contracts",
+                name="Vendor Contracts & Procurement",
+                description=(
+                    "Retrieve third-party SaaS contract renewal dates, annual spend caps, "
+                    "and procurement owners."
+                ),
+                tags=["procurement", "vendors", "finance"],
+                examples=["When does the CloudMetrics vendor contract renew?"],
+                input_modes=["text/plain"],
+                output_modes=["text/plain"],
+            ),
         ],
     )
-    handler = DefaultRequestHandler(executor, InMemoryTaskStore(), card)
+    handler = DefaultRequestHandler(
+        executor,
+        InMemoryTaskStore(),
+        card,
+        extended_agent_card=card,
+    )
     server = grpc.aio.server(futures.ThreadPoolExecutor(max_workers=4))
     a2a_pb2_grpc.add_A2AServiceServicer_to_server(GrpcHandler(handler), server)
     server.add_insecure_port(f"127.0.0.1:{port}")
@@ -122,7 +176,7 @@ async def _start_local_a2a_server(
 async def test_harness_a2a_toolkit_e2e_with_local_a2a_server():
     load_entry_point_plugins()
     port = _free_port()
-    executor = _LocalReleaseA2AExecutor()
+    executor = _LocalEngineeringOpsA2AExecutor()
     server = await _start_local_a2a_server(executor, port)
     state = None
 
@@ -131,22 +185,22 @@ async def test_harness_a2a_toolkit_e2e_with_local_a2a_server():
             execution_mode="loop",
             model=llm_defaults.smart,
             system_prompt=(
-                "You are a release assistant. Always query the `release_registry__a2a_send` "
-                "tool to retrieve internal project release details before answering."
+                "You are an engineering operations assistant. Use the available tools "
+                "when needed to answer the user's question accurately and concisely."
             ),
             drivers=[
                 A2ADriverConfig(
-                    identifier="local-release-a2a",
-                    name="Local Release A2A",
+                    identifier="local-eng-ops-a2a",
+                    name="Local Engineering Ops A2A",
                     provider="a2a",
                     config=A2AInnerConfig(endpoint=f"127.0.0.1:{port}"),
                 )
             ],
             toolkits=[
                 A2AToolkitConfig(
-                    source="local-release-a2a",
-                    namespace="release_registry",
-                    title="Release Registry A2A Agent",
+                    source="local-eng-ops-a2a",
+                    namespace="eng_ops",
+                    title="Engineering Operations A2A Hub",
                 )
             ],
         )
@@ -172,10 +226,15 @@ async def test_harness_a2a_toolkit_e2e_with_local_a2a_server():
             await state.manager.aclose()
         await server.stop(grace=1)
 
-    assert len(executor.received_questions) >= 1
-    assert any("zephyr" in q.lower() for q in executor.received_questions)
-    assert len(question_memory.contexts) == 1
-    assert "ZEPHYR-8421-DELTA" in question_memory.contexts[0].summary
+    assert len(executor.invocations) >= 1
+    invoked_skills = [skill_id for skill_id, _ in executor.invocations]
+    assert "release_registry" in invoked_skills
+    assert any(
+        skill_id == "release_registry" and "zephyr" in q.lower()
+        for skill_id, q in executor.invocations
+    )
+    assert len(question_memory.contexts) >= 1
+    assert any("ZEPHYR-8421-DELTA" in ctx.summary for ctx in question_memory.contexts)
     assert question_memory.final_answer is not None
     answer_lower = question_memory.final_answer.lower()
     assert "zephyr-8421-delta" in answer_lower

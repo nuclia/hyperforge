@@ -133,8 +133,8 @@ To express all legacy 4-stage workflows in Code Mode without sacrificing concurr
    - `reactive` mode is the native `AgentHarness` loop; `plan_execute` becomes the built-in `plan_and_execute` `HarnessSkill` (plus optional `create_subagent_tool` for calling a scoped agent loop from Code Mode).
 3. **`hyperforge_restricted` (`PythonAgent`)**:
    - Controller helpers (`choose`, `extract`, `transform`) move to `DecisionToolkit`; execution moves to hardened `codemode`.
-4. **`hyperforge_a2a` (`A2AClientAgent`)**:
-   - `A2AToolkit` exposes `a2a_send` as a `HarnessTool`, bridging remote `input_required` feedback via `harness.request_feedback()`.
+4. **`hyperforge_a2a` (`A2AToolkit`)**:
+   - `A2AToolkit.preload()` discovers remote `AgentCard` skills dynamically as `HarnessTool`s and `HarnessSkill`s, bridging remote `input_required` feedback via `harness.request_feedback()`.
 
 ---
 

@@ -220,7 +220,7 @@ class _WorkflowCompiler:
                     "valid_headers": list(agent_cfg.get("valid_headers") or []),
                 }
             )
-            return ns, f"{ns}__a2a_send"
+            return ns, ""
 
         if module == "google":
             self.toolkits.append(
@@ -788,7 +788,7 @@ def _is_pure_loop_workflow(
         ctx = context[0]
         if ctx.get("fallback") or ctx.get("next_agent"):
             return False
-        return ctx.get("module") in {"smart", "mcp", "multi_mcp"}
+        return ctx.get("module") in {"smart", "mcp", "multi_mcp", "a2a"}
     return False
 
 
@@ -856,6 +856,8 @@ def transpile_stages_to_harness(
                 for m_cfg in ctx.get("configs") or []:
                     if isinstance(m_cfg, dict):
                         compiler.register_agent_as_toolkit(m_cfg, lazy_load=True)
+            elif mod == "a2a":
+                compiler.register_agent_as_toolkit(ctx)
 
         if generation:
             gen = generation[0]
@@ -927,7 +929,6 @@ def transpile_stages_to_harness(
             "perplexity",
             "perplexity_search",
             "http",
-            "a2a",
         }
         and not item.get("fallback")
         and not item.get("next_agent")

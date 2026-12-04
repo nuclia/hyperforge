@@ -1,6 +1,6 @@
 from .driver import A2ADriver
 from .toolkit import (
-    A2ASendInput,
+    A2ASkillInput,
     A2AToolkit,
     A2AToolkitConfig,
     build_feedback_data,
@@ -9,7 +9,7 @@ from .toolkit import (
 
 __all__ = [
     "A2ADriver",
-    "A2ASendInput",
+    "A2ASkillInput",
     "A2AToolkit",
     "A2AToolkitConfig",
     "build_feedback_data",

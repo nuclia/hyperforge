@@ -104,7 +104,7 @@ async def test_external_with_context_payload(mocker):
     )
     toolkit = await WebhookToolkit.from_config(config)
     webhook_send_tool = next(
-        t for t in toolkit.build_tools() if t.name == "webhook_send"
+        t for t in await toolkit.build_tools() if t.name == "webhook_send"
     )
     contexts = [
         Context(
