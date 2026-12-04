@@ -210,11 +210,15 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
                 text=value.text,
                 similarity=value.similarity,
             )
-            resp, _, _ = await manager.execute_json(
+            resp, in_tok, out_tok = await manager.execute_json(
                 prompt=prompt,
                 schema=_CONDITION_SCHEMA,
                 user_id="decision_condition",
                 model=cfg.model,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             return ConditionOutput(
                 matched=bool(resp.get("yes", False)),
@@ -251,11 +255,15 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
                 options=value.options,
                 extra_info=value.extra_info,
             )
-            resp, _, _ = await manager.execute_json(
+            resp, in_tok, out_tok = await manager.execute_json(
                 prompt=prompt,
                 schema=schema,
                 user_id="decision_choose",
                 model=cfg.model,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             return ChooseOutput(
                 selected=str(resp.get("selected", "else")),
@@ -271,11 +279,15 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
         ) -> ExtractOutput:
             manager = resolve_manager(context)
             prompt = _EXTRACT_PROMPT.render(request=value.request, labels=value.labels)
-            extracted, _, _ = await manager.execute_json(
+            extracted, in_tok, out_tok = await manager.execute_json(
                 prompt=prompt,
                 schema=value.schema_def,
                 user_id="decision_extract",
                 model=cfg.model,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             return ExtractOutput(extracted=dict(extracted))
 
@@ -291,10 +303,14 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
                 f"Given the context below, rewrite or refine the question clearly.\n\n"
                 f"Context:\n{value.context}\n\nQuestion:\n{value.question}"
             )
-            text, _, _, _ = await manager.execute(
+            text, in_tok, out_tok, _ = await manager.execute(
                 prompt=prompt,
                 user_id="decision_transform",
                 model=cfg.model,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             return TransformOutput(text=text)
 
@@ -311,11 +327,15 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
                 tools_description=value.tools_description,
                 history_summary=value.history_summary,
             )
-            resp, _, _ = await manager.execute_json(
+            resp, in_tok, out_tok = await manager.execute_json(
                 prompt=prompt,
                 schema=_PLANNER_SCHEMA,
                 user_id="decision_plan",
                 model=cfg.model,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             raw_status = resp.get("status", "done")
             status: Literal["continue", "done"] = (

@@ -4,10 +4,34 @@ import json
 import time
 from typing import Any
 
-from hyperforge.harness_sdk import AgentHarness, HarnessEvent, HarnessEventType
+from hyperforge.harness_sdk import (
+    AgentHarness,
+    HarnessEvent,
+    HarnessEventType,
+    aggregate_external_usage,
+)
 from hyperforge.interaction import Feedback, OAuthAuthenticateURL, StreamingChunk
 from hyperforge.memory.memory import QuestionMemory
-from hyperforge.models import AnswerCitations, Chunk, Context, Image, Visualization
+from hyperforge.models import (
+    AnswerCitations,
+    Chunk,
+    Context,
+    ExternalUsage,
+    Image,
+    Visualization,
+)
+
+
+def _parse_external_usage(raw: Any) -> list[ExternalUsage] | None:
+    if not isinstance(raw, list) or not raw:
+        return None
+    parsed: list[ExternalUsage] = []
+    for item in raw:
+        if isinstance(item, ExternalUsage):
+            parsed.append(item)
+        elif isinstance(item, dict):
+            parsed.append(ExternalUsage.model_validate(item))
+    return aggregate_external_usage(parsed) if parsed else None
 
 
 class HarnessEventBridge:
@@ -24,11 +48,13 @@ class HarnessEventBridge:
         self.memory = memory
         self.flow_id = flow_id
         self._tool_starts: dict[str, tuple[str, float]] = {}
+        self._llm_starts: dict[str, float] = {}
         self._tool_emitted_step: set[str] = set()
         self.final_text = ""
         self.final_citations: AnswerCitations | None = None
         self.final_visualizations: list[Visualization] = []
         self.rich_answer: dict[str, Any] | None = None
+        self.usage_summary: dict[str, Any] | None = None
 
     async def handle_event(self, event: HarnessEvent) -> None:
         is_root = event.agent_id == self.harness.agent_id
@@ -71,6 +97,57 @@ class HarnessEventBridge:
             oauth_url = event.payload.get("oauth_url")
             if isinstance(oauth_url, str) and oauth_url:
                 await self.memory.send_oauth(OAuthAuthenticateURL(oauth_url=oauth_url))
+            return
+
+        if event_type == HarnessEventType.LLM_STARTED:
+            llm_call_id = event.payload.get("call_id")
+            if isinstance(llm_call_id, str) and llm_call_id:
+                self._llm_starts[llm_call_id] = time.monotonic()
+            return
+
+        if event_type in {HarnessEventType.LLM_COMPLETED, HarnessEventType.LLM_FAILED}:
+            llm_call_id = str(event.payload.get("call_id", ""))
+            started_at = self._llm_starts.pop(llm_call_id, None)
+            elapsed = time.monotonic() - started_at if started_at is not None else 0.0
+            model_name = str(event.payload.get("model") or self.harness.model)
+            await self.memory.add_step(
+                step_module="harness_llm",
+                step_title=(
+                    f"LLM: {model_name}"
+                    if event_type == HarnessEventType.LLM_COMPLETED
+                    else f"LLM failed: {model_name}"
+                ),
+                step_agent_path="/harness/llm",
+                timeit=elapsed,
+                input_nuclia_tokens=float(
+                    event.payload.get("nuclia_input_tokens", 0.0)
+                ),
+                output_nuclia_tokens=float(
+                    event.payload.get("nuclia_output_tokens", 0.0)
+                ),
+                step_value=str(event.payload.get("text") or ""),
+                step_reason=(
+                    str(event.payload["reasoning"])
+                    if event.payload.get("reasoning")
+                    else None
+                ),
+                error=(
+                    str(event.payload["error"])
+                    if event.payload.get("error") is not None
+                    else None
+                ),
+                metadata={
+                    "model": model_name,
+                    "input_tokens": float(event.payload.get("input_tokens", 0.0)),
+                    "output_tokens": float(event.payload.get("output_tokens", 0.0)),
+                    "model_input_tokens": float(
+                        event.payload.get("model_input_tokens", 0.0)
+                    ),
+                    "model_output_tokens": float(
+                        event.payload.get("model_output_tokens", 0.0)
+                    ),
+                },
+            )
             return
 
         if event_type == HarnessEventType.TOOL_REQUESTED:
@@ -127,8 +204,11 @@ class HarnessEventBridge:
             return
 
         if event_type == HarnessEventType.WORKFLOW_STEP:
-            for active_call_id in self._tool_starts:
-                self._tool_emitted_step.add(active_call_id)
+            if event.parent_call_id and event.parent_call_id in self._tool_starts:
+                self._tool_emitted_step.add(event.parent_call_id)
+            else:
+                for active_call_id in self._tool_starts:
+                    self._tool_emitted_step.add(active_call_id)
             await self.memory.add_step(
                 step_module=str(event.payload.get("module", "workflow")),
                 step_title=str(event.payload.get("title", "Workflow step")),
@@ -161,6 +241,9 @@ class HarnessEventBridge:
                     if event.payload.get("error") is not None
                     else None
                 ),
+                external_usage=_parse_external_usage(
+                    event.payload.get("external_usage")
+                ),
             )
             return
 
@@ -169,6 +252,10 @@ class HarnessEventBridge:
             self.memory.is_answered = bool(
                 event.payload.get("is_answered", bool(self.final_text))
             )
+            raw_usage = event.payload.get("usage")
+            if isinstance(raw_usage, dict):
+                self.usage_summary = raw_usage
+                self.memory.usage = raw_usage
             raw_citations = event.payload.get("citations")
             if isinstance(raw_citations, dict):
                 self.final_citations = AnswerCitations.model_validate(raw_citations)
@@ -198,6 +285,8 @@ class HarnessEventBridge:
                 self.rich_answer = raw_meta["rich_answer"]
 
     async def finalize(self) -> None:
+        self.usage_summary = self.harness.usage.to_dict()
+        self.memory.usage = self.usage_summary
         await self.memory.emit_streaming_chunk(StreamingChunk(text="", last=True))
         primary_vis = (
             self.final_visualizations[0] if self.final_visualizations else None
@@ -250,7 +339,18 @@ class HarnessEventBridge:
             step_title=f"Tool: {tool_name}",
             step_agent_path=f"/harness/tool/{tool_name}",
             timeit=elapsed,
+            input_nuclia_tokens=(
+                float(event.payload["input_nuclia_tokens"])
+                if event.payload.get("input_nuclia_tokens") is not None
+                else None
+            ),
+            output_nuclia_tokens=(
+                float(event.payload["output_nuclia_tokens"])
+                if event.payload.get("output_nuclia_tokens") is not None
+                else None
+            ),
             step_value=preview,
+            external_usage=_parse_external_usage(event.payload.get("external_usage")),
         )
 
     async def _record_tool_failed(self, event: HarnessEvent) -> None:
@@ -273,7 +373,19 @@ class HarnessEventBridge:
             step_title=f"Tool failed: {tool_name}",
             step_agent_path=f"/harness/tool/{tool_name}",
             timeit=elapsed,
+            input_nuclia_tokens=(
+                float(event.payload["input_nuclia_tokens"])
+                if event.payload.get("input_nuclia_tokens") is not None
+                else None
+            ),
+            output_nuclia_tokens=(
+                float(event.payload["output_nuclia_tokens"])
+                if event.payload.get("output_nuclia_tokens") is not None
+                else None
+            ),
+            step_value="",
             error=error_msg,
+            external_usage=_parse_external_usage(event.payload.get("external_usage")),
         )
 
     async def _extract_contexts(self, raw_result: Any, tool_name: str) -> None:

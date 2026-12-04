@@ -14,7 +14,6 @@ BUILTIN_MODULES = (
     "hyperforge_external",
     "hyperforge_generate.agent",
     "hyperforge_google",
-    "hyperforge_historical",
     "hyperforge_http",
     "hyperforge_mcp",
     "hyperforge_mcp.stdio",

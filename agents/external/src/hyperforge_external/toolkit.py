@@ -131,20 +131,16 @@ def _allows_private_endpoints(call_context: ToolCallContext) -> bool:
 async def _emit_webhook_step(
     call_context: ToolCallContext, payload: Any, response_text: str
 ) -> None:
-    emit_fn = getattr(call_context.harness, "emit", None)
-    if callable(emit_fn):
-        res = emit_fn(
-            HarnessEventType.WORKFLOW_STEP,
-            {
-                "module": "external",
-                "title": "External call: Webhook dispatched",
-                "agent_path": "/postprocess/external",
-                "value": json.dumps(payload),
-                "reason": response_text,
-            },
-        )
-        if inspect.isawaitable(res):
-            await res
+    await call_context.harness.emit(
+        HarnessEventType.WORKFLOW_STEP,
+        {
+            "module": "external",
+            "title": "External call: Webhook dispatched",
+            "agent_path": "/postprocess/external",
+            "value": json.dumps(payload),
+            "reason": response_text,
+        },
+    )
 
 
 @toolkit(
@@ -274,7 +270,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
                     answer=value.answer,
                     prompt=cfg.prompt,
                 )
-                payload, _, _ = await manager.execute_json(
+                payload, in_tok, out_tok = await manager.execute_json(
                     user_id="external_webhook_extract",
                     model=cfg.model,
                     schema={
@@ -284,6 +280,10 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
                         "parameters": cfg.call_schema,
                     },
                     prompt=rendered,
+                )
+                call_context.record_usage(
+                    nuclia_input_tokens=in_tok,
+                    nuclia_output_tokens=out_tok,
                 )
             else:
                 payload = deepcopy(cfg.call_obj) if cfg.call_obj is not None else {}

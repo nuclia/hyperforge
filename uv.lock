@@ -13,7 +13,6 @@ members = [
     "hyperforge-a2a",
     "hyperforge-external",
     "hyperforge-google",
-    "hyperforge-historical",
     "hyperforge-http",
     "hyperforge-mcp",
     "hyperforge-nucliadb",
@@ -1332,41 +1331,6 @@ dev = [
 ]
 
 [[package]]
-name = "hyperforge-historical"
-version = "1.0.0"
-source = { editable = "agents/historical" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[[package]]
 name = "hyperforge-http"
 version = "1.0.0"
 source = { editable = "agents/http" }
@@ -1876,7 +1840,6 @@ dependencies = [
     { name = "hyperforge-a2a" },
     { name = "hyperforge-external" },
     { name = "hyperforge-google" },
-    { name = "hyperforge-historical" },
     { name = "hyperforge-http" },
     { name = "hyperforge-mcp" },
     { name = "hyperforge-nucliadb" },
@@ -1929,7 +1892,6 @@ requires-dist = [
     { name = "hyperforge-a2a", editable = "agents/a2a" },
     { name = "hyperforge-external", editable = "agents/external" },
     { name = "hyperforge-google", editable = "agents/google" },
-    { name = "hyperforge-historical", editable = "agents/historical" },
     { name = "hyperforge-http", editable = "agents/http" },
     { name = "hyperforge-mcp", editable = "agents/mcp" },
     { name = "hyperforge-nucliadb", editable = "agents/nucliadb" },

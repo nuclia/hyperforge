@@ -794,6 +794,33 @@ class HarnessAuditObserver:
             dtype: DecisionType = (
                 "codemode_step" if payload.get("nested") else "tool_call"
             )
+            ext_items = payload.get("external_usage")
+            ext_in = (
+                sum(
+                    int(item.get("input_tokens", 0))
+                    for item in ext_items
+                    if isinstance(item, dict)
+                )
+                if isinstance(ext_items, list)
+                else 0
+            )
+            ext_out = (
+                sum(
+                    int(item.get("output_tokens", 0))
+                    for item in ext_items
+                    if isinstance(item, dict)
+                )
+                if isinstance(ext_items, list)
+                else 0
+            )
+            tool_in = float(
+                payload.get("input_tokens") or payload.get("input_nuclia_tokens") or 0.0
+            ) + float(ext_in)
+            tool_out = float(
+                payload.get("output_tokens")
+                or payload.get("output_nuclia_tokens")
+                or 0.0
+            ) + float(ext_out)
             await self._emit_decision(
                 decision_id=call_id,
                 decision_type=dtype,
@@ -806,6 +833,8 @@ class HarnessAuditObserver:
                 action_status="failed" if failed else "completed",
                 error=err_str,
                 step_reward=-0.1 if failed else 0.0,
+                input_tokens=tool_in,
+                output_tokens=tool_out,
                 latency_ms=elapsed_ms,
             )
             return
@@ -870,6 +899,28 @@ class HarnessAuditObserver:
                         "groundedness": gnd,
                     }
 
+            ep_ext_in = sum(
+                float(getattr(u, "input_tokens", 0))
+                for u in getattr(usage, "external_usage", ())
+            )
+            ep_ext_out = sum(
+                float(getattr(u, "output_tokens", 0))
+                for u in getattr(usage, "external_usage", ())
+            )
+            ep_in = (
+                float(
+                    getattr(usage, "input_tokens", 0.0)
+                    or getattr(usage, "nuclia_input_tokens", 0.0)
+                )
+                + ep_ext_in
+            )
+            ep_out = (
+                float(
+                    getattr(usage, "output_tokens", 0.0)
+                    or getattr(usage, "nuclia_output_tokens", 0.0)
+                )
+                + ep_ext_out
+            )
             await self.sink.complete_episode(
                 ep_id,
                 outcome_status=status_map[etype],
@@ -878,8 +929,8 @@ class HarnessAuditObserver:
                 ),
                 total_steps=self._step_index,
                 total_tool_calls=int(getattr(usage, "tool_calls", 0)),
-                input_tokens=float(getattr(usage, "input_tokens", 0.0)),
-                output_tokens=float(getattr(usage, "output_tokens", 0.0)),
+                input_tokens=ep_in,
+                output_tokens=ep_out,
                 latency_ms=elapsed_ms,
                 error=str(payload["error"]) if payload.get("error") else None,
                 reward=auto_reward,

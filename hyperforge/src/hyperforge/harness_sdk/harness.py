@@ -5,12 +5,13 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel
 
+from hyperforge.models import ExternalUsage
 from hyperforge.procedural.guidance import (
     ProceduralGuidance,
     ProceduralGuidanceConfig,
@@ -386,6 +387,7 @@ class AgentHarness:
         self.spawn_depth = spawn_depth
         self.parent_agent_id = parent_agent_id
         self.usage = HarnessUsage()
+        self._call_usage: dict[str, HarnessUsage] = {}
         self._usage_started_at: float | None = None
         self._owns_usage = True
         self._persist_events = True
@@ -752,6 +754,69 @@ class AgentHarness:
         if self._owns_usage:
             self.usage = HarnessUsage()
             self._usage_started_at = time.monotonic()
+        self._call_usage.clear()
+
+    def record_usage(
+        self,
+        *,
+        input_tokens: float = 0.0,
+        output_tokens: float = 0.0,
+        nuclia_input_tokens: float = 0.0,
+        nuclia_output_tokens: float = 0.0,
+        model_input_tokens: float = 0.0,
+        model_output_tokens: float = 0.0,
+        external_usage: Sequence[ExternalUsage | dict[str, Any]] = (),
+        call_id: str | None = None,
+    ) -> None:
+        """Aggregate toolkit model/Nuclia token consumption and external provider usage."""
+        self.usage.record_model_usage(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            nuclia_input_tokens=nuclia_input_tokens,
+            nuclia_output_tokens=nuclia_output_tokens,
+            model_input_tokens=model_input_tokens,
+            model_output_tokens=model_output_tokens,
+        )
+        if external_usage:
+            self.usage.record_external_usage(external_usage)
+        if call_id:
+            bucket = self._call_usage.setdefault(call_id, HarnessUsage())
+            bucket.record_model_usage(
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                nuclia_input_tokens=nuclia_input_tokens,
+                nuclia_output_tokens=nuclia_output_tokens,
+                model_input_tokens=model_input_tokens,
+                model_output_tokens=model_output_tokens,
+            )
+            if external_usage:
+                bucket.record_external_usage(external_usage)
+        self._check_limit("max_input_tokens", self.usage.input_tokens)
+        self._check_limit("max_output_tokens", self.usage.output_tokens)
+
+    def pop_call_usage_payload(self, call_id: str | None) -> dict[str, Any]:
+        """Pop and serialize consumption recorded during a specific tool invocation."""
+        if not call_id:
+            return {}
+        bucket = self._call_usage.pop(call_id, None)
+        if bucket is None:
+            return {}
+        payload: dict[str, Any] = {}
+        if bucket.nuclia_input_tokens or bucket.nuclia_output_tokens:
+            payload["input_nuclia_tokens"] = bucket.nuclia_input_tokens
+            payload["output_nuclia_tokens"] = bucket.nuclia_output_tokens
+        if bucket.model_input_tokens or bucket.model_output_tokens:
+            payload["model_input_tokens"] = bucket.model_input_tokens
+            payload["model_output_tokens"] = bucket.model_output_tokens
+        if bucket.input_tokens or bucket.output_tokens:
+            payload["input_tokens"] = bucket.input_tokens
+            payload["output_tokens"] = bucket.output_tokens
+        if bucket.external_usage:
+            payload["external_usage"] = [
+                item.model_dump(mode="json")
+                for item in bucket.aggregated_external_usage()
+            ]
+        return payload
 
     def _remaining_time(self) -> float | None:
         if self.usage_limits.max_time is None:
@@ -1426,6 +1491,7 @@ class AgentHarness:
                 turn_payload["visualizations"] = workflow_result.visualizations
             if workflow_result.metadata:
                 turn_payload["metadata"] = workflow_result.metadata
+            turn_payload["usage"] = self.usage.to_dict()
             await self.emit(HarnessEventType.TURN_COMPLETED, turn_payload)
             await self._stop_children()
             return workflow_result.answer
@@ -1525,7 +1591,10 @@ class AgentHarness:
                 )
                 if not self.inbox.empty():
                     continue
-                await self.emit(HarnessEventType.TURN_COMPLETED, {"text": result.text})
+                await self.emit(
+                    HarnessEventType.TURN_COMPLETED,
+                    {"text": result.text, "usage": self.usage.to_dict()},
+                )
                 await self._stop_children()
                 return result.text
             await self._stop_children()
@@ -1657,7 +1726,12 @@ class AgentHarness:
                 content = format_context(reference)
             await self.emit(
                 HarnessEventType.TOOL_COMPLETED,
-                {"call_id": call.id, "tool": call.name, "result": result},
+                {
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "result": result,
+                    **self.pop_call_usage_payload(call.id),
+                },
             )
             return HarnessMessage(
                 role="tool",
@@ -1666,6 +1740,17 @@ class AgentHarness:
                 content=content,
                 context=reference,
             )
+        except UsageLimitExceeded as exc:
+            await self.emit(
+                HarnessEventType.TOOL_FAILED,
+                {
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "result": {"error": str(exc)},
+                    **self.pop_call_usage_payload(call.id),
+                },
+            )
+            raise
         except Exception as exc:
             logger.info(
                 "Agent tool execution failed: tool=%s call_id=%s error_type=%s error=%s",
@@ -1688,7 +1773,12 @@ class AgentHarness:
                 self._failed_procedural_calls.add(call.id)
             await self.emit(
                 HarnessEventType.TOOL_FAILED,
-                {"call_id": call.id, "tool": call.name, "result": result},
+                {
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "result": result,
+                    **self.pop_call_usage_payload(call.id),
+                },
             )
             return HarnessMessage(
                 role="tool",

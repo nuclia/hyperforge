@@ -554,6 +554,8 @@ async def _execute_scoped_codemode(
             cumulative_result_bytes = projected_cumulative_bytes
             sanitized_result = _sanitize_event_value(normalized)
         except BaseException as exc:
+            pop_fn = getattr(harness, "pop_call_usage_payload", None)
+            usage_extra = pop_fn(call_id) if callable(pop_fn) else {}
             await emit_nested(
                 HarnessEventType.TOOL_FAILED,
                 {
@@ -561,6 +563,7 @@ async def _execute_scoped_codemode(
                     "tool": capability.name,
                     "result": {"error": type(exc).__name__},
                     "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                    **usage_extra,
                     **marker,
                 },
             )
@@ -573,6 +576,8 @@ async def _execute_scoped_codemode(
                 f"({type(exc).__name__})"
             ) from None
         else:
+            pop_fn = getattr(harness, "pop_call_usage_payload", None)
+            usage_extra = pop_fn(call_id) if callable(pop_fn) else {}
             await emit_nested(
                 HarnessEventType.TOOL_COMPLETED,
                 {
@@ -581,6 +586,7 @@ async def _execute_scoped_codemode(
                     "result": sanitized_result,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 3),
                     "result_bytes": result_bytes,
+                    **usage_extra,
                     **marker,
                 },
             )

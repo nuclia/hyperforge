@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+import time
 from base64 import b64encode
 from collections.abc import Sequence
 from typing import Any, Literal, cast
@@ -9,13 +11,19 @@ from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessContextType,
+    HarnessEventType,
     HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
     tool,
 )
-from hyperforge.models import Chunk, Context
+from hyperforge.models import (
+    Chunk,
+    Context,
+    ExternalUsage,
+    ExternalUsageOperation,
+)
 from hyperforge.toolkits.common import (
     RetrievalOutput,
     resolve_manager,
@@ -85,6 +93,7 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                 ),
                 ChatMessageInput(role="user", content=value.question),
             ]
+            t0 = time.monotonic()
             response = await driver.client.chat.completions.create(
                 messages=messages,
                 model="sonar-pro",
@@ -95,6 +104,21 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                     search_context_size=cfg.search_context_size
                 ),
             )
+            usage = getattr(response, "usage", None)
+            ext_usage = ExternalUsage(
+                operation=ExternalUsageOperation.INTERNET_SEARCH,
+                provider="perplexity",
+                model="sonar-pro",
+                input_tokens=int(getattr(usage, "prompt_tokens", 0) or 0)
+                if usage is not None
+                else 0,
+                output_tokens=int(getattr(usage, "completion_tokens", 0) or 0)
+                if usage is not None
+                else 0,
+                requests=1,
+            )
+            call_context.record_usage(external_usage=[ext_usage])
+
             ctx = Context(
                 agent_id=cfg.id,
                 original_question_uuid=None,
@@ -144,6 +168,19 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                     )
                 )
             ctx.summary = text or ""
+            title_prefix = f"{cfg.title}: " if cfg.title else ""
+            await call_context.harness.emit(
+                HarnessEventType.WORKFLOW_STEP,
+                {
+                    "module": "perplexity",
+                    "title": f"{title_prefix}Search results",
+                    "agent_path": f"/context/{cfg.id or 'perplexity'}",
+                    "reason": "",
+                    "value": ctx.summary,
+                    "timeit": time.monotonic() - t0,
+                    "external_usage": [ext_usage.model_dump(mode="json")],
+                },
+            )
             return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
 
         @tool(
@@ -156,12 +193,21 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
             call_context: ToolCallContext, value: PerplexityQueryInput
         ) -> RetrievalOutput:
             driver = self._driver(call_context)
+            t0 = time.monotonic()
             response = await driver.client.search.create(
                 query=value.question,
                 search_domain_filter=cfg.domain,
                 max_results=cfg.max_results,
                 max_tokens_per_page=cfg.max_tokens_per_page,
             )
+            ext_usage = ExternalUsage(
+                operation=ExternalUsageOperation.INTERNET_SEARCH,
+                provider="perplexity",
+                model="search",
+                requests=1,
+            )
+            call_context.record_usage(external_usage=[ext_usage])
+
             chunks: list[Chunk] = []
             for item in response.results or []:
                 url = item.url or ""
@@ -184,6 +230,23 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                 source="perplexity",
                 agent="perplexity_search",
                 chunks=chunks,
+            )
+            title_prefix = f"{cfg.title}: " if cfg.title else ""
+            await call_context.harness.emit(
+                HarnessEventType.WORKFLOW_STEP,
+                {
+                    "module": "perplexity_search",
+                    "title": f"{title_prefix}Search results",
+                    "agent_path": f"/context/{cfg.id or 'perplexity_search'}",
+                    "reason": "",
+                    "value": (
+                        f"{len(chunks)} results found with Perplexity"
+                        if chunks
+                        else "No results found"
+                    ),
+                    "timeit": time.monotonic() - t0,
+                    "external_usage": [ext_usage.model_dump(mode="json")],
+                },
             )
             return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
 

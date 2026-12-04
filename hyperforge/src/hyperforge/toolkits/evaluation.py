@@ -302,11 +302,15 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
                 context_text="\n\n".join(pieces),
                 prompt=value.prompt or cfg.related_prompt,
             )
-            resp, _, _ = await manager.execute_json(
+            resp, in_tok, out_tok = await manager.execute_json(
                 prompt=prompt,
                 user_id="evaluation_related",
                 model=cfg.model,
                 schema=_RELATED_SCHEMA,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             questions = [str(q) for q in (resp.get("related") or []) if str(q).strip()]
             return RelatedOutput(questions=questions)
@@ -324,11 +328,15 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
                 question=value.question,
                 context_text="\n\n".join(pieces),
             )
-            resp, _, _ = await manager.execute_json(
+            resp, in_tok, out_tok = await manager.execute_json(
                 prompt=prompt,
                 user_id="evaluation_missing",
                 model=cfg.model,
                 schema=_MISSING_INFO_SCHEMA,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             questions = [
                 str(q) for q in (resp.get("questions") or []) if str(q).strip()

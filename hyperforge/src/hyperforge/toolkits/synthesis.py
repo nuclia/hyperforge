@@ -335,7 +335,14 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
                 reasoning=build_reasoning(cfg.model),
                 max_tokens=5000,
             )
-            resp, _, _ = await manager.execute_raw(chat_model)
+            resp, in_tok, out_tok = await manager.execute_raw(chat_model)
+            raw_tokens = getattr(resp, "tokens", None)
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
+                model_input_tokens=float(getattr(raw_tokens, "input", 0.0) or 0.0),
+                model_output_tokens=float(getattr(raw_tokens, "output", 0.0) or 0.0),
+            )
             answer = resp.answer or ""
             end_code = getattr(resp, "code", "0")
 
@@ -353,7 +360,14 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
                 if citations_on:
                     fallback_prompt += _CITATION_RULES_SUFFIX
                 chat_model.user_prompt = UserPrompt(prompt=fallback_prompt)
-                resp, _, _ = await manager.execute_raw(chat_model)
+                resp, fb_in_tok, fb_out_tok = await manager.execute_raw(chat_model)
+                fb_tokens = getattr(resp, "tokens", None)
+                context.record_usage(
+                    nuclia_input_tokens=fb_in_tok,
+                    nuclia_output_tokens=fb_out_tok,
+                    model_input_tokens=float(getattr(fb_tokens, "input", 0.0) or 0.0),
+                    model_output_tokens=float(getattr(fb_tokens, "output", 0.0) or 0.0),
+                )
                 answer = resp.answer or ""
                 end_code = resp.code
 
@@ -404,7 +418,14 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
                 reasoning=build_reasoning(cfg.model),
                 max_tokens=2000,
             )
-            resp, _, _ = await manager.execute_raw(chat_model)
+            resp, in_tok, out_tok = await manager.execute_raw(chat_model)
+            raw_tokens = getattr(resp, "tokens", None)
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
+                model_input_tokens=float(getattr(raw_tokens, "input", 0.0) or 0.0),
+                model_output_tokens=float(getattr(raw_tokens, "output", 0.0) or 0.0),
+            )
             return GenerateTextOutput(text=resp.answer or "")
 
         @tool(

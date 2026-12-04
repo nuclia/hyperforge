@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from typing import Any, Literal, cast
 from uuid import uuid4
@@ -16,13 +17,19 @@ from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessContextType,
+    HarnessEventType,
     HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
     tool,
 )
-from hyperforge.models import Chunk, Context
+from hyperforge.models import (
+    Chunk,
+    Context,
+    ExternalUsage,
+    ExternalUsageOperation,
+)
 from hyperforge.toolkits.common import (
     RetrievalOutput,
     resolve_manager,
@@ -72,6 +79,7 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
                 raise ValueError(f"Google driver {cfg.source!r} is not configured")
             driver = cast(GoogleDriver, drv)
 
+            t0 = time.monotonic()
             response = await driver.client.aio.models.generate_content(
                 model=cfg.gen_model_id,
                 contents=value.question,
@@ -81,6 +89,25 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
                     thinking_config=ThinkingConfig(include_thoughts=True),
                 ),
             )
+            usage = response.usage_metadata if response is not None else None
+            ext_usage = ExternalUsage(
+                operation=ExternalUsageOperation.INTERNET_SEARCH,
+                provider="google",
+                model=(
+                    (response.model_version if response is not None else None)
+                    or cfg.gen_model_id
+                ),
+                input_tokens=int(usage.prompt_token_count or 0) if usage else 0,
+                output_tokens=(
+                    int(usage.candidates_token_count or 0)
+                    + int(usage.thoughts_token_count or 0)
+                    + int(usage.tool_use_prompt_token_count or 0)
+                    if usage
+                    else 0
+                ),
+                requests=1,
+            )
+            call_context.record_usage(external_usage=[ext_usage])
 
             ctx = Context(
                 agent_id=cfg.id,
@@ -92,6 +119,7 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
                 title=cfg.title or "Internet search with Google",
             )
             answer = ""
+            reasoning = ""
             resolved_urls: dict[int, str] = {}
             if (
                 response
@@ -102,7 +130,9 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
                 candidate = response.candidates[0]
                 if candidate.content and candidate.content.parts:
                     for part in candidate.content.parts:
-                        if part.thought is not True and part.text is not None:
+                        if part.thought is True and part.text is not None:
+                            reasoning += part.text
+                        elif part.text is not None:
                             answer += part.text
                 if (
                     candidate.grounding_metadata
@@ -142,6 +172,19 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
                             )
                         )
             ctx.summary = answer
+            title_prefix = f"{cfg.title}: " if cfg.title else ""
+            await call_context.harness.emit(
+                HarnessEventType.WORKFLOW_STEP,
+                {
+                    "module": "google",
+                    "title": f"{title_prefix}Search results",
+                    "agent_path": f"/context/{cfg.id or 'default'}",
+                    "reason": reasoning,
+                    "value": f"{len(ctx.chunks)} results found",
+                    "timeit": time.monotonic() - t0,
+                    "external_usage": [ext_usage.model_dump(mode="json")],
+                },
+            )
             return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
 
         return [internet_search]

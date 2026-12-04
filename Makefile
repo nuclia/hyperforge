@@ -2,7 +2,6 @@ COMPONENTS := \
 	hyperforge \
 	agents/external \
 	agents/google \
-	agents/historical \
 	agents/http \
 	agents/mcp \
 	agents/a2a \

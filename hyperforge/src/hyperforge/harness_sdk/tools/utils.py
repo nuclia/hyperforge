@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, cast, get_type_hints
 
@@ -9,6 +10,7 @@ from jsonschema import ValidationError as JsonSchemaValidationError
 from jsonschema import validate as validate_json_schema
 from pydantic import BaseModel, ValidationError
 
+from hyperforge.models import ExternalUsage
 from hyperforge.result_payload import ResultPayloadBudget, inspect_text_blocks
 
 from ..cache import ToolCachePolicy, digest
@@ -80,6 +82,31 @@ class ToolCallContext:
             if self._emit_failure is None:
                 raise
             raise self._emit_failure() from None
+
+    def record_usage(
+        self,
+        *,
+        input_tokens: float = 0.0,
+        output_tokens: float = 0.0,
+        nuclia_input_tokens: float = 0.0,
+        nuclia_output_tokens: float = 0.0,
+        model_input_tokens: float = 0.0,
+        model_output_tokens: float = 0.0,
+        external_usage: Sequence[ExternalUsage | dict[str, Any]] = (),
+    ) -> None:
+        """Record model/Nuclia token usage and external provider costs onto the active harness."""
+        record_fn = getattr(self.harness, "record_usage", None)
+        if callable(record_fn):
+            record_fn(
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                nuclia_input_tokens=nuclia_input_tokens,
+                nuclia_output_tokens=nuclia_output_tokens,
+                model_input_tokens=model_input_tokens,
+                model_output_tokens=model_output_tokens,
+                external_usage=external_usage,
+                call_id=self.id,
+            )
 
 
 @dataclass(frozen=True)

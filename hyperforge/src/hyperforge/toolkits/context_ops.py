@@ -187,11 +187,15 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                 contexts=prompt_contexts,
             )
             try:
-                resp, _, _ = await manager.execute_json(
+                resp, in_tok, out_tok = await manager.execute_json(
                     user_id="context_ops_validate",
                     prompt=prompt,
                     schema=VALIDATE_MULTIPLE_CONTEXTS_JSON_SCHEMA,
                     model=cfg.validation_model,
+                )
+                context.record_usage(
+                    nuclia_input_tokens=in_tok,
+                    nuclia_output_tokens=out_tok,
                 )
             except Exception:
                 return ValidateContextsOutput(
@@ -253,6 +257,8 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                     "agent_path": "/context/validate",
                     "value": raw_missing or "No missing information",
                     "reason": str(resp.get("reason") or ""),
+                    "input_nuclia_tokens": in_tok,
+                    "output_nuclia_tokens": out_tok,
                 },
             )
             return ValidateContextsOutput(
@@ -276,12 +282,16 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                 extra_info=value.extra_prompt,
             )
             try:
-                resp, _, _ = await manager.execute_json(
+                resp, in_tok, out_tok = await manager.execute_json(
                     user_id="context_ops_next_rephrase",
                     system=NEXT_REPHRASE_PROMPT_SYSTEM,
                     prompt=prompt,
                     schema=NEXT_REPHRASE_JSON_SCHEMA,
                     model=cfg.rephrase_model,
+                )
+                context.record_usage(
+                    nuclia_input_tokens=in_tok,
+                    nuclia_output_tokens=out_tok,
                 )
             except Exception:
                 return RephraseNextOutput(

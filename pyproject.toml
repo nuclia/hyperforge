@@ -10,7 +10,6 @@ dependencies = [
     "hyperforge_summarize",
     "hyperforge_static",
     "hyperforge_external",
-    "hyperforge_historical",
     "hyperforge_http",
     "hyperforge_mcp",
     "hyperforge_passthrough",
@@ -35,7 +34,6 @@ members = [
     "agents/summarize",
     "agents/static",
     "agents/external",
-    "agents/historical",
     "agents/http",
     "agents/mcp",
     "agents/passthrough",
@@ -69,7 +67,6 @@ hyperforge_rephrase = { workspace = true }
 hyperforge_summarize = { workspace = true }
 hyperforge_static = { workspace = true }
 hyperforge_external = { workspace = true }
-hyperforge_historical = { workspace = true }
 hyperforge_http = { workspace = true }
 hyperforge_mcp = { workspace = true }
 hyperforge_passthrough = { workspace = true }

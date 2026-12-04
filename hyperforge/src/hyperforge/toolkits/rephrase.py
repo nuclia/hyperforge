@@ -179,6 +179,10 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
                 prompt=prompt,
                 schema=_SINGLE_SCHEMA,
             )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
+            )
             rephrased = str(resp.get("rephrased_question") or value.question)
             reason = str(resp.get("reason", ""))
             await context.harness.emit(
@@ -234,6 +238,10 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
                 user_id="rephrase",
                 prompt=prompt,
                 schema=_SPLIT_SCHEMA,
+            )
+            context.record_usage(
+                nuclia_input_tokens=in_tok,
+                nuclia_output_tokens=out_tok,
             )
             questions = [str(q) for q in resp.get("questions", []) if str(q).strip()]
             final_qs = questions or [value.question]

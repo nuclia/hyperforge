@@ -96,7 +96,12 @@ from .tools.codemode import (
     create_codemode_tool,
     parse_workflow_output,
 )
-from .usage import HarnessUsage, UsageLimitExceeded, UsageLimits
+from .usage import (
+    HarnessUsage,
+    UsageLimitExceeded,
+    UsageLimits,
+    aggregate_external_usage,
+)
 
 __all__ = [
     "SYSTEM_PROMPT",
@@ -150,6 +155,7 @@ __all__ = [
     "HarnessTool",
     "HarnessToolCall",
     "HarnessUsage",
+    "aggregate_external_usage",
     "InMemoryDecisionCacheStorage",
     "InMemoryHarnessStorage",
     "LLMCallError",
