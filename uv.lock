@@ -12,7 +12,6 @@ members = [
     "hyperforge",
     "hyperforge-a2a",
     "hyperforge-external",
-    "hyperforge-generate",
     "hyperforge-google",
     "hyperforge-historical",
     "hyperforge-http",
@@ -1300,41 +1299,6 @@ dev = [
 ]
 
 [[package]]
-name = "hyperforge-generate"
-version = "1.0.0"
-source = { editable = "agents/generate" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[[package]]
 name = "hyperforge-google"
 version = "1.0.0"
 source = { editable = "agents/google" }
@@ -1911,7 +1875,6 @@ dependencies = [
     { name = "hyperforge" },
     { name = "hyperforge-a2a" },
     { name = "hyperforge-external" },
-    { name = "hyperforge-generate" },
     { name = "hyperforge-google" },
     { name = "hyperforge-historical" },
     { name = "hyperforge-http" },
@@ -1965,7 +1928,6 @@ requires-dist = [
     { name = "hyperforge", editable = "hyperforge" },
     { name = "hyperforge-a2a", editable = "agents/a2a" },
     { name = "hyperforge-external", editable = "agents/external" },
-    { name = "hyperforge-generate", editable = "agents/generate" },
     { name = "hyperforge-google", editable = "agents/google" },
     { name = "hyperforge-historical", editable = "agents/historical" },
     { name = "hyperforge-http", editable = "agents/http" },

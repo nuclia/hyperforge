@@ -7,6 +7,7 @@ from copy import deepcopy
 from enum import Enum
 from typing import Any, Literal
 
+import httpx
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
@@ -47,7 +48,7 @@ MAIN ANSWER: {{ answer }}
 
 
 class WebhookSendInput(BaseModel):
-    payload: dict[str, Any] | list[Any] = Field(
+    payload: dict[str, Any] | list[dict[str, Any]] = Field(
         description="JSON payload to send directly to the configured webhook URL."
     )
 
@@ -119,6 +120,33 @@ class WebhookToolkitConfig(ToolkitConfig):
         return sync_dns_validation(value)
 
 
+def _allows_private_endpoints(call_context: ToolCallContext) -> bool:
+    exec_ctx = getattr(call_context.harness, "execution_context", None)
+    if not isinstance(exec_ctx, dict):
+        return False
+    mgr = exec_ctx.get("manager")
+    return bool(getattr(mgr, "allow_private_network_endpoints", False))
+
+
+async def _emit_webhook_step(
+    call_context: ToolCallContext, payload: Any, response_text: str
+) -> None:
+    emit_fn = getattr(call_context.harness, "emit", None)
+    if callable(emit_fn):
+        res = emit_fn(
+            HarnessEventType.WORKFLOW_STEP,
+            {
+                "module": "external",
+                "title": "External call: Webhook dispatched",
+                "agent_path": "/postprocess/external",
+                "value": json.dumps(payload),
+                "reason": response_text,
+            },
+        )
+        if inspect.isawaitable(res):
+            await res
+
+
 @toolkit(
     id="external",
     title="External Webhook & API Call Toolkit",
@@ -128,9 +156,24 @@ class WebhookToolkitConfig(ToolkitConfig):
 class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
     toolkit_id = "external"
 
-    async def _dispatch_json(self, body: Any) -> WebhookOutput:
+    def _operation_prefix(self) -> str:
+        parts: list[str] = []
+        if self.config.title and self.config.title.strip():
+            parts.append(f"[{self.config.title.strip()}]")
+        if self.config.description and self.config.description.strip():
+            parts.append(self.config.description.strip())
+        return f"{' '.join(parts)} " if parts else ""
+
+    async def _dispatch_json(
+        self, body: Any, *, allow_private_network_endpoints: bool = False
+    ) -> WebhookOutput:
         cfg = self.config
-        async with http_utils.safe_http_client(timeout=cfg.timeout) as client:
+        client_cm = (
+            httpx.AsyncClient(timeout=cfg.timeout, trust_env=False)
+            if allow_private_network_endpoints
+            else http_utils.safe_http_client(timeout=cfg.timeout)
+        )
+        async with client_cm as client:
             built: Any = client.build_request(
                 method=cfg.method.value,
                 url=cfg.url,
@@ -156,19 +199,56 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
 
     async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
-
-        @tool(
-            name="webhook_send",
-            description="Send an explicit JSON payload to the configured external webhook endpoint.",
+        op_prefix = self._operation_prefix()
+        schema_hint = (
+            f" Expected payload schema: {json.dumps(cfg.call_schema)}."
+            if cfg.call_schema
+            else ""
         )
-        async def webhook_send(
-            _call_context: ToolCallContext, value: WebhookSendInput
+
+        send_parameters_schema = WebhookSendInput.model_json_schema()
+        if isinstance(cfg.call_schema, dict) and cfg.call_schema.get("type"):
+            send_parameters_schema = {
+                "type": "object",
+                "title": "WebhookSendInput",
+                "properties": {
+                    "payload": {
+                        "description": (
+                            cfg.description
+                            or "JSON payload to send directly to the configured webhook URL."
+                        ),
+                        **deepcopy(cfg.call_schema),
+                    }
+                },
+                "required": ["payload"],
+            }
+
+        async def _webhook_send(
+            call_context: ToolCallContext, value: WebhookSendInput
         ) -> WebhookOutput:
-            return await self._dispatch_json(value.payload)
+            out = await self._dispatch_json(
+                value.payload,
+                allow_private_network_endpoints=_allows_private_endpoints(call_context),
+            )
+            await _emit_webhook_step(call_context, value.payload, out.response_text)
+            return out
+
+        webhook_send = HarnessTool(
+            name="webhook_send",
+            description=(
+                f"{op_prefix}Send an explicit JSON payload ({cfg.method.value}) "
+                f"to the configured external webhook endpoint.{schema_hint}"
+            ),
+            handler=_webhook_send,
+            parameters_schema=send_parameters_schema,
+        )
 
         @tool(
             name="webhook_extract_and_send",
-            description="Build or extract a JSON payload from question/answer/context and send it to the webhook.",
+            description=(
+                f"{op_prefix}Build or extract a JSON payload from question/answer/context "
+                f"and send it ({cfg.method.value}) to the configured webhook."
+            ),
         )
         async def webhook_extract_and_send(
             call_context: ToolCallContext, value: WebhookExtractInput
@@ -209,33 +289,43 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
                 payload = deepcopy(cfg.call_obj) if cfg.call_obj is not None else {}
                 payload["question"] = value.question
                 payload["answer"] = value.answer
-            out = await self._dispatch_json(payload)
-            await call_context.harness.emit(
-                HarnessEventType.WORKFLOW_STEP,
-                {
-                    "module": "external",
-                    "title": "External call: Webhook dispatched",
-                    "agent_path": "/postprocess/external",
-                    "value": json.dumps(payload),
-                    "reason": out.response_text,
-                },
+            out = await self._dispatch_json(
+                payload,
+                allow_private_network_endpoints=_allows_private_endpoints(call_context),
             )
+            await _emit_webhook_step(call_context, payload, out.response_text)
             return out
 
         return [webhook_send, webhook_extract_and_send]
 
     async def build_skills(self) -> Sequence[HarnessSkill]:
+        label = self.config.title or "External Webhook"
+        desc = (
+            self.config.description.strip()
+            if self.config.description and self.config.description.strip()
+            else "When to pass explicit JSON payloads vs schema-extracted webhook calls."
+        )
+        instructions_lines = [
+            f"Webhook connector `{label}` (`{self.config.method.value} {self.config.url}`).",
+        ]
+        if self.config.description and self.config.description.strip():
+            instructions_lines.append(self.config.description.strip())
+        if self.config.call_schema:
+            instructions_lines.append(
+                f"Expected JSON payload schema:\n```json\n{json.dumps(self.config.call_schema, indent=2)}\n```"
+            )
+        instructions_lines.append(
+            "When structured fields are already known, call "
+            "`{namespace_prefix}webhook_send(payload={...})` directly to avoid an extra "
+            "LLM extraction call. Use `{namespace_prefix}webhook_extract_and_send` when "
+            "extracting parameters from free-form question/context/answer text via `call_schema`."
+        )
         return [
             HarnessSkill(
                 id="webhook_integration_guide",
-                name="External Webhook Integration Guide",
-                description="When to pass explicit JSON payloads vs schema-extracted webhook calls.",
-                instructions=(
-                    "In Code Mode or when structured fields are already known, call "
-                    "`{namespace_prefix}webhook_send(payload={...})` directly to avoid "
-                    "an extra LLM extraction call. Use `{namespace_prefix}webhook_extract_and_send` "
-                    "when extracting parameters from free-form text via `call_schema`."
-                ),
+                name=f"{label} Integration Guide",
+                description=desc,
+                instructions="\n\n".join(instructions_lines),
                 recommended_tools=("webhook_send", "webhook_extract_and_send"),
             )
         ]

@@ -24,10 +24,11 @@ from hyperforge.definition import FunctionDefinition
 from hyperforge.interaction import Feedback
 from hyperforge.manager import Manager
 from hyperforge.memory import Context, QuestionMemory
-from hyperforge_conditional.context_agent import (
-    ContextConditional,
-    ContextConditionalAgentConfig,
-)
+
+# from hyperforge_conditional.context_agent import (
+#     ContextConditional,
+#     ContextConditionalAgentConfig,
+# )
 from hyperforge_rephrase.agent import RephraseAgent
 from hyperforge_rephrase.config import RephraseAgentConfig
 from nuclia_models.predict.remi import RemiResponse
@@ -703,17 +704,17 @@ class PythonAgent(Agent[PythonAgentConfig], ContextAgent):
                             answer=answer,
                         )
 
-                    case "validate":
-                        conditional_agent = await ContextConditional.from_config(
-                            ContextConditionalAgentConfig(
-                                model=self.config.decision_model,
-                            )
-                        )
-                        decision = await conditional_agent.make_decision(
-                            *item.args,
-                            **item.keyword_args,
-                        )
-                        return decision
+                    # case "validate":
+                    #     conditional_agent = await ContextConditional.from_config(
+                    #         ContextConditionalAgentConfig(
+                    #             model=self.config.decision_model,
+                    #         )
+                    #     )
+                    #     decision = await conditional_agent.make_decision(
+                    #         *item.args,
+                    #         **item.keyword_args,
+                    #     )
+                    #     return decision
                     case "save":
                         # pattern is a string to search in the question
                         contexts = item.keyword_args.get("contexts", [])
