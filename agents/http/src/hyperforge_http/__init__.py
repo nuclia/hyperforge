@@ -1,3 +1,3 @@
-from .agent import HTTPStaticAgent
+from .toolkit import HTTPToolkit, HTTPToolkitConfig
 
-__all__ = ["HTTPStaticAgent"]
+__all__ = ["HTTPToolkit", "HTTPToolkitConfig"]

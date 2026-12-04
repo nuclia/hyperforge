@@ -132,9 +132,6 @@ class BaseSessionMemory:
             result += f"- {key}: {value}\n"
         return result
 
-    async def search_in_questions(self, question: str, all: bool):
-        return KnowledgeboxFindResults(total=0, resources={})
-
     async def get_chat_history(self) -> List[Message]:
         return _qa_list_to_chat_messages(await self.qa_history())
 
@@ -373,22 +370,6 @@ class SessionMemory(BaseSessionMemory):
             cache=self.cache, agent_id=self.kbid, source=source_id
         )
         return await entry.get()
-
-    async def search_in_questions(self, question: str, all: bool):
-        request = FindRequest(
-            query=question,
-            fields=["c/questions"],
-            min_score=0.9,
-            features=[FindOptions.SEMANTIC, FindOptions.KEYWORD],
-        )
-        if not all and self.id:
-            request.resource_filters = [self.id]
-        headers = {"X-NDB-Client": "agentic"}
-        if self.internal_nucliadb:
-            headers["X-NUCLIADB-ACCOUNT"] = self.account_id
-        return await self.nucliadb_search.find(
-            kbid=self.kbid, content=request, headers=headers
-        )
 
     async def qa_history(self) -> list[HistoryQuestionAnswer]:
         if self.kbid is None:
@@ -648,6 +629,7 @@ class QuestionMemory:
         self.final_answer_urls = []
         self.agent_contexts = {}
         self.generation_rules = OrderedDict()
+        self.usage: Optional[Dict[str, Any]] = None
 
         self.set_actual_question(question, question_id)
 
@@ -674,12 +656,6 @@ class QuestionMemory:
     def get_rules(self) -> list[Rule | str]:
         """Returns the rules for the current question. The rules are a unique identifier that is shared across all questions and interactions that belong to the same set of rules. This can be used to group related interactions together, and to keep track of the conversation history in a coherent way."""
         return self.session.rules
-
-    async def search_in_questions(
-        self, question: str, all: bool = False
-    ) -> KnowledgeboxFindResults:
-        """Searches for similar questions in the conversation history. This can be used to find relevant information that has been previously discussed in the conversation, and to provide a more accurate and personalized response."""
-        return await self.session.search_in_questions(question, all)
 
     def user_info(self) -> Dict[str, str]:
         """Returns a string with user information that can be used in the context of the agent. This can include information such as user preferences, user history, or any other relevant information about the user that can help the agent to generate a more personalized and accurate response."""

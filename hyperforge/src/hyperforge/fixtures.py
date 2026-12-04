@@ -544,7 +544,6 @@ def load_agents():
 
     for module in [
         "hyperforge_external",
-        "hyperforge_conditional",
         "hyperforge_nucliadb",
         "hyperforge_smart",
         "hyperforge_remi",

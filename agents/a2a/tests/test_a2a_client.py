@@ -19,8 +19,12 @@ from hyperforge_a2a.client import (
     extract_steps_from_stream_response,
     raise_for_terminal_task_error,
 )
-from hyperforge_a2a.config import A2AAgentConfig
 from hyperforge_a2a.config_driver import A2AInnerConfig
+from hyperforge_a2a.toolkit import (
+    A2AToolkit,
+    A2AToolkitConfig,
+    build_local_feedback,
+)
 
 
 @pytest.mark.asyncio
@@ -81,19 +85,9 @@ async def test_rejects_private_agent_card_interface(monkeypatch):
     )
 
 
-class _Memory:
-    def __init__(self, headers):
-        self.headers = headers
-
-
-def _make_agent(**overrides):
-    from hyperforge_a2a.agent import A2AClientAgent
-
-    config = A2AAgentConfig(source="localhost:8034", **overrides)
-    a = A2AClientAgent.__new__(A2AClientAgent)
-    a.config = config
-    a.agent_id = "a2a-1"
-    return a
+def _make_toolkit(**overrides) -> A2AToolkit:
+    config = A2AToolkitConfig(source="remote-a2a", **overrides)
+    return A2AToolkit(config)
 
 
 def test_build_send_request_sets_text_and_metadata():
@@ -235,24 +229,23 @@ def test_response_text_accumulator_reconciles_snapshots_and_ignores_status():
 
 
 def test_build_metadata_routes_authorization_outside_message_payload():
-    agent = _make_agent(
+    tk = _make_toolkit(
         remote_workflow_id="wf",
         valid_headers=["authorization", "x-trace-id"],
         extra_metadata={"custom": "1"},
     )
-    memory = _Memory(
-        {
-            "authorization": "Bearer token",
-            "x-trace-id": "trace-1",
-            "x-other": "nope",
-        }
-    )
-    metadata = agent._build_metadata(memory)
+    headers = {
+        "authorization": "Bearer token",
+        "x-trace-id": "trace-1",
+        "x-other": "nope",
+    }
+    metadata = tk._build_metadata(headers, skill_id="ask")
     assert "account" not in metadata
     assert "agent_id" not in metadata
     assert metadata["workflow_id"] == "wf"
+    assert metadata["skill_id"] == "ask"
     assert metadata["headers"] == {"x-trace-id": "trace-1"}
-    assert agent._authorization(memory) == "Bearer token"
+    assert tk._authorization(headers) == "Bearer token"
     assert metadata["custom"] == "1"
 
 
@@ -452,8 +445,6 @@ def test_extract_feedback_request_and_build_continuation():
 
 
 def test_relayed_feedback_uses_local_request_id():
-    from hyperforge_a2a.agent import build_local_feedback
-
     remote = RemoteFeedbackRequest(
         task_id="task-1",
         context_id="context-1",
@@ -506,3 +497,230 @@ def test_remote_task_error_raises_its_message(state):
 
     with pytest.raises(ValueError, match="Remote failure"):
         raise_for_terminal_task_error(response)
+
+
+@pytest.mark.asyncio
+async def test_a2a_toolkit_executes_stream_steps_and_nested_feedback():
+    from types import SimpleNamespace
+
+    from hyperforge.harness_sdk import ToolCallContext, ToolkitRuntime
+
+    sent_requests: list[a2a_pb2.SendMessageRequest] = []
+
+    class _FakeA2AClient:
+        async def send_message(self, request: a2a_pb2.SendMessageRequest):
+            sent_requests.append(request)
+            if len(sent_requests) == 1:
+                yield a2a_pb2.StreamResponse(
+                    artifact_update=a2a_pb2.TaskArtifactUpdateEvent(
+                        task_id="t1",
+                        context_id="c1",
+                        artifact=a2a_pb2.Artifact(
+                            artifact_id="step-1",
+                            name="step",
+                            parts=[a2a_pb2.Part(text="Step body")],
+                            metadata=dict_to_struct(
+                                {"module": "remote", "title": "Remote lookup"}
+                            ),
+                        ),
+                    )
+                )
+                yield a2a_pb2.StreamResponse(
+                    status_update=a2a_pb2.TaskStatusUpdateEvent(
+                        task_id="t1",
+                        context_id="c1",
+                        status=a2a_pb2.TaskStatus(
+                            state=a2a_pb2.TaskState.TASK_STATE_INPUT_REQUIRED,
+                            message=a2a_pb2.Message(
+                                parts=[a2a_pb2.Part(text="Which region?")],
+                                metadata=dict_to_struct(
+                                    {
+                                        "feedback_id": "fb-1",
+                                        "request_id": "req-1",
+                                        "response_schema": {"type": "string"},
+                                    }
+                                ),
+                            ),
+                        ),
+                    )
+                )
+            else:
+                yield a2a_pb2.StreamResponse(
+                    artifact_update=a2a_pb2.TaskArtifactUpdateEvent(
+                        task_id="t1",
+                        context_id="c1",
+                        artifact=a2a_pb2.Artifact(
+                            artifact_id="ans-1",
+                            name="answer",
+                            parts=[a2a_pb2.Part(text="Result for EMEA")],
+                        ),
+                    )
+                )
+
+        async def close(self) -> None:
+            return None
+
+    class _FakeDriver:
+        config = SimpleNamespace(read_timeout_seconds=10)
+
+        async def agent_card(
+            self, authorization: str | None = None
+        ) -> a2a_pb2.AgentCard:
+            assert authorization == "Bearer tok-123"
+            return a2a_pb2.AgentCard(
+                name="Global Sales Intelligence",
+                description="Provides regional sales analytics and inventory forecasts.",
+                skills=[
+                    a2a_pb2.AgentSkill(
+                        id="regional_sales",
+                        name="Regional Sales Lookup",
+                        description="Retrieve revenue and quota metrics by region.",
+                        tags=["sales", "revenue"],
+                        examples=["What were EMEA Q4 bookings?"],
+                    ),
+                    a2a_pb2.AgentSkill(
+                        id="inventory_forecast",
+                        name="Inventory Forecast",
+                        description="Predict warehouse stock levels.",
+                    ),
+                ],
+            )
+
+        async def client(self, authorization: str | None = None):
+            assert authorization == "Bearer tok-123"
+            return _FakeA2AClient()
+
+    emitted_steps: list[dict] = []
+    feedback_calls: list[dict] = []
+
+    async def fake_emit(_etype, payload):
+        emitted_steps.append(payload)
+
+    async def fake_request_feedback(**kwargs):
+        feedback_calls.append(kwargs)
+        return "EMEA"
+
+    driver = _FakeDriver()
+    headers = {"authorization": "Bearer tok-123", "x-trace": "t-9"}
+    fake_harness = SimpleNamespace(
+        model_client=None,
+        execution_context={
+            "drivers": {"remote-a2a": driver},
+            "headers": headers,
+        },
+        emit=fake_emit,
+        request_feedback=fake_request_feedback,
+    )
+
+    tk = await A2AToolkit.from_config(
+        A2AToolkitConfig(
+            source="remote-a2a",
+            namespace="sales_partner",
+            remote_workflow_id="sales-wf",
+            valid_headers=["authorization", "x-trace"],
+        ),
+        runtime=ToolkitRuntime(
+            drivers={"remote-a2a": driver},  # type: ignore[dict-item]
+            execution_context={"headers": headers},
+        ),
+    )
+    tools = await tk.get_tools()
+    assert [t.name for t in tools] == [
+        "sales_partner__regional_sales",
+        "sales_partner__inventory_forecast",
+    ]
+    skills = await tk.get_skills()
+    assert [s.id for s in skills] == [
+        "sales_partner__a2a_connector_guide",
+        "sales_partner__skill_regional_sales",
+        "sales_partner__skill_inventory_forecast",
+    ]
+
+    tool_obj = tools[0]
+    out = await tool_obj.execute(
+        ToolCallContext(
+            harness=fake_harness,  # type: ignore[arg-type]
+            name=tool_obj.name,
+            id="c-1",
+        ),
+        {"question": "Get regional sales"},
+    )
+
+    assert out.contexts[0]["summary"] == "Result for EMEA"
+    assert (
+        out.contexts[0]["title"] == "Global Sales Intelligence: Regional Sales Lookup"
+    )
+    assert len(emitted_steps) == 1
+    assert emitted_steps[0]["title"] == "Remote lookup"
+    assert len(feedback_calls) == 1
+    assert feedback_calls[0]["data"]["a2a_feedback_id"] == "fb-1"
+    assert sent_requests[0].metadata["workflow_id"] == "sales-wf"
+    assert sent_requests[0].metadata["skill_id"] == "regional_sales"
+    assert sent_requests[0].metadata["headers"]["x-trace"] == "t-9"
+    assert sent_requests[1].message.parts[0].text == "EMEA"
+
+
+@pytest.mark.asyncio
+async def test_a2a_toolkit_infers_hyperforge_workflow_id_from_skill_id():
+    from types import SimpleNamespace
+
+    from hyperforge.harness_sdk import ToolCallContext, ToolkitRuntime
+
+    sent_requests: list[a2a_pb2.SendMessageRequest] = []
+
+    class _FakeClient:
+        async def send_message(self, request: a2a_pb2.SendMessageRequest):
+            sent_requests.append(request)
+            yield a2a_pb2.StreamResponse(
+                message=a2a_pb2.Message(parts=[a2a_pb2.Part(text="Audit passed")])
+            )
+
+        async def close(self) -> None:
+            return None
+
+    class _FakeDriver:
+        config = SimpleNamespace(read_timeout_seconds=10)
+
+        async def agent_card(
+            self, authorization: str | None = None
+        ) -> a2a_pb2.AgentCard:
+            del authorization
+            return a2a_pb2.AgentCard(
+                name="Finance Agent",
+                skills=[
+                    a2a_pb2.AgentSkill(
+                        id="finance-agent:billing_audit",
+                        name="Billing Audit",
+                        description="Audit invoice discrepancies.",
+                    )
+                ],
+            )
+
+        async def client(self, authorization: str | None = None):
+            del authorization
+            return _FakeClient()
+
+    driver = _FakeDriver()
+    tk = await A2AToolkit.from_config(
+        A2AToolkitConfig(source="remote-a2a", namespace="fin"),
+        runtime=ToolkitRuntime(drivers={"remote-a2a": driver}),  # type: ignore[dict-item]
+    )
+    tools = await tk.get_tools()
+    assert [t.name for t in tools] == ["fin__billing_audit"]
+
+    fake_harness = SimpleNamespace(
+        model_client=None,
+        execution_context={"drivers": {"remote-a2a": driver}},
+    )
+    out = await tools[0].execute(
+        ToolCallContext(
+            harness=fake_harness,  # type: ignore[arg-type]
+            name="fin__billing_audit",
+            id="c-2",
+        ),
+        {"question": "Check Q3 invoices", "arguments": {"quarter": "Q3"}},
+    )
+    assert out.contexts[0]["summary"] == "Audit passed"
+    assert sent_requests[0].metadata["workflow_id"] == "billing_audit"
+    assert sent_requests[0].metadata["skill_id"] == "finance-agent:billing_audit"
+    assert sent_requests[0].metadata["arguments"]["quarter"] == "Q3"

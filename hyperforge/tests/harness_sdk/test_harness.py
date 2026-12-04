@@ -333,7 +333,8 @@ async def test_iter_events_discards_events_from_unconsumed_previous_turn() -> No
         events.append(event)
 
     assert {event.turn_id for event in events} == {harness._turn_id}
-    assert events[-1].payload == {"text": "answer-2"}
+    assert events[-1].payload["text"] == "answer-2"
+    assert events[-1].payload["usage"]["turns"] == 1
 
 
 @pytest.mark.asyncio

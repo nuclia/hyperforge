@@ -178,6 +178,93 @@ def build_grpc_client(
     return ClientFactory(config).create(card, _auth_interceptors(authorization))
 
 
+def _create_http_client(
+    source: str,
+    ca_certificate: str | None,
+    client_certificate_chain: str | None,
+    client_private_key: str | None,
+    allow_private_network_endpoints: bool,
+) -> httpx.AsyncClient:
+    if source.startswith("https://"):
+        ssl_context = ssl.create_default_context(cadata=ca_certificate)
+        if client_certificate_chain and client_private_key:
+            with (
+                tempfile.NamedTemporaryFile(mode="w") as certificate_file,
+                tempfile.NamedTemporaryFile(mode="w") as private_key_file,
+            ):
+                certificate_file.write(client_certificate_chain)
+                certificate_file.flush()
+                private_key_file.write(client_private_key)
+                private_key_file.flush()
+                ssl_context.load_cert_chain(
+                    certfile=certificate_file.name,
+                    keyfile=private_key_file.name,
+                )
+        if allow_private_network_endpoints:
+            return httpx.AsyncClient(verify=ssl_context)
+        return httpx.AsyncClient(transport=SafeTransport(verify=ssl_context))
+    if allow_private_network_endpoints:
+        return httpx.AsyncClient()
+    return httpx.AsyncClient(transport=SafeTransport())
+
+
+async def fetch_agent_card(
+    source: str,
+    use_tls: bool,
+    ca_certificate: str | None = None,
+    client_certificate_chain: str | None = None,
+    client_private_key: str | None = None,
+    authorization: str | None = None,
+    http_client: httpx.AsyncClient | None = None,
+    allow_private_network_endpoints: bool = False,
+) -> a2a_pb2.AgentCard:
+    """Discover the remote A2A ``AgentCard`` via HTTP well-known URL or gRPC ``GetExtendedAgentCard``."""
+    if not allow_private_network_endpoints:
+        await ensure_public_endpoint(source)
+
+    if not source.startswith(("http://", "https://")):
+        client = build_grpc_client(
+            source,
+            use_tls,
+            ca_certificate,
+            client_certificate_chain,
+            client_private_key,
+            authorization,
+        )
+        try:
+            return await client.get_extended_agent_card(
+                a2a_pb2.GetExtendedAgentCardRequest()
+            )
+        finally:
+            await client.close()
+
+    owns_http_client = http_client is None
+    if http_client is None:
+        http_client = _create_http_client(
+            source,
+            ca_certificate,
+            client_certificate_chain,
+            client_private_key,
+            allow_private_network_endpoints,
+        )
+    http_kwargs: dict[str, Any] | None = None
+    if authorization:
+        token = authorization.removeprefix("Bearer ").strip()
+        http_kwargs = {"headers": {"Authorization": f"Bearer {token}"}}
+    try:
+        card = await A2ACardResolver(
+            httpx_client=http_client,
+            base_url=source,
+        ).get_agent_card(http_kwargs=http_kwargs)
+        if not allow_private_network_endpoints:
+            for interface in card.supported_interfaces:
+                await ensure_public_endpoint(interface.url)
+        return card
+    finally:
+        if owns_http_client:
+            await http_client.aclose()
+
+
 async def build_a2a_client(
     source: str,
     use_tls: bool,
@@ -203,32 +290,13 @@ async def build_a2a_client(
 
     owns_http_client = http_client is None
     if http_client is None:
-        if source.startswith("https://"):
-            ssl_context = ssl.create_default_context(cadata=ca_certificate)
-            if client_certificate_chain and client_private_key:
-                with (
-                    tempfile.NamedTemporaryFile(mode="w") as certificate_file,
-                    tempfile.NamedTemporaryFile(mode="w") as private_key_file,
-                ):
-                    certificate_file.write(client_certificate_chain)
-                    certificate_file.flush()
-                    private_key_file.write(client_private_key)
-                    private_key_file.flush()
-                    ssl_context.load_cert_chain(
-                        certfile=certificate_file.name,
-                        keyfile=private_key_file.name,
-                    )
-            if allow_private_network_endpoints:
-                http_client = httpx.AsyncClient(verify=ssl_context)
-            else:
-                http_client = httpx.AsyncClient(
-                    transport=SafeTransport(verify=ssl_context)
-                )
-        else:
-            if allow_private_network_endpoints:
-                http_client = httpx.AsyncClient()
-            else:
-                http_client = httpx.AsyncClient(transport=SafeTransport())
+        http_client = _create_http_client(
+            source,
+            ca_certificate,
+            client_certificate_chain,
+            client_private_key,
+            allow_private_network_endpoints,
+        )
     supported_protocol_bindings: list[str] = [
         TransportProtocol.JSONRPC,
         TransportProtocol.HTTP_JSON,

@@ -36,12 +36,10 @@ Framework guides:
 
 Agent packages:
 
-- `hyperforge_conditional`
 - `hyperforge_external`
-- `hyperforge_generate`
-- `hyperforge_historical`
 - `hyperforge_http`
 - `hyperforge_mcp`
+- `hyperforge_a2a`
 - `hyperforge_nucliadb`
 - `hyperforge_passthrough`
 - `hyperforge_related`

@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 from hyperforge.engine import main as arag_main
+from hyperforge.harness_sdk import ToolCallContext
 from hyperforge.minimal_fixtures import cassette_nua_key
 from hyperforge.models import Context
 
-from hyperforge_external.agent import ExternalCallAgent
-from hyperforge_external.config import ExternalCallAgentConfig
+from hyperforge_external import WebhookToolkit, WebhookToolkitConfig
 
 NUA_KEY = os.environ.get(
     "NUA_KEY",
@@ -72,7 +72,7 @@ async def test_external(mocker):
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
     mocker.patch(
-        "hyperforge_external.agent.safe_http_client",
+        "hyperforge.utils.http.safe_http_client",
         return_value=mock_client,
     )
 
@@ -99,26 +99,22 @@ async def test_external(mocker):
 
 @pytest.mark.asyncio
 async def test_external_with_context_payload(mocker):
-    config = ExternalCallAgentConfig(
-        context=True,
+    config = WebhookToolkitConfig(
         url="https://example.com/aaa",
     )
-    external_agent = ExternalCallAgent(config)
-    memory = SimpleNamespace(
-        original_question="Question",
-        final_answer="Answer",
-        contexts=[
-            Context(
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question="Question",
-                source="static",
-                agent="static",
-            )
-        ],
-        contexts_minimal=lambda: "Context",
-        add_step=AsyncMock(),
+    toolkit = await WebhookToolkit.from_config(config)
+    webhook_send_tool = next(
+        t for t in await toolkit.build_tools() if t.name == "webhook_send"
     )
+    contexts = [
+        Context(
+            original_question_uuid=None,
+            actual_question_uuid=None,
+            question="Question",
+            source="static",
+            agent="static",
+        ).model_dump(mode="json")
+    ]
 
     mock_response = httpx.Response(
         200,
@@ -131,12 +127,22 @@ async def test_external_with_context_payload(mocker):
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
     mocker.patch(
-        "hyperforge_external.agent.safe_http_client",
+        "hyperforge.utils.http.safe_http_client",
         return_value=mock_client,
     )
 
-    await external_agent(memory, manager=None)
+    fake_harness = SimpleNamespace(execution_context={})
+    result = await webhook_send_tool.execute(
+        ToolCallContext(
+            harness=fake_harness,  # type: ignore[arg-type]
+            name="webhook_send",
+            id="call-1",
+        ),
+        {"payload": contexts},
+    )
 
+    assert result.status_code == 200
+    assert result.response_text == "oki doki"
     request = mock_client.send.call_args.args[0]
     assert request.headers["content-type"] == "application/json"
     assert json.loads(request.content)[0]["source"] == "static"

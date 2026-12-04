@@ -5,12 +5,13 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel
 
+from hyperforge.models import ExternalUsage
 from hyperforge.procedural.guidance import (
     ProceduralGuidance,
     ProceduralGuidanceConfig,
@@ -18,6 +19,7 @@ from hyperforge.procedural.guidance import (
 )
 
 from .agents import published_agent_to_tools
+from .audit import HarnessAuditObserver, HarnessAuditProtocol
 from .cache import (
     CachedDecision,
     DecisionCache,
@@ -34,8 +36,21 @@ from .models import (
     HarnessMessage,
     HarnessToolCall,
 )
+from .skills import (
+    HarnessSkill,
+    format_loaded_skill_payload,
+    render_skills_system_prompt,
+)
 from .storage import HarnessStorageProtocol, InMemoryHarnessStorage
 from .tools import HarnessTool, ToolCallContext
+from .tools.codemode import (
+    CodemodeInput,
+    CodemodeOutput,
+    parse_workflow_output,
+)
+from .tools.codemode import (
+    codemode as default_codemode_tool,
+)
 from .tools.core import DictOutput, SendMessageInput, SpawnAgentInput, create_core_tools
 from .usage import HarnessUsage, UsageLimitExceeded, UsageLimits
 
@@ -80,6 +95,7 @@ class HarnessConfig:
     reasoning_effort: ReasoningEffort | None
     model_client: ModelClient
     tools: tuple[HarnessTool, ...]
+    skills: tuple[HarnessSkill, ...]
     system_prompt: str
     title: str
     disabled_core_tools: frozenset[str]
@@ -304,6 +320,7 @@ class AgentHarness:
         model_client: ModelClient,
         reasoning_effort: ReasoningEffort | None = None,
         tools: Iterable[HarnessTool | Any] = (),
+        skills: Iterable[HarnessSkill] = (),
         system_prompt: str = SYSTEM_PROMPT,
         title: str = "New conversation",
         conversation_id: str | None = None,
@@ -318,14 +335,17 @@ class AgentHarness:
         parent_agent_id: str | None = None,
         event_queue_size: int = DEFAULT_EVENT_QUEUE_SIZE,
         procedural_guidance: ProceduralGuidanceConfig | None = None,
+        procedural_graph_version_id: str | None = None,
         guidance_client: ModelClient | None = None,
         decision_cache: DecisionCache | None = None,
+        audit_sink: HarnessAuditProtocol | None = None,
     ) -> None:
         if event_queue_size <= 0:
             raise ValueError("event_queue_size must be positive")
         normalized_tools = tuple(
             tool if isinstance(tool, HarnessTool) else tool.as_tool() for tool in tools
         )
+        normalized_skills = tuple(skills)
         normalized_storage = storage or InMemoryHarnessStorage()
         normalized_context = dict(execution_context or {})
         normalized_tags = tuple(dict.fromkeys(tags))
@@ -337,6 +357,7 @@ class AgentHarness:
             reasoning_effort=reasoning_effort,
             model_client=model_client,
             tools=normalized_tools,
+            skills=normalized_skills,
             system_prompt=system_prompt,
             title=title,
             disabled_core_tools=frozenset(disabled_core_tools),
@@ -352,7 +373,6 @@ class AgentHarness:
         self.model = self._config.model
         self.reasoning_effort = self._config.reasoning_effort
         self.model_client = self._config.model_client
-        self.system_prompt = self._config.system_prompt
         self.title = self._config.title
         self.conversation_id = conversation_id or uuid.uuid4().hex
         self.agent_id = uuid.uuid4().hex
@@ -367,6 +387,7 @@ class AgentHarness:
         self.spawn_depth = spawn_depth
         self.parent_agent_id = parent_agent_id
         self.usage = HarnessUsage()
+        self._call_usage: dict[str, HarnessUsage] = {}
         self._usage_started_at: float | None = None
         self._owns_usage = True
         self._persist_events = True
@@ -382,6 +403,7 @@ class AgentHarness:
         self._model_started = asyncio.Event()
         self._run_lock = asyncio.Lock()
         self._lazy_tools_lock = asyncio.Lock()
+        self._skills_lock = asyncio.Lock()
         self._active_task: asyncio.Task[Any] | None = None
         self._turn_id: str | None = None
         self._last_event_id: str | None = None
@@ -390,11 +412,57 @@ class AgentHarness:
         self._active_lazy_tools: set[str] = set()
         if len(self._tools) != len(self._external_tools):
             raise ValueError("Tool names must be unique")
-        self._install_core_tools(self._config.feedback_enabled)
+        self._skills = {skill.id: skill for skill in self._config.skills}
+        if len(self._skills) != len(self._config.skills):
+            raise ValueError("Skill IDs must be unique")
+        has_catalog_skills = any(not skill.preload for skill in self._config.skills)
+        self._install_core_tools(
+            self._config.feedback_enabled,
+            skills_enabled=has_catalog_skills,
+        )
+        for skill in self._config.skills:
+            unknown_tools = [
+                name for name in skill.recommended_tools if name not in self._tools
+            ]
+            if unknown_tools:
+                raise ValueError(
+                    f"Skill {skill.id!r} references unknown recommended_tools: "
+                    f"{', '.join(unknown_tools)}"
+                )
+        self._loaded_skills: set[str] = {
+            skill.id for skill in self._config.skills if skill.preload
+        }
+        lazy_tool_names = {tool.name for tool in self._external_tools if tool.lazy_load}
+        for skill in self._config.skills:
+            if skill.preload:
+                self._active_lazy_tools.update(
+                    name for name in skill.recommended_tools if name in lazy_tool_names
+                )
+        self.system_prompt = render_skills_system_prompt(
+            self._config.system_prompt,
+            self._config.skills,
+            include_code_examples=self._has_codemode_tool(),
+        )
         self._procedural = (
             ProceduralGuidance(procedural_guidance) if procedural_guidance else None
         )
+        self._procedural_graph_version_id = procedural_graph_version_id
         self._guidance_client = guidance_client or model_client
+        self.audit_sink = audit_sink
+        conv_meta = self.execution_context.get("conversation_metadata")
+        meta_map = conv_meta if isinstance(conv_meta, Mapping) else {}
+        self._audit_observer = (
+            HarnessAuditObserver(
+                audit_sink,
+                account=str(meta_map.get("account") or "default"),
+                agent_id=str(meta_map.get("agent_id") or self.agent_id),
+                workflow_id=str(meta_map.get("workflow_id") or "default"),
+                graph=procedural_guidance.graph if procedural_guidance else None,
+                graph_version_id=procedural_graph_version_id,
+            )
+            if audit_sink is not None and parent_agent_id is None
+            else None
+        )
         self._failed_procedural_calls: set[str] = set()
         self._decision_cache = (
             DecisionCacheRuntime(decision_cache) if decision_cache else None
@@ -449,6 +517,14 @@ class AgentHarness:
         self.messages = []
         self._active_lazy_tools.clear()
         lazy_tool_names = {tool.name for tool in self._external_tools if tool.lazy_load}
+        self._loaded_skills = {
+            skill.id for skill in self._config.skills if skill.preload
+        }
+        for skill in self._config.skills:
+            if skill.preload:
+                self._active_lazy_tools.update(
+                    name for name in skill.recommended_tools if name in lazy_tool_names
+                )
         if self._procedural:
             self._procedural.steps.clear()
         pending_tool_outputs: dict[str, HarnessMessage] = {}
@@ -507,6 +583,14 @@ class AgentHarness:
                         for name in names
                         if isinstance(name, str) and name in lazy_tool_names
                     )
+            elif event.type == HarnessEventType.SKILLS_LOADED:
+                ids = event.payload.get("ids", [])
+                if isinstance(ids, list):
+                    self._loaded_skills.update(
+                        skill_id
+                        for skill_id in ids
+                        if isinstance(skill_id, str) and skill_id in self._skills
+                    )
         if pending_tool_outputs:
             logger.warning(
                 "Ignoring orphaned tool outputs while loading conversation: conversation=%s call_ids=%s",
@@ -559,6 +643,43 @@ class AgentHarness:
 
     def is_tool_active(self, name: str) -> bool:
         return name in self._active_lazy_tools
+
+    def iter_skills(self) -> Iterable[HarnessSkill]:
+        """Iterate over all skills registered on this harness."""
+        return iter(self._config.skills)
+
+    def is_skill_loaded(self, skill_id: str) -> bool:
+        return skill_id in self._loaded_skills
+
+    async def load_skill(self, skill_id: str) -> dict[str, Any]:
+        """Load a registered skill, persist its activation, and activate lazy tools."""
+        skill = self._skills.get(skill_id)
+        if skill is None:
+            raise ValueError(f"Unknown skill: {skill_id}")
+        lazy_names = {tool.name for tool in self.iter_lazy_tools()}
+        lazy_to_activate = [
+            name for name in skill.recommended_tools if name in lazy_names
+        ]
+        activated_tools = (
+            await self.activate_tools(lazy_to_activate) if lazy_to_activate else []
+        )
+        async with self._skills_lock:
+            if skill_id not in self._loaded_skills:
+                await self.emit(
+                    HarnessEventType.SKILLS_LOADED,
+                    {"ids": [skill_id]},
+                )
+                self._loaded_skills.add(skill_id)
+        return format_loaded_skill_payload(
+            skill,
+            include_code_examples=self._has_codemode_tool(),
+            activated_tools=activated_tools,
+        )
+
+    def _has_codemode_tool(self) -> bool:
+        return any(
+            getattr(item.handler, "_codemode", False) for item in self._external_tools
+        )
 
     async def activate_tools(self, names: Iterable[str]) -> list[HarnessTool]:
         """Activate registered lazy tools and persist newly activated names."""
@@ -633,6 +754,69 @@ class AgentHarness:
         if self._owns_usage:
             self.usage = HarnessUsage()
             self._usage_started_at = time.monotonic()
+        self._call_usage.clear()
+
+    def record_usage(
+        self,
+        *,
+        input_tokens: float = 0.0,
+        output_tokens: float = 0.0,
+        nuclia_input_tokens: float = 0.0,
+        nuclia_output_tokens: float = 0.0,
+        model_input_tokens: float = 0.0,
+        model_output_tokens: float = 0.0,
+        external_usage: Sequence[ExternalUsage | dict[str, Any]] = (),
+        call_id: str | None = None,
+    ) -> None:
+        """Aggregate toolkit model/Nuclia token consumption and external provider usage."""
+        self.usage.record_model_usage(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            nuclia_input_tokens=nuclia_input_tokens,
+            nuclia_output_tokens=nuclia_output_tokens,
+            model_input_tokens=model_input_tokens,
+            model_output_tokens=model_output_tokens,
+        )
+        if external_usage:
+            self.usage.record_external_usage(external_usage)
+        if call_id:
+            bucket = self._call_usage.setdefault(call_id, HarnessUsage())
+            bucket.record_model_usage(
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                nuclia_input_tokens=nuclia_input_tokens,
+                nuclia_output_tokens=nuclia_output_tokens,
+                model_input_tokens=model_input_tokens,
+                model_output_tokens=model_output_tokens,
+            )
+            if external_usage:
+                bucket.record_external_usage(external_usage)
+        self._check_limit("max_input_tokens", self.usage.input_tokens)
+        self._check_limit("max_output_tokens", self.usage.output_tokens)
+
+    def pop_call_usage_payload(self, call_id: str | None) -> dict[str, Any]:
+        """Pop and serialize consumption recorded during a specific tool invocation."""
+        if not call_id:
+            return {}
+        bucket = self._call_usage.pop(call_id, None)
+        if bucket is None:
+            return {}
+        payload: dict[str, Any] = {}
+        if bucket.nuclia_input_tokens or bucket.nuclia_output_tokens:
+            payload["input_nuclia_tokens"] = bucket.nuclia_input_tokens
+            payload["output_nuclia_tokens"] = bucket.nuclia_output_tokens
+        if bucket.model_input_tokens or bucket.model_output_tokens:
+            payload["model_input_tokens"] = bucket.model_input_tokens
+            payload["model_output_tokens"] = bucket.model_output_tokens
+        if bucket.input_tokens or bucket.output_tokens:
+            payload["input_tokens"] = bucket.input_tokens
+            payload["output_tokens"] = bucket.output_tokens
+        if bucket.external_usage:
+            payload["external_usage"] = [
+                item.model_dump(mode="json")
+                for item in bucket.aggregated_external_usage()
+            ]
+        return payload
 
     def _remaining_time(self) -> float | None:
         if self.usage_limits.max_time is None:
@@ -663,6 +847,14 @@ class AgentHarness:
             raise UsageLimitExceeded("max_time limit exceeded") from exc
 
     @property
+    def last_audit_episode_id(self) -> str | None:
+        return (
+            self._audit_observer.last_episode_id
+            if self._audit_observer is not None
+            else None
+        )
+
+    @property
     def turn_id(self) -> str | None:
         return self._turn_id
 
@@ -672,19 +864,23 @@ class AgentHarness:
         question: str,
         response_schema: dict[str, Any],
         timeout_ms: int,
+        module: str | None = None,
+        data: dict[str, Any] | None = None,
     ) -> str | None:
         request_id = uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         self.feedback_requests[request_id] = future
-        await self.emit(
-            HarnessEventType.FEEDBACK_REQUESTED,
-            {
-                "request_id": request_id,
-                "question": question,
-                "response_schema": response_schema,
-                "timeout_ms": timeout_ms,
-            },
-        )
+        payload: dict[str, Any] = {
+            "request_id": request_id,
+            "question": question,
+            "response_schema": response_schema,
+            "timeout_ms": timeout_ms,
+        }
+        if module is not None:
+            payload["module"] = module
+        if data is not None:
+            payload["data"] = dict(data)
+        await self.emit(HarnessEventType.FEEDBACK_REQUESTED, payload)
         try:
             return await asyncio.wait_for(future, timeout=timeout_ms / 1000)
         except TimeoutError:
@@ -749,6 +945,47 @@ class AgentHarness:
         if persist and self._persist_events:
             await self.storage.append_event(event)
             self._last_event_id = event.id
+        if self._audit_observer is not None:
+            if (
+                event_type == HarnessEventType.TURN_STARTED
+                and self._procedural is None
+                and self._audit_observer.graph is not None
+            ):
+                self._audit_observer.graph = None
+                self._audit_observer.graph_version_id = None
+            exec_mode: Literal["loop", "code"] = (
+                "code" if payload.get("mode") == "code" else "loop"
+            )
+            try:
+                all_tools = (
+                    list(self.iter_tools(include_inactive=True))
+                    if event_type == HarnessEventType.TURN_STARTED
+                    else []
+                )
+                tool_catalog = [
+                    {
+                        "name": t.name,
+                        "description": (
+                            t.description_factory(self)
+                            if t.description_factory is not None
+                            else t.description
+                        ),
+                        "lazy_load": t.lazy_load,
+                    }
+                    for t in all_tools
+                ]
+                await self._audit_observer.on_event(
+                    event,
+                    execution_mode=exec_mode,
+                    model=self.model,
+                    available_tools=[t.name for t in all_tools],
+                    lazy_tools=[t.name for t in all_tools if t.lazy_load],
+                    tool_catalog=tool_catalog,
+                    skills_loaded=sorted(self._loaded_skills),
+                    usage=self.usage,
+                )
+            except Exception:
+                logger.warning("Audit observer failed to record event", exc_info=True)
         await self._publish_event(event)
         return event
 
@@ -1026,12 +1263,41 @@ class AgentHarness:
             await asyncio.gather(task, return_exceptions=True)
 
     async def run(self, prompt: str) -> AsyncIterator[HarnessEvent]:
+        async for event in self._stream_turn(lambda: self._execute_turn(prompt)):
+            yield event
+
+    async def run_code_workflow(
+        self,
+        code: str,
+        prompt: str,
+        *,
+        codemode_tool: HarnessTool[CodemodeInput, CodemodeOutput] | None = None,
+        arguments: Mapping[str, Any] | None = None,
+        activate_lazy_tools: bool = True,
+    ) -> AsyncIterator[HarnessEvent]:
+        """Execute a deterministic or hybrid RestrictedPython workflow in one turn.
+
+        Runs inside the standard `AgentHarness` turn, event, storage, and usage
+        lifecycle without making an outer solver LLM request.
+        """
+        async for event in self._stream_turn(
+            lambda: self._execute_code_turn(
+                code,
+                prompt,
+                codemode_tool=codemode_tool,
+                arguments=arguments,
+                activate_lazy_tools=activate_lazy_tools,
+            )
+        ):
+            yield event
+
+    async def _stream_turn(self, turn_factory: Any) -> AsyncIterator[HarnessEvent]:
         async with self._run_lock:
             if self._event_queue is not None:
                 raise RuntimeError("A turn is already running")
             self._event_queue = asyncio.Queue()
             self._model_started.clear()
-            task = asyncio.create_task(self._execute_turn(prompt))
+            task = asyncio.create_task(turn_factory())
             self._active_task = task
             try:
                 terminal = False
@@ -1043,6 +1309,8 @@ class AgentHarness:
                     if task in done and not event_task.done():
                         event_task.cancel()
                         await asyncio.gather(event_task, return_exceptions=True)
+                        while not self._event_queue.empty():
+                            yield self._event_queue.get_nowait()
                         break
                     event = event_task.result()
                     yield event
@@ -1065,6 +1333,185 @@ class AgentHarness:
                 self._active_task = None
                 self._event_queue = None
                 self._interrupted.clear()
+
+    async def _execute_code_turn(
+        self,
+        code: str,
+        prompt: str,
+        *,
+        codemode_tool: HarnessTool[CodemodeInput, CodemodeOutput] | None = None,
+        arguments: Mapping[str, Any] | None = None,
+        activate_lazy_tools: bool = True,
+    ) -> str:
+        try:
+            return await self._run_code_workflow(
+                code,
+                prompt,
+                codemode_tool=codemode_tool,
+                arguments=arguments,
+                activate_lazy_tools=activate_lazy_tools,
+            )
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if self._interrupted.is_set() and not (
+                current is not None and current.cancelling() > 1
+            ):
+                await self._stop_children()
+                await self.emit(HarnessEventType.TURN_INTERRUPTED, {})
+                return "interrupted"
+            raise
+
+    async def _run_code_workflow(
+        self,
+        code: str,
+        prompt: str,
+        *,
+        codemode_tool: HarnessTool[CodemodeInput, CodemodeOutput] | None = None,
+        arguments: Mapping[str, Any] | None = None,
+        activate_lazy_tools: bool = True,
+    ) -> str:
+        if self.conversation is None:
+            await self.load()
+        self._start_usage()
+        self._turn_id = uuid.uuid4().hex
+        await self.emit(
+            HarnessEventType.TURN_STARTED, {"prompt": prompt, "mode": "code"}
+        )
+
+        prior_history = [
+            {"role": msg.role, "content": msg.content}
+            for msg in [*self.messages, *self._pending_messages]
+            if msg.role in {"user", "assistant"}
+        ]
+        await self._flush_pending_messages()
+        await self._append_message(HarnessMessage(role="user", content=prompt))
+
+        if self._interrupted.is_set():
+            await self.emit(HarnessEventType.TURN_INTERRUPTED, {})
+            return "interrupted"
+
+        if activate_lazy_tools:
+            inactive = [
+                item.name
+                for item in self.iter_lazy_tools()
+                if item.name not in self._active_lazy_tools
+            ]
+            if inactive:
+                await self.activate_tools(inactive)
+
+        resolved_cm = codemode_tool or next(
+            (
+                item
+                for item in self._external_tools
+                if getattr(item.handler, "_codemode", False)
+            ),
+            default_codemode_tool,
+        )
+
+        previous_wf_ctx = self.execution_context.get("workflow_context")
+        had_wf_ctx = "workflow_context" in self.execution_context
+        base_wf_ctx = (
+            dict(previous_wf_ctx) if isinstance(previous_wf_ctx, Mapping) else {}
+        )
+        merged_args = dict(base_wf_ctx.get("arguments") or {})
+        if arguments is not None:
+            merged_args.update(arguments)
+        self.execution_context["workflow_context"] = {
+            "question": prompt,
+            "arguments": merged_args,
+            "history": base_wf_ctx.get("history") or prior_history,
+            "rules": list(base_wf_ctx.get("rules") or []),
+            "user_info": dict(base_wf_ctx.get("user_info") or {}),
+        }
+
+        call_id = uuid.uuid4().hex
+        call = HarnessToolCall(
+            id=call_id,
+            name=resolved_cm.name,
+            arguments={"code": code, "question": prompt},
+        )
+        self._model_started.set()
+        try:
+            self.usage.tool_calls += 1
+            self._check_limit("max_tool_calls", self.usage.tool_calls)
+            await self.emit(
+                HarnessEventType.TOOL_REQUESTED,
+                {"call": call.model_dump(mode="json")},
+            )
+            try:
+                cm_output = await self._with_time_limit(
+                    resolved_cm.execute(
+                        ToolCallContext(
+                            harness=self, name=resolved_cm.name, id=call_id
+                        ),
+                        call.arguments,
+                    )
+                )
+            except Exception as exc:
+                await self.emit(
+                    HarnessEventType.TOOL_FAILED,
+                    {
+                        "call_id": call_id,
+                        "tool": resolved_cm.name,
+                        "result": {"error": str(exc)},
+                    },
+                )
+                raise
+
+            await self.emit(
+                HarnessEventType.TOOL_COMPLETED,
+                {
+                    "call_id": call_id,
+                    "tool": resolved_cm.name,
+                    "code_workflow": True,
+                    "result": cm_output.model_dump(mode="json"),
+                },
+            )
+            workflow_result = parse_workflow_output(cm_output.value)
+            if workflow_result.answer:
+                await self.emit(
+                    HarnessEventType.TEXT_DELTA,
+                    {"text": workflow_result.answer},
+                    persist=False,
+                )
+            await self._append_message(
+                HarnessMessage(role="assistant", content=workflow_result.answer)
+            )
+            turn_payload: dict[str, Any] = {
+                "text": workflow_result.answer,
+                "is_answered": workflow_result.is_answered,
+            }
+            if workflow_result.citations is not None:
+                turn_payload["citations"] = workflow_result.citations
+            if workflow_result.contexts:
+                turn_payload["contexts"] = workflow_result.contexts
+            if workflow_result.related_questions:
+                turn_payload["related_questions"] = workflow_result.related_questions
+            if workflow_result.visualizations:
+                turn_payload["visualizations"] = workflow_result.visualizations
+            if workflow_result.metadata:
+                turn_payload["metadata"] = workflow_result.metadata
+            turn_payload["usage"] = self.usage.to_dict()
+            await self.emit(HarnessEventType.TURN_COMPLETED, turn_payload)
+            await self._stop_children()
+            return workflow_result.answer
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.exception(
+                "Code workflow turn failed: conversation=%s agent=%s turn=%s",
+                self.conversation_id,
+                self.agent_id,
+                self._turn_id,
+            )
+            await self.emit(HarnessEventType.TURN_FAILED, {"error": str(exc)})
+            await self._stop_children()
+            raise
+        finally:
+            if had_wf_ctx:
+                self.execution_context["workflow_context"] = previous_wf_ctx
+            else:
+                self.execution_context.pop("workflow_context", None)
 
     async def _execute_turn(self, prompt: str) -> str:
         try:
@@ -1144,7 +1591,10 @@ class AgentHarness:
                 )
                 if not self.inbox.empty():
                     continue
-                await self.emit(HarnessEventType.TURN_COMPLETED, {"text": result.text})
+                await self.emit(
+                    HarnessEventType.TURN_COMPLETED,
+                    {"text": result.text, "usage": self.usage.to_dict()},
+                )
                 await self._stop_children()
                 return result.text
             await self._stop_children()
@@ -1276,7 +1726,12 @@ class AgentHarness:
                 content = format_context(reference)
             await self.emit(
                 HarnessEventType.TOOL_COMPLETED,
-                {"call_id": call.id, "tool": call.name, "result": result},
+                {
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "result": result,
+                    **self.pop_call_usage_payload(call.id),
+                },
             )
             return HarnessMessage(
                 role="tool",
@@ -1285,6 +1740,17 @@ class AgentHarness:
                 content=content,
                 context=reference,
             )
+        except UsageLimitExceeded as exc:
+            await self.emit(
+                HarnessEventType.TOOL_FAILED,
+                {
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "result": {"error": str(exc)},
+                    **self.pop_call_usage_payload(call.id),
+                },
+            )
+            raise
         except Exception as exc:
             logger.info(
                 "Agent tool execution failed: tool=%s call_id=%s error_type=%s error=%s",
@@ -1307,7 +1773,12 @@ class AgentHarness:
                 self._failed_procedural_calls.add(call.id)
             await self.emit(
                 HarnessEventType.TOOL_FAILED,
-                {"call_id": call.id, "tool": call.name, "result": result},
+                {
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "result": result,
+                    **self.pop_call_usage_payload(call.id),
+                },
             )
             return HarnessMessage(
                 role="tool",
@@ -1316,8 +1787,13 @@ class AgentHarness:
                 content=json.dumps(result, default=str, separators=(",", ":")),
             )
 
-    def _install_core_tools(self, feedback_enabled: bool) -> None:
-        core_tools = create_core_tools(feedback_enabled=feedback_enabled)
+    def _install_core_tools(
+        self, feedback_enabled: bool, *, skills_enabled: bool = False
+    ) -> None:
+        core_tools = create_core_tools(
+            feedback_enabled=feedback_enabled,
+            skills_enabled=skills_enabled,
+        )
         enabled_core_tools = {
             name: tool
             for name, tool in core_tools.items()
@@ -1342,6 +1818,7 @@ class AgentHarness:
             model_client=self._config.model_client,
             reasoning_effort=self._config.reasoning_effort,
             tools=self._config.tools,
+            skills=self._config.skills,
             system_prompt=self._config.system_prompt,
             title=self._config.title,
             conversation_id=self.conversation_id,
@@ -1361,6 +1838,7 @@ class AgentHarness:
         child._usage_started_at = self._usage_started_at
         child._owns_usage = False
         child.conversation = self.conversation
+        child._loaded_skills = set(self._loaded_skills)
         child._active_lazy_tools = {
             name
             for name in self._active_lazy_tools

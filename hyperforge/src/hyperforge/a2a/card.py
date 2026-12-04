@@ -81,6 +81,7 @@ def build_agent_card(
         capabilities=a2a_pb2.AgentCapabilities(
             streaming=True,
             push_notifications=False,
+            extended_agent_card=True,
         ),
         supported_interfaces=[
             a2a_pb2.AgentInterface(

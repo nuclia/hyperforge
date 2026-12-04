@@ -1,7 +1,7 @@
 [project]
 name = "hyperforge_workspace"
 requires-python = ">=3.12"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
     "hyperforge",
     "hyperforge_nucliadb",
@@ -9,10 +9,7 @@ dependencies = [
     "hyperforge_rephrase",
     "hyperforge_summarize",
     "hyperforge_static",
-    "hyperforge_conditional",
     "hyperforge_external",
-    "hyperforge_generate",
-    "hyperforge_historical",
     "hyperforge_http",
     "hyperforge_mcp",
     "hyperforge_passthrough",
@@ -36,10 +33,7 @@ members = [
     "agents/rephrase",
     "agents/summarize",
     "agents/static",
-    "agents/conditional",
     "agents/external",
-    "agents/generate",
-    "agents/historical",
     "agents/http",
     "agents/mcp",
     "agents/passthrough",
@@ -72,10 +66,7 @@ hyperforge_a2a = { workspace = true }
 hyperforge_rephrase = { workspace = true }
 hyperforge_summarize = { workspace = true }
 hyperforge_static = { workspace = true }
-hyperforge_conditional = { workspace = true }
 hyperforge_external = { workspace = true }
-hyperforge_generate = { workspace = true }
-hyperforge_historical = { workspace = true }
 hyperforge_http = { workspace = true }
 hyperforge_mcp = { workspace = true }
 hyperforge_passthrough = { workspace = true }
