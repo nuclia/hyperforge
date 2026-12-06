@@ -5,8 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from mcp import types
 
-from hyperforge_mcp.agent import MCPAgent
-from hyperforge_mcp.config import MCPAgentConfig
+from hyperforge_mcp import MCPToolkit, MCPToolkitConfig
 from hyperforge_mcp.schema import IncompatibleToolSchema, normalize_tool_schema
 
 
@@ -296,11 +295,7 @@ def test_normalize_tool_schema_rejects_cyclic_local_reference():
 
 
 def test_incompatible_tool_is_isolated_with_diagnostics(caplog):
-    agent = MCPAgent(
-        MCPAgentConfig.model_validate(
-            {"id": "mcp-test", "module": "mcp", "source": "mcphttp-01"}
-        )
-    )
+    toolkit = MCPToolkit(MCPToolkitConfig(id="mcp-test", source="mcphttp-01"))
     valid_tool = types.Tool(
         name="search",
         description="Search documents",
@@ -327,7 +322,7 @@ def test_incompatible_tool_is_isolated_with_diagnostics(caplog):
     )
 
     with caplog.at_level(logging.WARNING, logger="hyperforge"):
-        compatible = agent._compatible_tools([invalid_tool, valid_tool])
+        compatible = toolkit._filter_compatible_tools([invalid_tool, valid_tool])
 
     assert [tool.name for tool in compatible] == ["search"]
     assert "server='mcphttp-01'" in caplog.text
@@ -337,16 +332,12 @@ def test_incompatible_tool_is_isolated_with_diagnostics(caplog):
 
 
 def test_deeply_nested_tool_is_isolated():
-    agent = MCPAgent(
-        MCPAgentConfig.model_validate(
-            {"id": "mcp-test", "module": "mcp", "source": "mcphttp-01"}
-        )
-    )
+    toolkit = MCPToolkit(MCPToolkitConfig(id="mcp-test", source="mcphttp-01"))
     nested_schema = {"type": "string"}
     for _ in range(1200):
         nested_schema = {"type": "array", "items": nested_schema}
 
-    compatible = agent._compatible_tools(
+    compatible = toolkit._filter_compatible_tools(
         [
             types.Tool(
                 name="too-deep",
@@ -365,13 +356,10 @@ def test_deeply_nested_tool_is_isolated():
     assert [tool.name for tool in compatible] == ["valid"]
 
 
-async def test_choose_tool_only_sends_compatible_tools_to_nua():
-    agent = MCPAgent(
-        MCPAgentConfig.model_validate(
-            {"id": "mcp-test", "module": "mcp", "source": "mcphttp-01"}
-        )
-    )
-    agent.session = SimpleNamespace(
+@pytest.mark.asyncio
+async def test_build_tools_only_exposes_compatible_tools():
+    toolkit = MCPToolkit(MCPToolkitConfig(id="mcp-test", source="mcphttp-01"))
+    session = SimpleNamespace(
         list_tools=AsyncMock(
             return_value=SimpleNamespace(
                 tools=[
@@ -394,56 +382,16 @@ async def test_choose_tool_only_sends_compatible_tools_to_nua():
             )
         )
     )
-    await agent.preload_tools()
-    captured_items = []
-    add_step_items = []
+    await toolkit.preload_session_tools(session)
+    built = await toolkit.get_tools()
 
-    async def execute_raw(item, tracking=None):
-        captured_items.append(item)
-        return SimpleNamespace(tools=None, reasoning=""), 0.0, 0.0
-
-    async def add_step(
-        step_module: str = "",
-        step_title: str = "",
-        step_reason: str = "",
-        step_value: str = "",
-        step_agent_path: str = "",
-        input_nuclia_tokens: int = 0,
-        output_nuclia_tokens: int = 0,
-        error: str = "",
-        timeit: float = 0.0,
-    ):
-        add_step_items.append(
-            (
-                step_module,
-                step_title,
-                step_reason,
-                step_value,
-                step_agent_path,
-                input_nuclia_tokens,
-                output_nuclia_tokens,
-                error,
-                timeit,
-            )
-        )
-
-    await agent.choose_tool(
-        manager=SimpleNamespace(execute_raw=execute_raw),
-        images=[],
-        messages=[],
-        memory=SimpleNamespace(add_step=add_step),
-    )
-
-    assert [tool.name for tool in captured_items[0].tools] == ["valid"]
+    assert [tool.name for tool in built] == ["valid"]
 
 
+@pytest.mark.asyncio
 async def test_preload_tools_isolates_incompatible_tools_across_pages():
-    agent = MCPAgent(
-        MCPAgentConfig.model_validate(
-            {"id": "mcp-test", "module": "mcp", "source": "mcphttp-01"}
-        )
-    )
-    agent.session = SimpleNamespace(
+    toolkit = MCPToolkit(MCPToolkitConfig(id="mcp-test", source="mcphttp-01"))
+    session = SimpleNamespace(
         list_tools=AsyncMock(
             side_effect=[
                 SimpleNamespace(
@@ -476,10 +424,10 @@ async def test_preload_tools_isolates_incompatible_tools_across_pages():
         )
     )
 
-    await agent.preload_tools()
+    await toolkit.preload_session_tools(session)
 
-    assert [tool.name for tool in agent.tools] == [
+    assert [tool.name for tool in toolkit.tools] == [
         "valid-first-page",
         "valid-second-page",
     ]
-    assert agent.session.list_tools.await_count == 2
+    assert session.list_tools.await_count == 2

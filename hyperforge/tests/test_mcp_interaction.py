@@ -2,12 +2,13 @@ import os
 from typing import Any
 
 from httpx import AsyncClient
-from hyperforge_mcp.agent import MCPAgent
-from hyperforge_mcp.config import MCPAgentConfig, Transport
+from hyperforge_mcp import MCPToolkit, MCPToolkitConfig, Transport
 from nucliadb_models.resource import KnowledgeBoxObj
 
 from hyperforge.configure import get_driver_config_instance
+from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.llm import NUAConnection
+from hyperforge.llm_config import llm_defaults
 from hyperforge.manager import Manager
 from hyperforge.memory.memory import (
     MemoryConfig,
@@ -255,13 +256,17 @@ async def _test_mcp_full_workflow(
         drivers=[get_driver_config_instance(driver) for driver in DRIVERS],
         nua=await NUAConnection.model_validate(ROUTER).connect(),
     )
-    mcp_client = await MCPAgent.from_config(
-        MCPAgentConfig(
+    mcp_toolkit = await MCPToolkit.from_config(
+        MCPToolkitConfig(
             title="MCP NucliaDB Agent",
             transport=Transport.HTTP,
             source="mcphttp-01",
-            prune_context=False,
         )
+    )
+    harness_agent = HarnessAgent(
+        HarnessAgentConfig(execution_mode="loop", model=llm_defaults.smart),
+        agents=[],
+        toolkits=[mcp_toolkit],
     )
 
     memory = SessionMemory.from_config(
@@ -274,17 +279,11 @@ async def _test_mcp_full_workflow(
     question = "I want to buy a new smartphone. Can you recommend me some options? I usually buy electronics from TechStore. user_id: user1"
     question_memory = memory.start_question(question, question_id="question_id")
 
-    await mcp_client.initialize(manager, question_memory)
+    await harness_agent(question_memory, manager)
 
-    await mcp_client.get_question_context(
-        memory=question_memory,
-        manager=manager,
-        question_uuid="question_id",
-        question=question,
-        flow_id="flow_id",
-    )
-
-    chunk_ids = [chunk.chunk_id for chunk in question_memory.contexts[0].chunks]
+    chunk_ids = [
+        chunk.chunk_id for ctx in question_memory.contexts for chunk in ctx.chunks
+    ]
     assert any("recomendations" in cid for cid in chunk_ids), (
         f"Context from Google Recomendations workflow is not present in the question memory. chunk_ids={chunk_ids}"
     )

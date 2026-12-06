@@ -8,17 +8,13 @@ dependencies = [
     "hyperforge_a2a",
     "hyperforge_rephrase",
     "hyperforge_summarize",
-    "hyperforge_static",
     "hyperforge_external",
     "hyperforge_http",
     "hyperforge_mcp",
-    "hyperforge_passthrough",
     "hyperforge_related",
     "hyperforge_remi",
-    "hyperforge_restart",
     "hyperforge_restricted",
     "hyperforge_smart",
-    "hyperforge_static_string",
     "hyperforge_google",
     "hyperforge_perplexity",
     "hyperforge_perplexity_search",
@@ -32,17 +28,13 @@ members = [
     "agents/a2a",
     "agents/rephrase",
     "agents/summarize",
-    "agents/static",
     "agents/external",
     "agents/http",
     "agents/mcp",
-    "agents/passthrough",
     "agents/related",
     "agents/remi",
-    "agents/restart",
     "agents/restricted",
     "agents/smart",
-    "agents/static_string",
     "agents/google",
     "agents/perplexity",
     "agents/perplexity_search",
@@ -65,17 +57,13 @@ hyperforge_nucliadb = { workspace = true }
 hyperforge_a2a = { workspace = true }
 hyperforge_rephrase = { workspace = true }
 hyperforge_summarize = { workspace = true }
-hyperforge_static = { workspace = true }
 hyperforge_external = { workspace = true }
 hyperforge_http = { workspace = true }
 hyperforge_mcp = { workspace = true }
-hyperforge_passthrough = { workspace = true }
 hyperforge_related = { workspace = true }
 hyperforge_remi = { workspace = true }
-hyperforge_restart = { workspace = true }
 hyperforge_restricted = { workspace = true }
 hyperforge_smart = { workspace = true }
-hyperforge_static_string = { workspace = true }
 hyperforge_google = { workspace = true }
 hyperforge_perplexity = { workspace = true }
 hyperforge_perplexity_search = { workspace = true }

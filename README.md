@@ -41,15 +41,11 @@ Agent packages:
 - `hyperforge_mcp`
 - `hyperforge_a2a`
 - `hyperforge_nucliadb`
-- `hyperforge_passthrough`
 - `hyperforge_related`
 - `hyperforge_remi`
 - `hyperforge_rephrase`
-- `hyperforge_restart`
 - `hyperforge_restricted`
 - `hyperforge_smart`
-- `hyperforge_static`
-- `hyperforge_static_string`
 - `hyperforge_summarize`
 
 ## Development

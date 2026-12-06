@@ -6,17 +6,13 @@ COMPONENTS := \
 	agents/mcp \
 	agents/a2a \
 	agents/nucliadb \
-	agents/passthrough \
 	agents/perplexity \
 	agents/perplexity_search \
 	agents/related \
 	agents/remi \
 	agents/rephrase \
-	agents/restart \
 	agents/restricted \
 	agents/smart \
-	agents/static \
-	agents/static_string \
 	agents/summarize
 
 install:

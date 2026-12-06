@@ -1,1 +1,0 @@
-# Advanced Generation Hyperforge agents

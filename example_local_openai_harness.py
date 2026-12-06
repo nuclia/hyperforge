@@ -1,9 +1,9 @@
 """Example: Running Hyperforge AgentHarness against a local OpenAI-compatible API.
 
 Works with Ollama (`http://localhost:11434/v1`), vLLM (`http://localhost:8000/v1`),
-LM Studio (`http://localhost:1234/v1`), or llama.cpp.
+LM Studio (`http://localhost:1234/v1` / `1235`), or llama.cpp.
 
-Usage against a running local server (e.g. Ollama):
+Usage against a running local server:
     OPENAI_BASE_URL="http://localhost:11434/v1" \\
     OPENAI_MODEL="qwen3:8b" \\
     uv run python example_local_openai_harness.py
@@ -36,12 +36,18 @@ from hyperforge.harness_sdk import (
     ToolkitConfig,
     ToolkitRuntime,
     assemble_toolkits,
+    codemode,
     tool,
 )
+from hyperforge.llm_config import LLMConfig
 from hyperforge.manager import Manager
 from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.models import ExternalUsage, ExternalUsageOperation, MemoryConfig, Rules
-from hyperforge.toolkits import StaticContextToolkit, StaticContextToolkitConfig
+from hyperforge.toolkits import (
+    StaticContextToolkit,
+    StaticContextToolkitConfig,
+    SynthesisToolkitConfig,
+)
 from hyperforge_http import HTTPToolkit, HTTPToolkitConfig
 from pydantic import BaseModel, Field
 
@@ -151,6 +157,11 @@ class OpsToolkit(BaseToolkit[OpsToolkitConfig]):
                     "3. Summarize both the SLO targets and the replica recommendation clearly."
                 ),
                 recommended_tools=("lookup_service_slo", "calculate_replicas"),
+                code_examples=(
+                    "slo = {namespace_prefix}lookup_service_slo(service='payments-api')\n"
+                    "cap = {namespace_prefix}calculate_replicas(peak_rps=950, rps_per_replica=120, headroom_ratio=1.35)\n"
+                    "output({'slo': slo, 'capacity': cap})",
+                ),
             )
         ]
 
@@ -165,13 +176,12 @@ async def run_direct_harness_example(
     base_url: str,
     api_key: str,
     model: str,
-    status_endpoint_url: str | None = None,
+    status_endpoint_url: str,
 ) -> None:
     print(
-        f"\n=== Pattern A: Direct AgentHarness against {base_url} (model={model}) ==="
+        f"\n=== Pattern A: Direct AgentHarness ('loop') against {base_url} (model={model}) ==="
     )
 
-    # Assemble built-in toolkits + our custom OpsToolkit
     toolkits: list[BaseToolkit[Any]] = [
         StaticContextToolkit(
             StaticContextToolkitConfig(
@@ -184,19 +194,16 @@ async def run_direct_harness_example(
             )
         ),
         OpsToolkit(OpsToolkitConfig(namespace="ops", environment="production")),
-    ]
-    if status_endpoint_url:
-        toolkits.append(
-            HTTPToolkit(
-                HTTPToolkitConfig(
-                    namespace="cluster_status",
-                    title="Live Cluster Status API",
-                    url=status_endpoint_url,
-                    method="GET",
-                    question_query_param="service",
-                )
+        HTTPToolkit(
+            HTTPToolkitConfig(
+                namespace="cluster_status",
+                title="Live Cluster Status API",
+                url=status_endpoint_url,
+                method="GET",
+                question_query_param="service",
             )
-        )
+        ),
+    ]
 
     manager = Manager(allow_private_network_endpoints=True)
     tools, skills = await assemble_toolkits(
@@ -204,7 +211,6 @@ async def run_direct_harness_example(
         runtime=ToolkitRuntime(execution_context={"manager": manager}),
     )
 
-    # Connect to any OpenAI-compatible `/v1/chat/completions` endpoint
     openai_transport = OpenAIChatCompletionsClient(
         base_url=base_url,
         api_key=api_key,
@@ -248,7 +254,7 @@ async def run_direct_harness_example(
 
 
 # ============================================================================
-# 3. Pattern B: Declarative `HarnessAgentConfig` via `get_state(local_openai=...)`
+# 3. Pattern B: Declarative `HarnessAgentConfig` ('loop' mode) via `get_state`
 # ============================================================================
 
 
@@ -260,7 +266,7 @@ async def run_declarative_config_example(
     status_endpoint_url: str,
 ) -> None:
     print(
-        f"\n=== Pattern B: HarnessAgentConfig via get_state(local_openai={base_url!r}) ==="
+        "\n=== Pattern B: HarnessAgentConfig (execution_mode='loop') via get_state ==="
     )
     load_entry_point_plugins()
 
@@ -316,12 +322,194 @@ async def run_declarative_config_example(
 
 
 # ============================================================================
-# 4. Self-Test Mock Servers (`--self-test` requires no external daemon)
+# 4. Pattern C: Code Mode (`execution_mode='code'` + LLM `codemode` tool)
 # ============================================================================
 
 
+async def run_codemode_harness_example(
+    *,
+    base_url: str,
+    api_key: str,
+    model: str,
+    status_endpoint_url: str,
+) -> None:
+    print(
+        "\n=== Pattern C: HarnessAgentConfig Code Mode (execution_mode='code' & codemode tool) ==="
+    )
+    load_entry_point_plugins()
+
+    # C.1 Deterministic Code Mode workflow (`execution_mode="code"`):
+    # Executes a sandboxed RestrictedPython script that runs toolkit calls in
+    # `parallel(...)`, records workflow steps with `emit_step(...)`, and synthesizes
+    # a cited answer via the local OpenAI-compatible model.
+    code_config = HarnessAgentConfig(
+        execution_mode="code",
+        toolkits=[
+            StaticContextToolkitConfig(
+                namespace="policy",
+                title="Deployment Policy",
+                context=(
+                    "Production rollout rule: payments-api requires >= 2 healthy "
+                    "availability zones and at least 4 active replicas before canary promotion."
+                ),
+            ),
+            HTTPToolkitConfig(
+                namespace="live_cluster",
+                title="Cluster Telemetry Endpoint",
+                url=status_endpoint_url,
+                method="GET",
+                question_query_param="service",
+            ),
+            SynthesisToolkitConfig(
+                namespace="synth",
+                model=LLMConfig(model_id=model),
+                citations=True,
+            ),
+        ],
+        workflow_code=(
+            "# Fetch static policy and live HTTP telemetry concurrently inside the sandbox\n"
+            "batches = parallel([\n"
+            "    call(policy__get_static_context),\n"
+            "    call(live_cluster__http_fetch, question=question),\n"
+            "])\n"
+            "contexts = []\n"
+            "for batch in batches:\n"
+            "    contexts.extend(batch.get('contexts', []))\n"
+            "emit_step(\n"
+            "    title='Code Mode context gather',\n"
+            "    reason='Fetched policy + live cluster status in parallel',\n"
+            "    value=str(len(contexts)) + ' contexts collected',\n"
+            ")\n"
+            "gen = synth__synthesize_answer(\n"
+            "    question=question,\n"
+            "    contexts=contexts,\n"
+            "    citations=True,\n"
+            ")\n"
+            "output({\n"
+            "    'answer': gen['answer'],\n"
+            "    'citations': gen['citations'],\n"
+            "    'contexts': contexts,\n"
+            "    'is_answered': gen['is_answered'],\n"
+            "})\n"
+        ),
+    )
+
+    state = await get_state(
+        agent_id="local-openai-codemode",
+        config=code_config,
+        local_openai=base_url,
+        local_openai_model=model,
+        external_nua_api_key=api_key,
+        allow_private_network_endpoints=True,
+    )
+    try:
+        session = EphemeralSessionMemory.from_config(
+            config=MemoryConfig(),
+            agent_id="local-openai-codemode",
+            workflow_id="code-workflow",
+            rules=Rules(),
+        )
+        session.init("codemode-session")
+        memory = session.start_question(
+            "Can we promote the payments-api canary right now based on deployment policy and live cluster telemetry?"
+        )
+
+        await state.agent(memory, state.manager)
+        print("[C.1 Deterministic execution_mode='code'] Steps:")
+        for step in memory.steps:
+            print(f"  - [{step.module}] {step.title}: {step.value}")
+        print(f"Final Answer:\n{memory.final_answer}")
+        print(f"Usage:\n{json.dumps(memory.usage, indent=2)}")
+    finally:
+        await state.manager.aclose()
+
+    # C.2 Agentic Code Mode (`codemode` tool attached to `AgentHarness`):
+    # The LLM itself writes RestrictedPython code to chain multiple toolkit calls
+    # (`ops__lookup_service_slo` + `ops__calculate_replicas` in a loop) in a single turn.
+    ops_tools, ops_skills = await assemble_toolkits(
+        [OpsToolkit(OpsToolkitConfig(namespace="ops", environment="production"))]
+    )
+    model_client = NucliaModelClient(
+        OpenAIChatCompletionsClient(base_url=base_url, api_key=api_key),
+        reasoning_effort=None,
+        max_tokens=2048,
+        temperature=0.1,
+    )
+    agentic_codemode_harness = AgentHarness(
+        model=model,
+        model_client=model_client,
+        tools=[*ops_tools, codemode],
+        skills=ops_skills,
+        system_prompt=(
+            "You are a capacity planner. Prefer using the `codemode` tool to write a single "
+            "Python script that queries `ops__lookup_service_slo` and `ops__calculate_replicas` "
+            "for both 'payments-api' (950 peak RPS) and 'search-api' (600 peak RPS), calling "
+            "output(...) with the combined dictionary."
+        ),
+    )
+    print("\n[C.2 Agentic `codemode` tool in loop mode]:")
+    try:
+        async with agentic_codemode_harness:
+            async for event in agentic_codemode_harness.run(
+                "Compare SLOs and recommended replicas for payments-api (950 RPS) and search-api (600 RPS)."
+            ):
+                if event.type == HarnessEventType.TOOL_REQUESTED:
+                    call = event.payload["call"]
+                    print(f"  [tool ->] {call['name']}")
+                    if call["name"] == "codemode":
+                        for line in str(call["arguments"].get("code", "")).splitlines():
+                            print(f"    | {line}")
+                elif event.type == HarnessEventType.TEXT_DELTA:
+                    print(event.payload["text"], end="", flush=True)
+                elif event.type == HarnessEventType.TURN_COMPLETED:
+                    print("\n\nAgentic Code Mode Usage:")
+                    print(json.dumps(event.payload["usage"], indent=2))
+    finally:
+        await model_client.aclose()
+
+
+# ============================================================================
+# 5. Local Helper HTTP / Mock OpenAI Servers
+# ============================================================================
+
+
+def _status_json_bytes() -> bytes:
+    return json.dumps(
+        {
+            "service": "payments-api",
+            "healthy_zones": ["eu-west-1a", "eu-west-1b", "eu-west-1c"],
+            "current_replicas": 6,
+        }
+    ).encode("utf-8")
+
+
+async def _start_local_status_server() -> tuple[asyncio.AbstractServer, str]:
+    """Start a lightweight local HTTP status endpoint so HTTPToolkit works out-of-the-box."""
+
+    async def handle_status(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            body = _status_json_bytes()
+            writer.write(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
+                + body
+            )
+            await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    server = await asyncio.start_server(handle_status, "127.0.0.1", 0)
+    assert server.sockets
+    port = int(server.sockets[0].getsockname()[1])
+    return server, f"http://127.0.0.1:{port}/cluster-status"
+
+
 async def _start_mock_local_servers() -> tuple[asyncio.AbstractServer, str, str]:
-    """Spin up a tiny in-process OpenAI SSE server + HTTP status endpoint on 127.0.0.1."""
+    """Spin up an in-process mock OpenAI SSE server + HTTP status endpoint for `--self-test`."""
 
     async def handle(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -339,13 +527,7 @@ async def _start_mock_local_servers() -> tuple[asyncio.AbstractServer, str, str]
             raw_body = await reader.readexactly(length) if length else b""
 
             if method == "GET" and path.startswith("/cluster-status"):
-                body = json.dumps(
-                    {
-                        "service": "payments-api",
-                        "healthy_zones": ["eu-west-1a", "eu-west-1b", "eu-west-1c"],
-                        "current_replicas": 6,
-                    }
-                ).encode("utf-8")
+                body = _status_json_bytes()
                 writer.write(
                     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                     + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
@@ -369,7 +551,51 @@ async def _start_mock_local_servers() -> tuple[asyncio.AbstractServer, str, str]
             }
 
             chunks: list[dict[str, Any]] = []
-            if "ops__lookup_service_slo" in tool_names and not called_tools:
+            if "codemode" in tool_names and not called_tools:
+                script = (
+                    "services = [('payments-api', 950), ('search-api', 600)]\n"
+                    "summary = {}\n"
+                    "for name, rps in services:\n"
+                    "    slo = ops__lookup_service_slo(service=name)\n"
+                    "    cap = ops__calculate_replicas(peak_rps=rps)\n"
+                    "    summary[name] = {'slo': slo, 'capacity': cap}\n"
+                    "output(summary)\n"
+                )
+                chunks.append(
+                    {
+                        "id": "chatcmpl-codemode-1",
+                        "object": "chat.completion.chunk",
+                        "model": req["model"],
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {
+                                    "role": "assistant",
+                                    "tool_calls": [
+                                        {
+                                            "index": 0,
+                                            "id": "call_cm_1",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "codemode",
+                                                "arguments": json.dumps(
+                                                    {"code": script}
+                                                ),
+                                            },
+                                        }
+                                    ],
+                                },
+                                "finish_reason": "tool_calls",
+                            }
+                        ],
+                        "usage": {
+                            "prompt_tokens": 210,
+                            "completion_tokens": 68,
+                            "total_tokens": 278,
+                        },
+                    }
+                )
+            elif "ops__lookup_service_slo" in tool_names and not called_tools:
                 chunks.append(
                     {
                         "id": "chatcmpl-local-1",
@@ -474,10 +700,10 @@ async def _start_mock_local_servers() -> tuple[asyncio.AbstractServer, str, str]
                 )
             else:
                 text = (
-                    "Readiness summary for payments-api: SLO is 99.95% (p99 <= 180ms, "
-                    "#oncall-payments). For 950 peak RPS with 1.35x headroom (1282.5 RPS), "
-                    "scale to 11 replicas. Cluster currently has 3 healthy zones, satisfying "
-                    "the >= 2 zone policy."
+                    "Readiness summary: payments-api (99.95% SLO, p99 <= 180ms) is running "
+                    "across 3 healthy zones with 6 active replicas (11 recommended for 950 RPS "
+                    "peak); search-api (99.90% SLO, p99 <= 250ms) needs 7 replicas for 600 RPS. "
+                    "Canary promotion is approved [1]."
                 )
                 chunks.append(
                     {
@@ -544,22 +770,26 @@ async def main() -> None:
     parser.add_argument(
         "--status-url",
         default=os.environ.get("STATUS_ENDPOINT_URL"),
-        help="Optional live HTTP GET URL to attach as an HTTPToolkit in Pattern A & B.",
+        help="Optional live HTTP GET URL to attach as an HTTPToolkit (starts a local helper server if omitted).",
     )
     parser.add_argument(
         "--self-test",
         action="store_true",
-        help="Start an in-process mock OpenAI SSE server + HTTP status endpoint to verify end-to-end.",
+        help="Start an in-process mock OpenAI SSE server + HTTP status endpoint to verify all 3 patterns.",
     )
     args = parser.parse_args()
 
-    mock_server: asyncio.AbstractServer | None = None
+    helper_server: asyncio.AbstractServer | None = None
     base_url: str = args.base_url
-    status_url: str | None = args.status_url
+    status_url: str
 
     try:
         if args.self_test:
-            mock_server, base_url, status_url = await _start_mock_local_servers()
+            helper_server, base_url, status_url = await _start_mock_local_servers()
+        elif args.status_url:
+            status_url = args.status_url
+        else:
+            helper_server, status_url = await _start_local_status_server()
 
         await run_direct_harness_example(
             base_url=base_url,
@@ -568,17 +798,23 @@ async def main() -> None:
             status_endpoint_url=status_url,
         )
 
-        if status_url is not None:
-            await run_declarative_config_example(
-                base_url=base_url,
-                api_key=args.api_key,
-                model=args.model,
-                status_endpoint_url=status_url,
-            )
+        await run_declarative_config_example(
+            base_url=base_url,
+            api_key=args.api_key,
+            model=args.model,
+            status_endpoint_url=status_url,
+        )
+
+        await run_codemode_harness_example(
+            base_url=base_url,
+            api_key=args.api_key,
+            model=args.model,
+            status_endpoint_url=status_url,
+        )
     finally:
-        if mock_server is not None:
-            mock_server.close()
-            await mock_server.wait_closed()
+        if helper_server is not None:
+            helper_server.close()
+            await helper_server.wait_closed()
 
 
 if __name__ == "__main__":

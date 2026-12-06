@@ -1,6 +1,4 @@
 import pytest
-from hyperforge_generate.config import GenerateAgentConfig
-from hyperforge_mcp.config import MCPAgentConfig
 from hyperforge_nucliadb.ask.config import AskAgentConfig
 from hyperforge_remi.config import RemiAgentConfig
 from hyperforge_rephrase.config import RephraseAgentConfig
@@ -18,10 +16,8 @@ class StubAgent(Agent):
 @pytest.mark.parametrize(
     "config, description, expected",
     [
-        (MCPAgentConfig(source="my-mcp"), "Tool selection", "MCP: Tool selection"),
         (AskAgentConfig(), "Choose parameters", "Knowledge Box Ask: Choose parameters"),
         (SmartAgentConfig(), "Agent selection", "Smart agent: Agent selection"),
-        (GenerateAgentConfig(), "Generate", "Generate: Generate"),
         (SummarizeAgentConfig(), "Summarize", "Summarize: Summarize"),
         (RephraseAgentConfig(), "Rephrase", "Rephrase: Rephrase"),
         (RemiAgentConfig(), "REMi evaluation", "REMi evaluation: REMi evaluation"),
@@ -44,5 +40,8 @@ def test_step_title_default_instance_title():
 
 
 def test_step_title_schema_title_not_overridden_by_instance_title():
-    config = MCPAgentConfig(source="my-mcp", title="user-custom-title")
-    assert StubAgent(config).step_title("Tool selection") == "MCP: Tool selection"
+    config = AskAgentConfig(title="user-custom-title")
+    assert (
+        StubAgent(config).step_title("Choose parameters")
+        == "Knowledge Box Ask: Choose parameters"
+    )
