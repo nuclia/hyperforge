@@ -173,6 +173,9 @@ class OpenAIChatCompletionsClient:
         self, request: ChatCompletionRequest
     ) -> AsyncIterator[ChatCompletionChunk]:
         payload = request.model_dump(exclude_none=True)
+        if not payload.get("tools"):
+            payload.pop("tools", None)
+            payload.pop("tool_choice", None)
         try:
             async with self.http_client.stream(
                 "POST",

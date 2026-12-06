@@ -17,12 +17,13 @@ from hyperforge.harness_sdk import (
     HarnessStorageProtocol,
     NucliaChatCompletionsClient,
     NucliaModelClient,
+    OpenAIChatCompletionsClient,
     ToolkitRuntime,
     assemble_toolkits,
     codemode,
     create_codemode_tool,
 )
-from hyperforge.llm import AsyncNuaClient
+from hyperforge.llm import AsyncLocalOpenAIClient, AsyncNuaClient
 from hyperforge.manager import Manager
 from hyperforge.memory.memory import QuestionMemory
 from hyperforge.prompts import prompt_config_to_skill, render_prompt_config
@@ -78,9 +79,21 @@ class HarnessAgent:
             if callable(preload):
                 await preload(manager, memory)
 
-        model_client = NucliaModelClient(
-            NucliaChatCompletionsClient(cast(AsyncNuaClient, manager.nua))
-        )
+        if isinstance(manager.nua, AsyncLocalOpenAIClient):
+            model_client = NucliaModelClient(
+                OpenAIChatCompletionsClient(
+                    base_url=manager.nua.base_url,
+                    headers=manager.nua.headers,
+                    http_client=manager.nua.http_client,
+                    timeout=manager.nua.timeout,
+                ),
+                reasoning_effort=None,
+                max_tokens=None,
+            )
+        else:
+            model_client = NucliaModelClient(
+                NucliaChatCompletionsClient(cast(AsyncNuaClient, manager.nua))
+            )
         history = await memory.get_chat_history()
         rules_list = [
             rule if isinstance(rule, str) else rule.prompt

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import inspect
 from collections.abc import Sequence
 from typing import Any, Literal
 from uuid import uuid4
 
+import httpx
+from hyperforge import logger
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
     BaseToolkit,
@@ -14,11 +17,23 @@ from hyperforge.harness_sdk import (
     ToolkitConfig,
     tool,
 )
+from hyperforge.manager import Manager
 from hyperforge.models import Chunk, Context
 from hyperforge.toolkits.common import RetrievalOutput, retrieval_context_factory
 from hyperforge.utils import http as http_utils
 from hyperforge.utils import sync_dns_validation
 from pydantic import BaseModel, Field, field_validator
+
+
+def _allows_private_endpoints(call_context: ToolCallContext) -> bool:
+    exec_ctx = call_context.harness.execution_context
+    mgr = exec_ctx.get("manager")
+    if mgr is None:
+        return False
+    if isinstance(mgr, Manager):
+        return mgr.allow_private_network_endpoints
+    logger.warning("Manager not Manager Klass, now allowing private endpoints")
+    return False
 
 
 class HTTPFetchInput(BaseModel):
@@ -55,15 +70,19 @@ class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
 
     async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
         cfg = self.config
+        label = f"[{cfg.title.strip()}] " if cfg.title and cfg.title.strip() else ""
 
         @tool(
             name="http_fetch",
-            description=f"Execute HTTP {cfg.method} against the configured endpoint and return response content.",
+            description=(
+                f"{label}Execute HTTP {cfg.method} against `{cfg.url}` "
+                "and return retrieved response content."
+            ),
             context_type=HarnessContextType.RETRIEVAL,
             context_factory=retrieval_context_factory,
         )
         async def http_fetch(
-            _call_context: ToolCallContext, value: HTTPFetchInput
+            call_context: ToolCallContext, value: HTTPFetchInput
         ) -> RetrievalOutput:
             params = (
                 {cfg.question_query_param: value.question}
@@ -75,14 +94,20 @@ class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
                 if cfg.method == "POST" and cfg.question_post_field
                 else None
             )
-            async with http_utils.safe_http_client(timeout=cfg.timeout) as client:
-                req = client.build_request(
+            client_cm = (
+                httpx.AsyncClient(timeout=cfg.timeout, trust_env=False)
+                if _allows_private_endpoints(call_context)
+                else http_utils.safe_http_client(timeout=cfg.timeout)
+            )
+            async with client_cm as client:
+                built: Any = client.build_request(
                     cfg.method,
                     cfg.url,
                     headers=cfg.headers,
                     params=params,
                     data=data,
                 )
+                req = await built if inspect.isawaitable(built) else built
                 resp = await client.send(req, stream=True)
                 try:
                     raw = await http_utils.read_limited_response(
@@ -118,12 +143,14 @@ class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
         return [http_fetch]
 
     async def build_skills(self) -> Sequence[HarnessSkill]:
+        label = self.config.title or "HTTP Endpoint"
         return [
             HarnessSkill(
                 id="http_connector_guide",
-                name="HTTP Connector Guide",
-                description=f"How to retrieve data from `{self.config.url}`.",
+                name=f"{label} Guide",
+                description=f"How to retrieve data from `{self.config.url}` ({label}).",
                 instructions=(
+                    f"Connector `{label}` fetches live data via `HTTP {self.config.method} {self.config.url}`.\n\n"
                     "Call `{namespace_prefix}http_fetch` with `question` to retrieve live "
                     "payloads from the configured HTTP endpoint."
                 ),

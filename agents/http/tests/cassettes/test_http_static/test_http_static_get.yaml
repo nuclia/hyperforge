@@ -2,462 +2,779 @@ interactions:
 - request:
     body: ''
     headers:
-      Accept:
+      accept:
       - '*/*'
-      Accept-Encoding:
+      accept-encoding:
       - gzip, deflate
-      Connection:
+      connection:
       - keep-alive
-      Host:
+      host:
       - europe-1.dp.progress.cloud
-      User-Agent:
-      - nuclia.py/4.9.25
+      user-agent:
+      - nuclia.py/4.14.0
       x-nuclia-nuakey:
       - DUMMY
     method: GET
     uri: https://europe-1.dp.progress.cloud/api/authorizer/info
   response:
     body:
-      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"03d47998-f672-4a9b-a57b-bde3a9c3ee8c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
     headers:
-      Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
-      Content-Length:
+      alt-svc:
+      - h3=":443"; ma=2592000
+      content-length:
       - '227'
       content-type:
       - application/json
       date:
-      - Wed, 03 Jun 2026 07:31:28 GMT
+      - Sun, 06 Dec 2026 08:40:57 GMT
       via:
       - 1.1 google
       x-envoy-upstream-service-time:
-      - '10'
+      - '5'
     status:
       code: 200
       message: OK
 - request:
-    body: '{"question": "", "retrieval": true, "user_id": "rao_answer_summary-http",
-      "system": null, "chat_history": [], "context": [], "query_context": {}, "query_context_order":
-      {}, "truncate": true, "user_prompt": {"prompt": "\nBased on the provided context
-      and user question, perform the following tasks:\n\n1. Select only information
-      directly relevant to the question.\n2. Break down compound sentences into simple,
-      single-idea statements. Preserve original phrasing when possible.\n3. For any
-      named entity with descriptive details, separate those details into distinct
-      propositions.\n4. Ensure clarity by replacing pronouns (e.g., \"it\", \"he\",
-      \"she\", \"they\", \"this\", \"that\") with the full names of the entities they
-      reference, and add necessary modifiers to clarify meaning.\n5. The context may
-      be delimited by tags such as <START OF CONTEXT> and <END OF CONTEXT>. Treat
-      everything between these tags as context.\n6. Assess whether the context sufficiently
-      answers the question. If it answers it partially, provide the answer; if it
-      does not answer it fully, specify what information is missing to answer the
-      question.\n7. If the context does not answer the question at all, just return
-      the original question as the missing information.\n8. The `citations` field
-      consists ONLY in a list of block IDs that are relevant to the answer, following
-      these rules:\n  - Use the format: block-AB\n  - Just mention the block IDs,
-      do NOT include any other text.\n  - Just mention the blocks actually relevant
-      and that contain information used in the answer, do NOT include blocks that
-      are not relevant.\n  - No duplicates.\n9. Do NOT hallucinate block IDs. Only
-      use those provided in the context.\n10. Your output must be a JSON object with
-      the following fields:\n    - \"reason\": Explain your reasoning for the answer
-      or validation.\n    - \"answer\": Provide a partial or complete answer to the
-      user query strictly from the information in the context. If there isn''t enough
-      information to even provide a partial answer, leave ''answer'' empty.\n    -
-      \"missing_info_query\": If the context is insufficient, specify what information
-      is missing in a query shape; otherwise, leave it empty. Just return the query
-      needed to retrieve the missing information.\n    - \"useful\": Indicate if the
-      context is useful to answer the question (\"yes\" or \"no\").\n    - \"citations\":
-      List the IDs of the blocks relevant to the answer, if any (e.g., [\"block-AB\",
-      \"block-CD\"]).\n11. **IMPORTANT** If any extra instructions are provided, you
-      MUST follow them carefully when generating the answer field. These instructions
-      may specify the format, style, tools to use, or other requirements for the answer.\n\n<QUESTION>\nWhat
-      is the best way to wake up relaxed?\n\n<START OF CONTEXT>\n\nContext:\n\n**block-AA**\n\n##
-      Chunk: dd0c9b4ce59647e98031499c5a14300c\n``` Experts from the University of
-      Nuclia have found that waking up relaxed can be achieved by following a consistent
-      sleep schedule, creating a calming bedtime routine, and ensuring a comfortable
-      sleep environment. Also, if your alarm is a an BetterStack call, it will help
-      you clear your mind ```\n\n\n---\"\n\n\n\n\n<END OF CONTEXT>\n\n"}, "citations":
-      false, "citation_threshold": null, "generative_model": "chatgpt-azure-4o-mini",
-      "max_tokens": 2000, "query_context_images": {}, "prefer_markdown": null, "json_schema":
-      {"title": "validate_or_answer", "description": "Validate or answer", "parameters":
-      {"type": "object", "properties": {"reason": {"type": "string", "description":
-      "Reasoning for the answer or validation"}, "answer": {"type": "string", "description":
-      "Partial or complete answer to the user query from the information in the context."},
-      "missing_info_query": {"type": "string", "description": "Query needed to retrieve
-      the missing information in case the context is not enough to answer the question.
-      If the context does not answer the question at all, just return the original
-      question."}, "useful": {"type": "string", "description": "Is the context useful
-      to answer the question?", "enum": ["yes", "no"]}, "citations": {"type": "array",
-      "items": {"type": "string", "description": "Block ID cited in the answer, e.g.
-      block-AB"}, "description": "List of block IDs cited in the answer, if any"}},
-      "required": ["reason", "answer", "missing_info_query", "useful", "citations"]}},
-      "format_prompt": false, "rerank_context": false, "tools": [], "tool_choice":
-      {"type": "required"}, "reasoning": false, "seed": null}'
+    body: '{"messages": [{"role": "system", "content": "You are a helpful wellness
+      research assistant. Always fetch the relevant study notes from the available
+      HTTP knowledge endpoint before answering the user''s question.\n\nRules:\n-
+      Be polite\n\nSkills provide specialized instructions and workflows for specific
+      tasks and connectors.\nCall `load_skill` when a task matches an available skill''s
+      description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>sleep_kb__http_connector_guide</id>\n    <name>University
+      of Nuclia Sleep Study Endpoint Guide</name>\n    <description>How to retrieve
+      data from `http://127.0.0.1:55940/context` (University of Nuclia Sleep Study
+      Endpoint).</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "According to the University of Nuclia study, what is the best way
+      to wake up relaxed and what alarm do they mention?"}], "model": "chatgpt-azure-5.6-terra",
+      "stream": true, "max_tokens": 50000, "tools": [{"type": "function", "function":
+      {"name": "sleep_kb__http_fetch", "description": "[University of Nuclia Sleep
+      Study Endpoint] Execute HTTP GET against `http://127.0.0.1:55940/context` and
+      return retrieved response content.", "parameters": {"properties": {"question":
+      {"default": "", "description": "Optional query value passed via configured query/form
+      parameter.", "title": "Question", "type": "string"}}, "title": "HTTPFetchInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
     headers:
-      Accept:
-      - application/x-ndjson
-      Accept-Encoding:
+      accept:
+      - text/event-stream
+      accept-encoding:
       - gzip, deflate
-      Connection:
+      connection:
       - keep-alive
-      Content-Length:
-      - '4380'
-      Content-Type:
+      content-length:
+      - '4252'
+      content-type:
       - application/json
-      Host:
+      host:
       - europe-1.dp.progress.cloud
-      User-Agent:
-      - nuclia.py/4.9.25
-      x-origin:
-      - RAO
-      x-show-consumption:
-      - 'true'
+      user-agent:
+      - nuclia.py/4.14.0
       x-stf-nuakey:
       - DUMMY
     method: POST
-    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
   response:
     body:
-      string: '{"chunk":{"type":"object","object":{"reason":"The context provides
-        specific strategies for waking up relaxed, including maintaining a consistent
-        sleep schedule, creating a calming bedtime routine, and ensuring a comfortable
-        sleep environment. These points directly address the user''s question about
-        the best way to wake up relaxed.","answer":"The best way to wake up relaxed
-        includes following a consistent sleep schedule, creating a calming bedtime
-        routine, and ensuring a comfortable sleep environment. Additionally, using
-        an alarm that is a BetterStack call can help clear your mind.","missing_info_query":"","useful":"yes","citations":["block-AA"]}}}
-
-        {"chunk":{"type":"status","code":"0"}}
-
-        {"chunk":{"type":"meta","input_tokens":24,"output_tokens":13,"timings":{"generative":3.421113630000036},"input_nuclia_tokens":0.024,"output_nuclia_tokens":0.013}}
-
-        {"chunk":{"normalized_tokens":{"input":0.02436,"output":0.01344,"image":0.0},"customer_key_tokens":{"input":0.0,"output":0.0,"image":0.0},"type":"consumption"}}
-
-        '
+      string: "data: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"\
+        delta\":{\"role\":\"assistant\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\"**Fetching relevant information**\\n\\nI\"},\"index\"\
+        :0}],\"created\":1796546460,\"model\":\"chatgpt-azure-5.6-terra\",\"object\"\
+        :\"chat.completion.chunk\"}\n\ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\"\
+        ,\"choices\":[{\"delta\":{\"reasoning_content\":\" need\"},\"index\":0}],\"\
+        created\":1796546460,\"model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"\
+        }\n\ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" to\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" fetch\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" the\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" necessary\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" information\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\",\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" and\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" it\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" seems\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" like\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" I\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\"\u2019ll\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" probably\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" use\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" a\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" citation\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" skill\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" since\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" I'm\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" looking\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" to\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" study\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" some\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" facts\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\".\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" I'll\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" load\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" up\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" the\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" relevant\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" endpoint\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" guide\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" and\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" see\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" how\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" to\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" best\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" apply\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" the\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" citation\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\".\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" I\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" want\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" to\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" ensure\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" I\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" get\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" everything\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" right\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" so\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" that\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" the\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" user\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" receives\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" accurate\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\",\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" well\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\"-supported\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" information\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\".\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" It\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\"\u2019s\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" important\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\" to\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" double\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\"-check\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" my\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        reasoning_content\":\" resources\"},\"index\":0}],\"created\":1796546460,\"\
+        model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\
+        \ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\"\
+        :{\"reasoning_content\":\"!\"},\"index\":0}],\"created\":1796546460,\"model\"\
+        :\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"}\n\ndata:\
+        \ {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\",\"choices\":[{\"delta\":{\"\
+        tool_calls\":[{\"index\":0,\"id\":\"call_2cJ0FX9jz1WysXNQRuAnmW1o\",\"function\"\
+        :{\"arguments\":\"{\\\"skill_id\\\":\\\"sleep_kb__http_connector_guide\\\"\
+        }\",\"name\":\"load_skill\"},\"type\":\"function\"},{\"index\":1,\"id\":\"\
+        call_qTKzSpbrAUV2blqcUIxLJGje\",\"function\":{\"arguments\":\"{\\\"skill_id\\\
+        \":\\\"citation_grounded_answer\\\"}\",\"name\":\"load_skill\"},\"type\":\"\
+        function\"}]},\"index\":0}],\"created\":1796546460,\"model\":\"chatgpt-azure-5.6-terra\"\
+        ,\"object\":\"chat.completion.chunk\"}\n\ndata: {\"id\":\"d250ed39b38b4adb91f171736c00e1f0\"\
+        ,\"choices\":[{\"delta\":{},\"index\":0,\"finish_reason\":\"tool_calls\"}],\"\
+        created\":1796546460,\"model\":\"chatgpt-azure-5.6-terra\",\"object\":\"chat.completion.chunk\"\
+        ,\"usage\":{\"completion_tokens\":204,\"prompt_tokens\":261,\"total_tokens\"\
+        :465,\"nuclia_input_tokens\":0.261,\"nuclia_output_tokens\":0.204,\"model_input_tokens\"\
+        :653,\"model_output_tokens\":85}}\n\ndata: [DONE]\n\n"
     headers:
-      Alt-Svc:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
       - h3=":443"; ma=2592000
-      Transfer-Encoding:
-      - chunked
-      access-control-expose-headers:
-      - X-NUCLIA-TRACE-ID
+      cache-control:
+      - no-cache, no-transform
       content-type:
-      - application/x-ndjson
+      - text/event-stream; charset=utf-8
       date:
-      - Wed, 03 Jun 2026 07:31:28 GMT
+      - Sun, 06 Dec 2026 08:40:58 GMT
       nuclia-learning-id:
-      - 372d88c335a84301854886dfe1f294f2
+      - d250ed39b38b4adb91f171736c00e1f0
       nuclia-learning-model:
-      - chatgpt-azure-4o-mini
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
       via:
       - 1.1 google
       x-envoy-upstream-service-time:
-      - '3427'
+      - '1046'
       x-nuclia-trace-id:
-      - 72bd5734e1295e8a8656850a8441dde2
+      - 6df0b9c00b8da0808c775f3f395ec932
     status:
       code: 200
       message: OK
 - request:
-    body: '{"question": "", "retrieval": true, "user_id": "summarize", "system": "You
-      are a helpful AI assistant. Your role is to provide accurate, clear, and well-structured
-      answers based strictly on the information provided to you.\nKey principles:\n-
-      Answer only using the information in the provided context\n- Do not use external
-      knowledge, assumptions, or prior experience\n- Maintain a professional and informative
-      tone\n- Be concise yet thorough\n- If information is insufficient, acknowledge
-      this clearly\n\nAlways follow any additional instructions provided about format,
-      style, or domain-specific behavior.", "chat_history": [], "context": [], "query_context":
-      {}, "query_context_order": {}, "truncate": true, "user_prompt": {"prompt": "\n##
-      Question\nWhat is the best way to wake up relaxed?\n\n## Provided Context\n[START
-      OF CONTEXT]\n## HTTP Context\n\n# What is the best way to wake up relaxed?\n\n
-      The best way to wake up relaxed includes following a consistent sleep schedule,
-      creating a calming bedtime routine, and ensuring a comfortable sleep environment.
-      Additionally, using an alarm that is a BetterStack call can help clear your
-      mind.\n[END OF CONTEXT]\n\n## Answering Guidelines\n- Carefully read all context;
-      it may be lengthy or detailed\n- Do not omit or overlook any relevant information\n-
-      If the context is incomplete or insufficient, state: \"Not enough data to answer
-      this.\"\n- Read carefully any extra instructions below if provided and use them
-      to answer\n\nNow provide your answer to the question: What is the best way to
-      wake up relaxed?"}, "citations": null, "citation_threshold": null, "generative_model":
-      "chatgpt-azure-4o-mini", "max_tokens": 5000, "query_context_images": {}, "prefer_markdown":
-      null, "json_schema": null, "format_prompt": false, "rerank_context": false,
-      "tools": [], "tool_choice": {"type": "auto"}, "reasoning": false, "seed": null}'
+    body: '{"messages": [{"role": "system", "content": "You are a helpful wellness
+      research assistant. Always fetch the relevant study notes from the available
+      HTTP knowledge endpoint before answering the user''s question.\n\nRules:\n-
+      Be polite\n\nSkills provide specialized instructions and workflows for specific
+      tasks and connectors.\nCall `load_skill` when a task matches an available skill''s
+      description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>sleep_kb__http_connector_guide</id>\n    <name>University
+      of Nuclia Sleep Study Endpoint Guide</name>\n    <description>How to retrieve
+      data from `http://127.0.0.1:55940/context` (University of Nuclia Sleep Study
+      Endpoint).</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "According to the University of Nuclia study, what is the best way
+      to wake up relaxed and what alarm do they mention?"}, {"role": "assistant",
+      "content": null, "tool_calls": [{"id": "call_2cJ0FX9jz1WysXNQRuAnmW1o", "type":
+      "function", "function": {"name": "load_skill", "arguments": "{\"skill_id\":
+      \"sleep_kb__http_connector_guide\"}"}}, {"id": "call_qTKzSpbrAUV2blqcUIxLJGje",
+      "type": "function", "function": {"name": "load_skill", "arguments": "{\"skill_id\":
+      \"citation_grounded_answer\"}"}}]}, {"role": "tool", "content": "{\"value\":{\"description\":\"How
+      to retrieve data from `http://127.0.0.1:55940/context` (University of Nuclia
+      Sleep Study Endpoint).\",\"id\":\"sleep_kb__http_connector_guide\",\"instructions\":\"Connector
+      `University of Nuclia Sleep Study Endpoint` fetches live data via `HTTP GET
+      http://127.0.0.1:55940/context`.\\n\\nCall `sleep_kb__http_fetch` with `question`
+      to retrieve live payloads from the configured HTTP endpoint.\",\"name\":\"University
+      of Nuclia Sleep Study Endpoint Guide\",\"recommended_tools\":[\"sleep_kb__http_fetch\"]}}",
+      "tool_call_id": "call_2cJ0FX9jz1WysXNQRuAnmW1o"}, {"role": "tool", "content":
+      "{\"value\":{\"description\":\"Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.\",\"id\":\"citation_grounded_answer\",\"instructions\":\"Base
+      every factual claim strictly on retrieved tool contexts and cite sources with
+      two-level markdown footnotes when block IDs (such as `block-AA` or `block-AA-0`)
+      are present:\\n1. In the answer body, cite using bracketed Arabic numerals in
+      order of first appearance: `[1]`, `[2]`, etc. Separate multiple citations with
+      a space: `[1] [2]`.\\n2. Reuse the same number whenever citing the same block
+      again.\\n3. End the response after a blank line with one mapping per line (`[1]:
+      block-AA`), with no heading and no unreferenced blocks.\\n4. State clearly if
+      the retrieved evidence is insufficient rather than guessing.\",\"name\":\"Citation-Grounded
+      Answering\"}}", "tool_call_id": "call_qTKzSpbrAUV2blqcUIxLJGje"}], "model":
+      "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools": [{"type":
+      "function", "function": {"name": "sleep_kb__http_fetch", "description": "[University
+      of Nuclia Sleep Study Endpoint] Execute HTTP GET against `http://127.0.0.1:55940/context`
+      and return retrieved response content.", "parameters": {"properties": {"question":
+      {"default": "", "description": "Optional query value passed via configured query/form
+      parameter.", "title": "Question", "type": "string"}}, "title": "HTTPFetchInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
     headers:
-      Accept:
-      - application/x-ndjson
-      Accept-Encoding:
+      accept:
+      - text/event-stream
+      accept-encoding:
       - gzip, deflate
-      Connection:
+      connection:
       - keep-alive
-      Content-Length:
-      - '1834'
-      Content-Type:
+      content-length:
+      - '6177'
+      content-type:
       - application/json
-      Host:
+      host:
       - europe-1.dp.progress.cloud
-      User-Agent:
-      - nuclia.py/4.9.25
-      x-client-ident:
-      - default
-      x-message:
-      - f3b65cba5a6e4174841a3497316638a2
-      x-origin:
-      - RAO
-      x-session:
-      - default_default_session
-      x-show-consumption:
-      - 'true'
+      user-agent:
+      - nuclia.py/4.14.0
       x-stf-nuakey:
       - DUMMY
     method: POST
-    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
   response:
     body:
-      string: '{"chunk":{"type":"text","text":"The"}}
+      string: 'data: {"id":"117efd54771a486a85e737ef5d2bccec","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796546463,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
 
-        {"chunk":{"type":"text","text":" best"}}
 
-        {"chunk":{"type":"text","text":" way"}}
+        data: {"id":"117efd54771a486a85e737ef5d2bccec","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_e25tNSjxAGawcTgi9HH3tQ6H","function":{"arguments":"{\"question\":\"According
+        to the University of Nuclia study, what is the best way to wake up relaxed
+        and what alarm do they mention?\"}","name":"sleep_kb__http_fetch"},"type":"function"}]},"index":0}],"created":1796546463,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
 
-        {"chunk":{"type":"text","text":" to"}}
 
-        {"chunk":{"type":"text","text":" wake"}}
+        data: {"id":"117efd54771a486a85e737ef5d2bccec","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796546463,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":113,"prompt_tokens":424,"total_tokens":537,"nuclia_input_tokens":0.424,"nuclia_output_tokens":0.113,"model_input_tokens":1061,"model_output_tokens":47}}
 
-        {"chunk":{"type":"text","text":" up"}}
 
-        {"chunk":{"type":"text","text":" relaxed"}}
+        data: [DONE]
 
-        {"chunk":{"type":"text","text":" includes"}}
-
-        {"chunk":{"type":"text","text":" the"}}
-
-        {"chunk":{"type":"text","text":" following"}}
-
-        {"chunk":{"type":"text","text":" practices"}}
-
-        {"chunk":{"type":"text","text":":\n\n"}}
-
-        {"chunk":{"type":"text","text":"1"}}
-
-        {"chunk":{"type":"text","text":"."}}
-
-        {"chunk":{"type":"text","text":" **"}}
-
-        {"chunk":{"type":"text","text":"Cons"}}
-
-        {"chunk":{"type":"text","text":"istent"}}
-
-        {"chunk":{"type":"text","text":" Sleep"}}
-
-        {"chunk":{"type":"text","text":" Schedule"}}
-
-        {"chunk":{"type":"text","text":"**"}}
-
-        {"chunk":{"type":"text","text":":"}}
-
-        {"chunk":{"type":"text","text":" Go"}}
-
-        {"chunk":{"type":"text","text":" to"}}
-
-        {"chunk":{"type":"text","text":" bed"}}
-
-        {"chunk":{"type":"text","text":" and"}}
-
-        {"chunk":{"type":"text","text":" wake"}}
-
-        {"chunk":{"type":"text","text":" up"}}
-
-        {"chunk":{"type":"text","text":" at"}}
-
-        {"chunk":{"type":"text","text":" the"}}
-
-        {"chunk":{"type":"text","text":" same"}}
-
-        {"chunk":{"type":"text","text":" time"}}
-
-        {"chunk":{"type":"text","text":" every"}}
-
-        {"chunk":{"type":"text","text":" day"}}
-
-        {"chunk":{"type":"text","text":".\n"}}
-
-        {"chunk":{"type":"text","text":"2"}}
-
-        {"chunk":{"type":"text","text":"."}}
-
-        {"chunk":{"type":"text","text":" **"}}
-
-        {"chunk":{"type":"text","text":"Cal"}}
-
-        {"chunk":{"type":"text","text":"ming"}}
-
-        {"chunk":{"type":"text","text":" Bed"}}
-
-        {"chunk":{"type":"text","text":"time"}}
-
-        {"chunk":{"type":"text","text":" Routine"}}
-
-        {"chunk":{"type":"text","text":"**"}}
-
-        {"chunk":{"type":"text","text":":"}}
-
-        {"chunk":{"type":"text","text":" Establish"}}
-
-        {"chunk":{"type":"text","text":" a"}}
-
-        {"chunk":{"type":"text","text":" routine"}}
-
-        {"chunk":{"type":"text","text":" that"}}
-
-        {"chunk":{"type":"text","text":" helps"}}
-
-        {"chunk":{"type":"text","text":" you"}}
-
-        {"chunk":{"type":"text","text":" wind"}}
-
-        {"chunk":{"type":"text","text":" down"}}
-
-        {"chunk":{"type":"text","text":" before"}}
-
-        {"chunk":{"type":"text","text":" sleep"}}
-
-        {"chunk":{"type":"text","text":".\n"}}
-
-        {"chunk":{"type":"text","text":"3"}}
-
-        {"chunk":{"type":"text","text":"."}}
-
-        {"chunk":{"type":"text","text":" **"}}
-
-        {"chunk":{"type":"text","text":"Comfort"}}
-
-        {"chunk":{"type":"text","text":"able"}}
-
-        {"chunk":{"type":"text","text":" Sleep"}}
-
-        {"chunk":{"type":"text","text":" Environment"}}
-
-        {"chunk":{"type":"text","text":"**"}}
-
-        {"chunk":{"type":"text","text":":"}}
-
-        {"chunk":{"type":"text","text":" Ensure"}}
-
-        {"chunk":{"type":"text","text":" your"}}
-
-        {"chunk":{"type":"text","text":" sleeping"}}
-
-        {"chunk":{"type":"text","text":" area"}}
-
-        {"chunk":{"type":"text","text":" is"}}
-
-        {"chunk":{"type":"text","text":" conducive"}}
-
-        {"chunk":{"type":"text","text":" to"}}
-
-        {"chunk":{"type":"text","text":" relaxation"}}
-
-        {"chunk":{"type":"text","text":".\n"}}
-
-        {"chunk":{"type":"text","text":"4"}}
-
-        {"chunk":{"type":"text","text":"."}}
-
-        {"chunk":{"type":"text","text":" **"}}
-
-        {"chunk":{"type":"text","text":"Gent"}}
-
-        {"chunk":{"type":"text","text":"le"}}
-
-        {"chunk":{"type":"text","text":" Alarm"}}
-
-        {"chunk":{"type":"text","text":"**"}}
-
-        {"chunk":{"type":"text","text":":"}}
-
-        {"chunk":{"type":"text","text":" Use"}}
-
-        {"chunk":{"type":"text","text":" an"}}
-
-        {"chunk":{"type":"text","text":" alarm"}}
-
-        {"chunk":{"type":"text","text":" that"}}
-
-        {"chunk":{"type":"text","text":" is"}}
-
-        {"chunk":{"type":"text","text":" a"}}
-
-        {"chunk":{"type":"text","text":" Better"}}
-
-        {"chunk":{"type":"text","text":"Stack"}}
-
-        {"chunk":{"type":"text","text":" call"}}
-
-        {"chunk":{"type":"text","text":" to"}}
-
-        {"chunk":{"type":"text","text":" help"}}
-
-        {"chunk":{"type":"text","text":" clear"}}
-
-        {"chunk":{"type":"text","text":" your"}}
-
-        {"chunk":{"type":"text","text":" mind"}}
-
-        {"chunk":{"type":"text","text":" upon"}}
-
-        {"chunk":{"type":"text","text":" waking"}}
-
-        {"chunk":{"type":"text","text":".\n\n"}}
-
-        {"chunk":{"type":"text","text":"These"}}
-
-        {"chunk":{"type":"text","text":" strategies"}}
-
-        {"chunk":{"type":"text","text":" can"}}
-
-        {"chunk":{"type":"text","text":" contribute"}}
-
-        {"chunk":{"type":"text","text":" to"}}
-
-        {"chunk":{"type":"text","text":" a"}}
-
-        {"chunk":{"type":"text","text":" more"}}
-
-        {"chunk":{"type":"text","text":" relaxed"}}
-
-        {"chunk":{"type":"text","text":" waking"}}
-
-        {"chunk":{"type":"text","text":" experience"}}
-
-        {"chunk":{"type":"text","text":"."}}
-
-        {"chunk":{"type":"status","code":"0"}}
-
-        {"chunk":{"type":"meta","input_tokens":8,"output_tokens":13,"timings":{"generative_first_chunk":0.3690872869992745,"generative":1.5538389189969166},"input_nuclia_tokens":0.008,"output_nuclia_tokens":0.013}}
-
-        {"chunk":{"normalized_tokens":{"input":0.00831,"output":0.0132,"image":0.0},"customer_key_tokens":{"input":0.0,"output":0.0,"image":0.0},"type":"consumption"}}
 
         '
     headers:
-      Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
-      Transfer-Encoding:
-      - chunked
       access-control-expose-headers:
       - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
       content-type:
-      - application/x-ndjson
+      - text/event-stream; charset=utf-8
       date:
-      - Wed, 03 Jun 2026 07:31:32 GMT
+      - Sun, 06 Dec 2026 08:41:00 GMT
+      nuclia-learning-chat-history:
+      - 'true'
       nuclia-learning-id:
-      - 849f4b33c14040979f533eb957fdd9bb
+      - 117efd54771a486a85e737ef5d2bccec
       nuclia-learning-model:
-      - chatgpt-azure-4o-mini
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
       via:
       - 1.1 google
       x-envoy-upstream-service-time:
-      - '375'
+      - '2341'
       x-nuclia-trace-id:
-      - c9a5852914d2450264edcfb007bfe18f
+      - 2895431008ef50fef7cb092654aa3d62
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are a helpful wellness
+      research assistant. Always fetch the relevant study notes from the available
+      HTTP knowledge endpoint before answering the user''s question.\n\nRules:\n-
+      Be polite\n\nSkills provide specialized instructions and workflows for specific
+      tasks and connectors.\nCall `load_skill` when a task matches an available skill''s
+      description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>sleep_kb__http_connector_guide</id>\n    <name>University
+      of Nuclia Sleep Study Endpoint Guide</name>\n    <description>How to retrieve
+      data from `http://127.0.0.1:55940/context` (University of Nuclia Sleep Study
+      Endpoint).</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "According to the University of Nuclia study, what is the best way
+      to wake up relaxed and what alarm do they mention?"}, {"role": "assistant",
+      "content": null, "tool_calls": [{"id": "call_2cJ0FX9jz1WysXNQRuAnmW1o", "type":
+      "function", "function": {"name": "load_skill", "arguments": "{\"skill_id\":
+      \"sleep_kb__http_connector_guide\"}"}}, {"id": "call_qTKzSpbrAUV2blqcUIxLJGje",
+      "type": "function", "function": {"name": "load_skill", "arguments": "{\"skill_id\":
+      \"citation_grounded_answer\"}"}}]}, {"role": "tool", "content": "{\"value\":{\"description\":\"How
+      to retrieve data from `http://127.0.0.1:55940/context` (University of Nuclia
+      Sleep Study Endpoint).\",\"id\":\"sleep_kb__http_connector_guide\",\"instructions\":\"Connector
+      `University of Nuclia Sleep Study Endpoint` fetches live data via `HTTP GET
+      http://127.0.0.1:55940/context`.\\n\\nCall `sleep_kb__http_fetch` with `question`
+      to retrieve live payloads from the configured HTTP endpoint.\",\"name\":\"University
+      of Nuclia Sleep Study Endpoint Guide\",\"recommended_tools\":[\"sleep_kb__http_fetch\"]}}",
+      "tool_call_id": "call_2cJ0FX9jz1WysXNQRuAnmW1o"}, {"role": "tool", "content":
+      "{\"value\":{\"description\":\"Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.\",\"id\":\"citation_grounded_answer\",\"instructions\":\"Base
+      every factual claim strictly on retrieved tool contexts and cite sources with
+      two-level markdown footnotes when block IDs (such as `block-AA` or `block-AA-0`)
+      are present:\\n1. In the answer body, cite using bracketed Arabic numerals in
+      order of first appearance: `[1]`, `[2]`, etc. Separate multiple citations with
+      a space: `[1] [2]`.\\n2. Reuse the same number whenever citing the same block
+      again.\\n3. End the response after a blank line with one mapping per line (`[1]:
+      block-AA`), with no heading and no unreferenced blocks.\\n4. State clearly if
+      the retrieved evidence is insufficient rather than guessing.\",\"name\":\"Citation-Grounded
+      Answering\"}}", "tool_call_id": "call_qTKzSpbrAUV2blqcUIxLJGje"}, {"role": "assistant",
+      "content": null, "tool_calls": [{"id": "call_e25tNSjxAGawcTgi9HH3tQ6H", "type":
+      "function", "function": {"name": "sleep_kb__http_fetch", "arguments": "{\"question\":
+      \"According to the University of Nuclia study, what is the best way to wake
+      up relaxed and what alarm do they mention?\"}"}}]}, {"role": "tool", "content":
+      "{\"items\":[{\"agent\":\"http\",\"agent_id\":\"b17c493c8ad940b58e7d87575dbec9cc\",\"chunks\":[{\"action\":null,\"chunk_id\":\"812d2ee1f1a24d75aa005840d4442c14\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"http\",\"origin_url\":\"http://127.0.0.1:55940/context\",\"source\":null,\"text\":\"Experts
+      from the University of Nuclia have found that waking up relaxed can be achieved
+      by following a consistent sleep schedule, creating a calming bedtime routine,
+      and ensuring a comfortable sleep environment. Also, if your alarm is a BetterStack
+      call, it will help you clear your mind.\",\"title\":null,\"url\":[]}],\"id\":\"75795a8a4cf94c83b91cae33c801ed1f\",\"question\":\"According
+      to the University of Nuclia study, what is the best way to wake up relaxed and
+      what alarm do they mention?\",\"source\":\"http\",\"title\":\"University of
+      Nuclia Sleep Study Endpoint\"}]}", "tool_call_id": "call_e25tNSjxAGawcTgi9HH3tQ6H"}],
+      "model": "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools":
+      [{"type": "function", "function": {"name": "sleep_kb__http_fetch", "description":
+      "[University of Nuclia Sleep Study Endpoint] Execute HTTP GET against `http://127.0.0.1:55940/context`
+      and return retrieved response content.", "parameters": {"properties": {"question":
+      {"default": "", "description": "Optional query value passed via configured query/form
+      parameter.", "title": "Question", "type": "string"}}, "title": "HTTPFetchInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '7426'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"The"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        study"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        says"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        to"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        wake"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        up"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        relaxed"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":","},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        follow"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        a"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        consistent"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        sleep"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        schedule"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":","},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        have"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        a"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        calming bedtime"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        routine,"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        and keep"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        your sleep"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        environment comfortable"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":".
+        It"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        mentions a"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        **BetterStack"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        call** as"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        the alarm."},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        [1]\n\n"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"[1]:"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"
+        812d"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"2ee1f"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"1a24d"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"75aa005840"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{"content":"d4442c14"},"index":0}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"27b319e7a1f04ff49264876502e04387","choices":[{"delta":{},"index":0,"finish_reason":"stop"}],"created":1796546464,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":166,"prompt_tokens":540,"total_tokens":706,"nuclia_input_tokens":0.54,"nuclia_output_tokens":0.166,"model_input_tokens":1351,"model_output_tokens":69}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Sun, 06 Dec 2026 08:41:03 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - 27b319e7a1f04ff49264876502e04387
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '619'
+      x-nuclia-trace-id:
+      - 38dfd8ce71399c9bcf168f9274c2d5b3
     status:
       code: 200
       message: OK
