@@ -74,7 +74,6 @@ dev = [
 source-include = [
     "alembic/**/*",
     "alembic.ini",
-    "VERSION",
     "frontend/dist/**/*",
 ]
 source-exclude = ["tests/**/*"]
