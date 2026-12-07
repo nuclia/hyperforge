@@ -41,7 +41,6 @@ Agent packages:
 - `hyperforge_mcp`
 - `hyperforge_a2a`
 - `hyperforge_nucliadb`
-- `hyperforge_related`
 - `hyperforge_rephrase`
 - `hyperforge_restricted`
 - `hyperforge_smart`

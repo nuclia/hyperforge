@@ -15,7 +15,6 @@ from nucliadb_models.resource import (
     Resource,
     ResourceField,
 )
-from nucliadb_models.search import FindOptions, FindRequest, KnowledgeboxFindResults
 from nucliadb_sdk.v2 import NucliaDBAsync
 from nucliadb_sdk.v2.exceptions import NotFoundError
 from redis.asyncio import Redis

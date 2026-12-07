@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import time
 from base64 import b64encode
 from collections.abc import Sequence

@@ -1,9 +1,6 @@
-from typing import ClassVar, Literal, Optional, Tuple
+from typing import ClassVar, Literal, Optional
 
-from hyperforge.context.config import ContextAgentConfig
 from hyperforge.driver import DriverConfig, EncryptedPayload
-from hyperforge.utils import WidgetType
-from pydantic import Field
 from pydantic.config import ConfigDict
 
 
@@ -23,16 +20,7 @@ class GoogleDriverConfig(DriverConfig[GoogleInnerConfig]):
     config: GoogleInnerConfig
 
 
-class GoogleAgentConfig(ContextAgentConfig):
-    model_config = ConfigDict(title="Google Gemini")
-    module: Literal["google"] = "google"
-    gen_model_id: str = "gemini-3.6-flash"
-    source: str = "google"
-    published_functions: Optional[Tuple[str, ...]] = Field(
-        default=("internet_search",),
-        title="Published functions",
-        description="List of functions published by this agent to be used by other agents in the chain",
-        json_schema_extra={
-            "widget": WidgetType.NOT_SHOWN,
-        },
-    )
+__all__ = [
+    "GoogleDriverConfig",
+    "GoogleInnerConfig",
+]

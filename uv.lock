@@ -18,7 +18,6 @@ members = [
     "hyperforge-nucliadb",
     "hyperforge-perplexity",
     "hyperforge-perplexity-search",
-    "hyperforge-related",
     "hyperforge-rephrase",
     "hyperforge-restricted",
     "hyperforge-smart",
@@ -1503,43 +1502,6 @@ dev = [
 ]
 
 [[package]]
-name = "hyperforge-related"
-version = "1.0.0"
-source = { editable = "agents/related" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-
-
-[[package]]
 name = "hyperforge-rephrase"
 version = "1.0.0"
 source = { editable = "agents/rephrase" }
@@ -1706,7 +1668,6 @@ dependencies = [
     { name = "hyperforge-nucliadb" },
     { name = "hyperforge-perplexity" },
     { name = "hyperforge-perplexity-search" },
-    { name = "hyperforge-related" },
     { name = "hyperforge-rephrase" },
     { name = "hyperforge-restricted" },
     { name = "hyperforge-smart" },
@@ -1753,7 +1714,6 @@ requires-dist = [
     { name = "hyperforge-nucliadb", editable = "agents/nucliadb" },
     { name = "hyperforge-perplexity", editable = "agents/perplexity" },
     { name = "hyperforge-perplexity-search", editable = "agents/perplexity_search" },
-    { name = "hyperforge-related", editable = "agents/related" },
     { name = "hyperforge-rephrase", editable = "agents/rephrase" },
     { name = "hyperforge-restricted", editable = "agents/restricted" },
     { name = "hyperforge-smart", editable = "agents/smart" },
