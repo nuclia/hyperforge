@@ -9,7 +9,6 @@ COMPONENTS := \
 	agents/perplexity \
 	agents/perplexity_search \
 	agents/related \
-	agents/remi \
 	agents/rephrase \
 	agents/restricted \
 	agents/smart \
