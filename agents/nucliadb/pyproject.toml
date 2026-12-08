@@ -28,7 +28,6 @@ dev = [
     "pytest-benchmark",
     "pytest-docker-fixtures>=1.4.2",
     "pytest-lazy-fixtures",
-    "hyperforge_rephrase",
 ]
 
 [project.entry-points."hyperforge.toolkits"]

@@ -32,7 +32,7 @@ def _allows_private_endpoints(call_context: ToolCallContext) -> bool:
         return False
     if isinstance(mgr, Manager):
         return mgr.allow_private_network_endpoints
-    logger.warning("Manager not Manager Klass, now allowing private endpoints")
+    logger.warning("Manager not Manager Klass, not allowing private endpoints")
     return False
 
 

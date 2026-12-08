@@ -22,6 +22,7 @@ dependencies = ["hyperforge"]
 
 [dependency-groups]
 dev = [
+    "mypy",
     "pytest",
     "pytest-benchmark",
     "pytest-docker-fixtures>=1.4.2",
@@ -30,8 +31,7 @@ dev = [
     "pytest-asyncio",
     "pytest-cov",
     "pytest-mock",
-    "hyperforge_static",
-    "hyperforge_summarize",
+    "ty",
 ]
 
 [project.entry-points."hyperforge.toolkits"]

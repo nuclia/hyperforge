@@ -20,6 +20,7 @@ from hyperforge.harness_sdk import (
     tool,
 )
 from hyperforge.llm_config import LLMConfig, LLMField, llm_defaults
+from hyperforge.manager import Manager
 from hyperforge.models import Context
 from hyperforge.toolkits.common import resolve_manager
 from hyperforge.utils import http as http_utils
@@ -121,17 +122,16 @@ class WebhookToolkitConfig(ToolkitConfig):
 
 
 def _allows_private_endpoints(call_context: ToolCallContext) -> bool:
-    exec_ctx = getattr(call_context.harness, "execution_context", None)
-    if not isinstance(exec_ctx, dict):
-        return False
-    mgr = exec_ctx.get("manager")
-    return bool(getattr(mgr, "allow_private_network_endpoints", False))
+    mgr = call_context.harness.execution_context.get("manager")
+    if isinstance(mgr, Manager):
+        return mgr.allow_private_network_endpoints
+    return False
 
 
 async def _emit_webhook_step(
     call_context: ToolCallContext, payload: Any, response_text: str
 ) -> None:
-    await call_context.harness.emit(
+    await call_context.emit(
         HarnessEventType.WORKFLOW_STEP,
         {
             "module": "external",

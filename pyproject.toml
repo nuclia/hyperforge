@@ -6,13 +6,9 @@ dependencies = [
     "hyperforge",
     "hyperforge_nucliadb",
     "hyperforge_a2a",
-    "hyperforge_rephrase",
-    "hyperforge_summarize",
     "hyperforge_external",
     "hyperforge_http",
     "hyperforge_mcp",
-    "hyperforge_restricted",
-    "hyperforge_smart",
     "hyperforge_google",
     "hyperforge_perplexity",
 ]
@@ -23,13 +19,9 @@ members = [
     "hyperforge",
     "agents/nucliadb",
     "agents/a2a",
-    "agents/rephrase",
-    "agents/summarize",
     "agents/external",
     "agents/http",
     "agents/mcp",
-    "agents/restricted",
-    "agents/smart",
     "agents/google",
     "agents/perplexity",
 ]
@@ -49,13 +41,9 @@ asyncio_mode = "auto"
 hyperforge = { workspace = true }
 hyperforge_nucliadb = { workspace = true }
 hyperforge_a2a = { workspace = true }
-hyperforge_rephrase = { workspace = true }
-hyperforge_summarize = { workspace = true }
 hyperforge_external = { workspace = true }
 hyperforge_http = { workspace = true }
 hyperforge_mcp = { workspace = true }
-hyperforge_restricted = { workspace = true }
-hyperforge_smart = { workspace = true }
 hyperforge_google = { workspace = true }
 hyperforge_perplexity = { workspace = true }
 

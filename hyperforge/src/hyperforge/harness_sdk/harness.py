@@ -700,6 +700,24 @@ class AgentHarness:
                 self._active_lazy_tools.update(newly_activated)
         return [lazy_tools[name] for name in requested_names]
 
+    async def load_tools(self, names: Iterable[str]) -> list[HarnessTool]:
+        """Activate and promote lazy tools into the active LLM tool schema list."""
+        activated = await self.activate_tools(names)
+        promoted_by_name: dict[str, HarnessTool] = {}
+        async with self._lazy_tools_lock:
+            for item in activated:
+                current = self._tools.get(item.name, item)
+                promoted = (
+                    replace(current, lazy_load=False) if current.lazy_load else current
+                )
+                self._tools[item.name] = promoted
+                promoted_by_name[item.name] = promoted
+            if promoted_by_name:
+                self._external_tools = [
+                    promoted_by_name.get(ext.name, ext) for ext in self._external_tools
+                ]
+        return [promoted_by_name.get(item.name, item) for item in activated]
+
     async def call_tool(
         self, name: str, arguments: dict[str, Any], *, call_id: str | None = None
     ) -> BaseModel:
@@ -707,8 +725,9 @@ class AgentHarness:
         tool = next(
             (
                 candidate
-                for candidate in self.iter_lazy_tools()
+                for candidate in self._external_tools
                 if candidate.name == name
+                and (candidate.lazy_load or name in self._active_lazy_tools)
             ),
             None,
         )

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 from hyperforge.engine import main as arag_main
-from hyperforge.harness_sdk import ToolCallContext
+from hyperforge.harness_sdk import HarnessEventType, ToolCallContext
 from hyperforge.minimal_fixtures import cassette_nua_key
 from hyperforge.models import Context
 
@@ -82,7 +82,7 @@ async def test_external(mocker):
         external_nua_api_key=NUA_KEY,
         question="Que modelos de coche salieron el 2020",
         config=CONFIG,
-        loaded_modules=["hyperforge_external", "hyperforge_static"],
+        loaded_modules=["hyperforge_external"],
     )
 
     assert (
@@ -131,7 +131,7 @@ async def test_external_with_context_payload(mocker):
         return_value=mock_client,
     )
 
-    fake_harness = SimpleNamespace(execution_context={})
+    fake_harness = SimpleNamespace(execution_context={}, emit=AsyncMock())
     result = await webhook_send_tool.execute(
         ToolCallContext(
             harness=fake_harness,  # type: ignore[arg-type]
@@ -143,6 +143,9 @@ async def test_external_with_context_payload(mocker):
 
     assert result.status_code == 200
     assert result.response_text == "oki doki"
+    fake_harness.emit.assert_awaited_once()
+    assert fake_harness.emit.await_args.args[0] == HarnessEventType.WORKFLOW_STEP
+    assert fake_harness.emit.await_args.args[1]["reason"] == "oki doki"
     request = mock_client.send.call_args.args[0]
     assert request.headers["content-type"] == "application/json"
     assert json.loads(request.content)[0]["source"] == "static"

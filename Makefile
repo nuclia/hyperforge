@@ -6,11 +6,7 @@ COMPONENTS := \
 	agents/mcp \
 	agents/a2a \
 	agents/nucliadb \
-	agents/perplexity \
-	agents/rephrase \
-	agents/restricted \
-	agents/smart \
-	agents/summarize
+	agents/perplexity
 
 install:
 	uv sync

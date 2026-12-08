@@ -17,11 +17,6 @@ members = [
     "hyperforge-mcp",
     "hyperforge-nucliadb",
     "hyperforge-perplexity",
-    "hyperforge-perplexity-search",
-    "hyperforge-rephrase",
-    "hyperforge-restricted",
-    "hyperforge-smart",
-    "hyperforge-summarize",
     "hyperforge-workspace",
 ]
 
@@ -1120,7 +1115,6 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpcore" },
     { name = "httpx" },
-    { name = "hyperforge-restricted" },
     { name = "jinja2" },
     { name = "jsonschema" },
     { name = "lru-dict" },
@@ -1175,7 +1169,6 @@ requires-dist = [
     { name = "fastapi" },
     { name = "httpcore", specifier = ">=1.0.9,<1.1" },
     { name = "httpx", specifier = ">=0.28.1,<0.29" },
-    { name = "hyperforge-restricted", editable = "agents/restricted" },
     { name = "jinja2" },
     { name = "jsonschema" },
     { name = "lru-dict" },
@@ -1207,7 +1200,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", extras = ["http2"] },
-    { name = "hyperforge-rephrase", editable = "agents/rephrase" },
+    { name = "hyperforge-rephrase" },
     { name = "inline-snapshot" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -1262,8 +1255,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "hyperforge-static" },
-    { name = "hyperforge-summarize" },
+    { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-benchmark" },
@@ -1272,6 +1264,7 @@ dev = [
     { name = "pytest-lazy-fixtures" },
     { name = "pytest-mock" },
     { name = "pytest-recording" },
+    { name = "ty" },
 ]
 
 [package.metadata]
@@ -1279,8 +1272,7 @@ requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "hyperforge-static" },
-    { name = "hyperforge-summarize", editable = "agents/summarize" },
+    { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-benchmark" },
@@ -1289,6 +1281,7 @@ dev = [
     { name = "pytest-lazy-fixtures" },
     { name = "pytest-mock" },
     { name = "pytest-recording" },
+    { name = "ty" },
 ]
 
 [[package]]
@@ -1406,7 +1399,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "hyperforge-rephrase" },
     { name = "pytest" },
     { name = "pytest-benchmark" },
     { name = "pytest-docker-fixtures" },
@@ -1422,7 +1414,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "hyperforge-rephrase", editable = "agents/rephrase" },
     { name = "pytest" },
     { name = "pytest-benchmark" },
     { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
@@ -1464,158 +1455,18 @@ dev = [
     { name = "ty" },
 ]
 
-
 [[package]]
 name = "hyperforge-rephrase"
-version = "1.0.0"
-source = { editable = "agents/rephrase" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hyperforge-nucliadb" },
-    { name = "pytest" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hyperforge-nucliadb", editable = "agents/nucliadb" },
-    { name = "pytest" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-]
-
-[[package]]
-name = "hyperforge-restricted"
-version = "1.0.0"
-source = { editable = "agents/restricted" }
-dependencies = [
-    { name = "hyperforge" },
-    { name = "restrictedpython" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "hyperforge", editable = "hyperforge" },
-    { name = "restrictedpython" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[[package]]
-name = "hyperforge-smart"
-version = "1.0.0"
-source = { editable = "agents/smart" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[[package]]
-name = "hyperforge-static"
-version = "1.0.0.post69"
+version = "1.0.0.post102"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "hyperforge" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c2/c7/e9a28d1d25d5b4f93b133e316c97efbd00216d545de561d23f129b110f9c/hyperforge_static-1.0.0.post69.tar.gz", hash = "sha256:7c390e5842766060b246de59747a4b8b032af1b3edac3c5706a99adcf349dc00", size = 3901, upload-time = "2026-12-04T16:25:43.724Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/06/d5/f196665d798ce845d9560e3fc92c16bd7926b7b7302fcd8807229dd1af5e/hyperforge_rephrase-1.0.0.post102.tar.gz", hash = "sha256:a5b92a2865155ac0e0cb32f2f6948bc322d9beddcc74392669d51cc4c22a594a", size = 7215, upload-time = "2026-12-04T16:25:54.428Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/7c/f1028be839bcc99021a733994e57557abbf21125bb498ad6630ab755b898/hyperforge_static-1.0.0.post69-py3-none-any.whl", hash = "sha256:13657d11779c784d2e07a38efdf669270d71bec1d6f9e85f2a910e569cb53b4d", size = 3529, upload-time = "2026-12-04T16:25:42.585Z" },
+    { url = "https://files.pythonhosted.org/packages/56/db/68edc7e3f1da4ec84a81ed1082984ab3c34aad5fc587c398a288968cab13/hyperforge_rephrase-1.0.0.post102-py3-none-any.whl", hash = "sha256:45dc456086842d544474959680f05aaa5aab4c47caf3739619378f7deacd2168", size = 6270, upload-time = "2026-12-04T16:25:53.464Z" },
 ]
 
-[[package]]
-name = "hyperforge-summarize"
-version = "1.0.0"
-source = { editable = "agents/summarize" }
-dependencies = [
-    { name = "hyperforge" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hyperforge-rephrase" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "hyperforge", editable = "hyperforge" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hyperforge-rephrase", editable = "agents/rephrase" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-benchmark" },
-    { name = "pytest-cov" },
-    { name = "pytest-docker-fixtures", specifier = ">=1.4.2" },
-    { name = "pytest-lazy-fixtures" },
-    { name = "pytest-mock" },
-    { name = "pytest-recording" },
-]
 
 [[package]]
 name = "hyperforge-workspace"
@@ -1631,11 +1482,6 @@ dependencies = [
     { name = "hyperforge-mcp" },
     { name = "hyperforge-nucliadb" },
     { name = "hyperforge-perplexity" },
-    { name = "hyperforge-perplexity-search" },
-    { name = "hyperforge-rephrase" },
-    { name = "hyperforge-restricted" },
-    { name = "hyperforge-smart" },
-    { name = "hyperforge-summarize" },
 ]
 
 [package.dev-dependencies]
@@ -1677,10 +1523,6 @@ requires-dist = [
     { name = "hyperforge-mcp", editable = "agents/mcp" },
     { name = "hyperforge-nucliadb", editable = "agents/nucliadb" },
     { name = "hyperforge-perplexity", editable = "agents/perplexity" },
-    { name = "hyperforge-rephrase", editable = "agents/rephrase" },
-    { name = "hyperforge-restricted", editable = "agents/restricted" },
-    { name = "hyperforge-smart", editable = "agents/smart" },
-    { name = "hyperforge-summarize", editable = "agents/summarize" },
 ]
 
 [package.metadata.requires-dev]

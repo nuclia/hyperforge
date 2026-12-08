@@ -15,6 +15,7 @@ from hyperforge.harness import HarnessAgentConfig
 from hyperforge.harness_sdk import ToolCallContext
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm_config import LLMConfig, llm_defaults
+from hyperforge.manager import Manager
 from hyperforge.memory.memory import EphemeralSessionMemory, NoMemorySessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
 from hyperforge.models import MemoryConfig, Rule, Rules
@@ -282,11 +283,25 @@ async def test_http_toolkit_enforces_ssrf_status_and_size_limits():
                 {"question": "test"},
             )
 
-        # 2. Response exceeding max_response_bytes raises ResponseTooLargeError
-        private_ok_harness = SimpleNamespace(
+        # 2. Non-Manager object in execution_context cannot bypass SSRF protection
+        non_manager_harness = SimpleNamespace(
             execution_context={
                 "manager": SimpleNamespace(allow_private_network_endpoints=True)
             }
+        )
+        with pytest.raises(PrivateUrlError):
+            await fetch_tool.execute(
+                ToolCallContext(
+                    harness=non_manager_harness,  # type: ignore[arg-type]
+                    name="http_fetch",
+                    id="c-fake-mgr",
+                ),
+                {"question": "test"},
+            )
+
+        # 3. Response exceeding max_response_bytes raises ResponseTooLargeError
+        private_ok_harness = SimpleNamespace(
+            execution_context={"manager": Manager(allow_private_network_endpoints=True)}
         )
         with pytest.raises(ResponseTooLargeError):
             await fetch_tool.execute(
@@ -298,7 +313,7 @@ async def test_http_toolkit_enforces_ssrf_status_and_size_limits():
                 {"question": "test"},
             )
 
-        # 3. Non-200 status raises RuntimeError
+        # 4. Non-200 status raises RuntimeError
         err_tk = await HTTPToolkit.from_config(
             HTTPToolkitConfig(url=f"http://127.0.0.1:{err_port}/fail")
         )
