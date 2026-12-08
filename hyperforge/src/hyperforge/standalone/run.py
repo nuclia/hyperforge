@@ -19,7 +19,6 @@ BUILTIN_MODULES = (
     "hyperforge_mcp.stdio",
     "hyperforge_nucliadb",
     "hyperforge_perplexity",
-    "hyperforge_perplexity_search",
     "hyperforge_related.agent",
     "hyperforge_remi",
     "hyperforge_rephrase",

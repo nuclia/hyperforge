@@ -1464,42 +1464,6 @@ dev = [
     { name = "ty" },
 ]
 
-[[package]]
-name = "hyperforge-perplexity-search"
-version = "1.0.0"
-source = { editable = "agents/perplexity_search" }
-dependencies = [
-    { name = "httpx" },
-    { name = "hyperforge" },
-    { name = "hyperforge-perplexity" },
-    { name = "perplexityai" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-recording" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx" },
-    { name = "hyperforge", editable = "hyperforge" },
-    { name = "hyperforge-perplexity", editable = "agents/perplexity" },
-    { name = "perplexityai", specifier = ">=0.35.1" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-recording" },
-    { name = "ty" },
-]
 
 [[package]]
 name = "hyperforge-rephrase"
@@ -1713,7 +1677,6 @@ requires-dist = [
     { name = "hyperforge-mcp", editable = "agents/mcp" },
     { name = "hyperforge-nucliadb", editable = "agents/nucliadb" },
     { name = "hyperforge-perplexity", editable = "agents/perplexity" },
-    { name = "hyperforge-perplexity-search", editable = "agents/perplexity_search" },
     { name = "hyperforge-rephrase", editable = "agents/rephrase" },
     { name = "hyperforge-restricted", editable = "agents/restricted" },
     { name = "hyperforge-smart", editable = "agents/smart" },

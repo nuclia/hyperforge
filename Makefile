@@ -7,7 +7,6 @@ COMPONENTS := \
 	agents/a2a \
 	agents/nucliadb \
 	agents/perplexity \
-	agents/perplexity_search \
 	agents/rephrase \
 	agents/restricted \
 	agents/smart \

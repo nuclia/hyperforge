@@ -1,1 +1,0 @@
-# Perplexity Search Hyperforge agents
