@@ -11,7 +11,6 @@ from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessContextType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -133,22 +132,6 @@ class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
             return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
 
         return [http_fetch]
-
-    async def build_skills(self) -> Sequence[HarnessSkill]:
-        label = self.config.title or "HTTP Endpoint"
-        return [
-            HarnessSkill(
-                id="http_connector_guide",
-                name=f"{label} Guide",
-                description=f"How to retrieve data from `{self.config.url}` ({label}).",
-                instructions=(
-                    f"Connector `{label}` fetches live data via `HTTP {self.config.method} {self.config.url}`.\n\n"
-                    "Call `{namespace_prefix}http_fetch` with `question` to retrieve live "
-                    "payloads from the configured HTTP endpoint."
-                ),
-                recommended_tools=("http_fetch",),
-            )
-        ]
 
 
 __all__ = [
