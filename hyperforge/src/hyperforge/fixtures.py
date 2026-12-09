@@ -251,7 +251,7 @@ async def arag_api_http_session(
     arag_kb: KnowledgeBoxObj,
 ):
     resp = await arag_api_http_client.post(
-        f"/api/v1/agent/{arag_kb.uuid}/sessions",
+        f"/api/v2/agent/{arag_kb.uuid}/sessions",
         json={
             "slug": "slug1",
             "name": "My Title",
@@ -270,7 +270,7 @@ async def arag_api_http_session(
     session_id = resp.json()["uuid"]
     yield session_id
     await arag_api_http_client.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/session/{session_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/session/{session_id}",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -323,11 +323,11 @@ async def arag_kb_legacy(sdk: NucliaDB, arag_api_app: HTTPApplication):
     )
     # Go to the DB and set memory to null
     db: databases.Database = arag_api_app.agent_manager.database
-    from hyperforge.db.agents import retrieval_agent_config
+    from hyperforge.db.agents import harness_agents
 
     statement = (
-        retrieval_agent_config.update()
-        .where(retrieval_agent_config.c.agent_id == kb.uuid)
+        harness_agents.update()
+        .where(harness_agents.c.agent_id == kb.uuid)
         .values(memory=None)
     )
     await db.execute(statement)
@@ -405,7 +405,7 @@ async def arag_api_session(
     arag_kb: KnowledgeBoxObj,
 ):
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/sessions",
+        f"/api/v2/agent/{arag_kb.uuid}/sessions",
         json={
             "slug": "slug1",
             "name": "My Title",
@@ -426,7 +426,7 @@ async def arag_api_session(
     # Best effort cleanup - don't fail if deletion fails
     try:
         await arag_api.delete(
-            f"/api/v1/agent/{arag_kb.uuid}/session/{session_id}",
+            f"/api/v2/agent/{arag_kb.uuid}/session/{session_id}",
             headers={
                 "X-STF-USER": "user1",
                 "X-STF-ACCOUNT": "nuclia",
@@ -540,19 +540,21 @@ async def delete_arag_no_memory(
 
 @pytest.fixture
 def load_agents():
-    from hyperforge.configure import load_all_configurations, scan
+    from hyperforge.configure import (
+        load_all_configurations,
+        load_entry_point_plugins,
+        scan,
+    )
 
+    load_entry_point_plugins()
     for module in [
         "hyperforge_external",
         "hyperforge_nucliadb",
-        "hyperforge_smart",
-        "hyperforge_remi",
-        "hyperforge_restricted",
-        "hyperforge_summarize",
-        "hyperforge_static",
-        "hyperforge_rephrase",
         "hyperforge_mcp",
-        "hyperforge_remi",
+        "hyperforge_a2a",
+        "hyperforge_http",
+        "hyperforge_google",
+        "hyperforge_perplexity",
     ]:
         scan(module)
         load_all_configurations(module)

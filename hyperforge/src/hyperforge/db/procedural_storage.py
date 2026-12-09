@@ -74,9 +74,9 @@ procedural_graphs = sa.Table(
     sa.ForeignKeyConstraint(
         ["account", "agent_id", "workflow_id"],
         [
-            "retrieval_agent_workflow.account",
-            "retrieval_agent_workflow.agent_id",
-            "retrieval_agent_workflow.workflow_id",
+            "harness_workflows.account",
+            "harness_workflows.agent_id",
+            "harness_workflows.workflow_id",
         ],
         onupdate="CASCADE",
         ondelete="CASCADE",

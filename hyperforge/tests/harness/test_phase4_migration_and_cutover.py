@@ -23,7 +23,7 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 import hyperforge
 from hyperforge.api.authentication import User
 from hyperforge.api.models import StashRoles
-from hyperforge.api.v1.router import router as v1_router
+from hyperforge.api.v2.router import router as v2_router
 from hyperforge.configure import GLOBAL_REGISTRY, load_entry_point_plugins
 from hyperforge.db.agents import AgentManager
 from hyperforge.db.harness_storage import PostgresHarnessStorage
@@ -33,6 +33,7 @@ from hyperforge.db.workflow_migration import (
     restore_database_workflows_from_snapshot,
     transpile_stages_to_harness,
 )
+from hyperforge.engine import ensure_harness_config
 from hyperforge.engine import main as engine_main
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
@@ -43,7 +44,6 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.models import MemoryConfig, Rules
 from hyperforge.prompts import PromptConfig
-from hyperforge.retrieval.config import RetrievalAgentConfig, RetrievalAgentExportV1
 from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
 from hyperforge.workflows import WorkflowInput
@@ -139,10 +139,10 @@ class _SQLiteAsyncDatabase:
 
 
 def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
-    """Create post-Phase-4 schema in SQLite for fast, Docker-free integration tests."""
+    """Create unified Harness storage schema in SQLite for fast, Docker-free integration tests."""
     conn.connection.executescript(
         """
-        CREATE TABLE retrieval_agent_config (
+        CREATE TABLE harness_agents (
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
             rules TEXT NOT NULL,
@@ -154,7 +154,7 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             instructions TEXT,
             PRIMARY KEY (account, agent_id)
         );
-        CREATE TABLE retrieval_agent_workflow (
+        CREATE TABLE harness_workflows (
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
             workflow_id TEXT NOT NULL,
@@ -166,7 +166,6 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             execution_mode TEXT NOT NULL DEFAULT 'loop',
             harness_config TEXT NOT NULL DEFAULT '{}',
             workflow_code TEXT,
-            legacy_stages_snapshot TEXT,
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP,
             is_deleted BOOLEAN NOT NULL DEFAULT 0,
@@ -205,7 +204,7 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             modified TIMESTAMP,
             UNIQUE (account, agent_id, skill_id)
         );
-        CREATE TABLE retrieval_agent_prompts (
+        CREATE TABLE harness_agent_prompts (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
@@ -218,7 +217,7 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP
         );
-        CREATE TABLE retrieval_agents_drivers (
+        CREATE TABLE harness_agent_drivers (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
@@ -511,14 +510,178 @@ class TestAlembicAndDatabaseMigration:
         assert "CREATE TABLE retrieval_agent_context" in down_sql
         assert "CREATE TABLE retrieval_agent_generation" in down_sql
         assert "CREATE TABLE retrieval_agent_postprocess" in down_sql
-        assert "DROP TABLE agent_workflow_toolkits" in down_sql
-        assert "DROP TABLE agent_skills" in down_sql
-        assert "DROP TABLE harness_conversations" in down_sql
+        cfg_head = alembic.config.Config(str(ini_path))
+        cfg_head.set_main_option(
+            "sqlalchemy.url", "postgresql://postgres:postgres@localhost:5432/test_db"
+        )
+        alembic.command.upgrade(cfg_head, "d7f31b8e4c21:e9a4c2f7b103", sql=True)
+        head_up_sql = capsys.readouterr().out
+        assert "ALTER TABLE retrieval_agent_config RENAME TO harness_agents" in head_up_sql
+        assert "ALTER TABLE retrieval_agent_workflow RENAME TO harness_workflows" in head_up_sql
+        assert "ALTER TABLE retrieval_agents_drivers RENAME TO harness_agent_drivers" in head_up_sql
+        assert "ALTER TABLE retrieval_agent_prompts RENAME TO harness_agent_prompts" in head_up_sql
+        assert "ALTER TABLE harness_workflows DROP COLUMN legacy_stages_snapshot" in head_up_sql
+
+        cfg_head_down = alembic.config.Config(str(ini_path))
+        cfg_head_down.set_main_option(
+            "sqlalchemy.url", "postgresql://postgres:postgres@localhost:5432/test_db"
+        )
+        alembic.command.downgrade(cfg_head_down, "e9a4c2f7b103:d7f31b8e4c21", sql=True)
+        head_down_sql = capsys.readouterr().out
+        assert "ALTER TABLE harness_workflows ADD COLUMN legacy_stages_snapshot JSONB" in head_down_sql
+        assert "ALTER TABLE harness_agents RENAME TO retrieval_agent_config" in head_down_sql
+        assert "ALTER TABLE harness_workflows RENAME TO retrieval_agent_workflow" in head_down_sql
+
+    def test_alembic_e9a4c2f7b103_live_sqlite_rename_roundtrip(self):
+        import importlib
+
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+
+        rev_mod = importlib.import_module(
+            "hyperforge.alembic.versions.e9a4c2f7b103_migrate_to_harness_storage"
+        )
+        engine = create_engine("sqlite:///:memory:")
+        with engine.begin() as conn:
+            conn.connection.executescript(
+                """
+                PRAGMA foreign_keys = ON;
+                CREATE TABLE retrieval_agent_config (
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    rules TEXT NOT NULL,
+                    memory TEXT NOT NULL,
+                    PRIMARY KEY (account, agent_id)
+                );
+                CREATE TABLE retrieval_agent_workflow (
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    execution_mode TEXT NOT NULL DEFAULT 'loop',
+                    harness_config TEXT NOT NULL DEFAULT '{}',
+                    workflow_code TEXT,
+                    legacy_stages_snapshot TEXT,
+                    PRIMARY KEY (account, agent_id, workflow_id),
+                    FOREIGN KEY (account, agent_id) REFERENCES retrieval_agent_config (account, agent_id) ON DELETE CASCADE
+                );
+                CREATE TABLE retrieval_agents_drivers (
+                    id TEXT PRIMARY KEY,
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    driver TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    identifier TEXT NOT NULL,
+                    config TEXT NOT NULL,
+                    FOREIGN KEY (account, agent_id) REFERENCES retrieval_agent_config (account, agent_id) ON DELETE CASCADE
+                );
+                CREATE TABLE retrieval_agent_prompts (
+                    id TEXT PRIMARY KEY,
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    prompt TEXT NOT NULL,
+                    FOREIGN KEY (account, agent_id) REFERENCES retrieval_agent_config (account, agent_id) ON DELETE CASCADE
+                );
+                CREATE TABLE agent_workflow_toolkits (
+                    id TEXT PRIMARY KEY,
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    namespace TEXT NOT NULL,
+                    toolkit TEXT NOT NULL,
+                    config TEXT NOT NULL DEFAULT '{}',
+                    FOREIGN KEY (account, agent_id, workflow_id) REFERENCES retrieval_agent_workflow (account, agent_id, workflow_id) ON DELETE CASCADE
+                );
+                INSERT INTO retrieval_agent_config VALUES ('acc', 'ag-1', '{"rules":[]}', '{}');
+                INSERT INTO retrieval_agent_workflow VALUES ('acc', 'ag-1', 'default', 'Default', 'loop', '{"model":"chatgpt-4.1"}', NULL, '{"context":[]}');
+                INSERT INTO retrieval_agents_drivers VALUES ('drv-1', 'acc', 'ag-1', 'kb', 'nucliadb', 'kb', '{}');
+                INSERT INTO retrieval_agent_prompts VALUES ('prm-1', 'acc', 'ag-1', 'greet', 'Greet', 'Hi');
+                INSERT INTO agent_workflow_toolkits VALUES ('tk-1', 'acc', 'ag-1', 'default', 'docs', 'static', '{}');
+                """
+            )
+            mc = MigrationContext.configure(conn)
+            with Operations.context(mc):
+                rev_mod.upgrade()
+
+            wf_cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(harness_workflows)")).fetchall()
+            }
+            assert "legacy_stages_snapshot" not in wf_cols
+            assert "execution_mode" in wf_cols
+            assert (
+                conn.execute(text("SELECT COUNT(*) FROM harness_agents")).scalar() == 1
+            )
+            assert (
+                conn.execute(text("SELECT COUNT(*) FROM harness_agent_drivers")).scalar()
+                == 1
+            )
+            assert (
+                conn.execute(text("SELECT COUNT(*) FROM harness_agent_prompts")).scalar()
+                == 1
+            )
+            assert (
+                conn.execute(text("SELECT COUNT(*) FROM agent_workflow_toolkits")).scalar()
+                == 1
+            )
+
+            with Operations.context(mc):
+                rev_mod.downgrade()
+
+            down_cols = {
+                row[1]
+                for row in conn.execute(
+                    text("PRAGMA table_info(retrieval_agent_workflow)")
+                ).fetchall()
+            }
+            assert "legacy_stages_snapshot" in down_cols
+            assert (
+                conn.execute(
+                    text("SELECT COUNT(*) FROM retrieval_agent_config")
+                ).scalar()
+                == 1
+            )
 
     def test_database_data_migration_and_lossless_snapshot_restore(self):
         engine = create_engine("sqlite:///:memory:")
         with engine.begin() as conn:
-            _create_sqlite_harness_schema(conn)
+            conn.connection.executescript(
+                """
+                CREATE TABLE retrieval_agent_config (
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    rules TEXT NOT NULL,
+                    memory TEXT NOT NULL,
+                    PRIMARY KEY (account, agent_id)
+                );
+                CREATE TABLE retrieval_agent_workflow (
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    execution_mode TEXT NOT NULL DEFAULT 'loop',
+                    harness_config TEXT NOT NULL DEFAULT '{}',
+                    workflow_code TEXT,
+                    legacy_stages_snapshot TEXT,
+                    is_deleted BOOLEAN NOT NULL DEFAULT 0,
+                    PRIMARY KEY (account, agent_id, workflow_id)
+                );
+                CREATE TABLE agent_workflow_toolkits (
+                    id TEXT PRIMARY KEY,
+                    account TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    namespace TEXT NOT NULL,
+                    toolkit TEXT NOT NULL,
+                    title TEXT,
+                    lazy_load BOOLEAN NOT NULL DEFAULT 0,
+                    ingest_skills BOOLEAN NOT NULL DEFAULT 1,
+                    config TEXT NOT NULL DEFAULT '{}'
+                );
+                """
+            )
             for tbl, col in (
                 ("retrieval_agent_preprocess", "preprocess"),
                 ("retrieval_agent_context", "context"),
@@ -676,9 +839,6 @@ class _TestAuthBackend:
 async def test_agent_manager_api_crud_storage_and_export_import():
     GLOBAL_REGISTRY.clear()
     load_entry_point_plugins()
-    for mod in ("hyperforge_static", "hyperforge_summarize", "hyperforge_rephrase"):
-        hyperforge.configure.scan(mod)
-        hyperforge.configure.load_all_configurations(mod)
 
     engine = create_engine("sqlite:///:memory:")
     with engine.begin() as conn:
@@ -697,10 +857,10 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         rules=Rules(rules=["Always be accurate"]),
     )
 
-    # Mount FastAPI v1 router against our SQLite-backed AgentManager
+    # Mount FastAPI v2 router against our SQLite-backed AgentManager
     app = FastAPI()
     app.agent_manager = manager  # type: ignore[attr-defined]
-    app.include_router(v1_router)
+    app.include_router(v2_router)
     app.add_middleware(AuthenticationMiddleware, backend=_TestAuthBackend())
     headers = {
         "X-STF-USER": "u1",
@@ -713,7 +873,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     ) as client:
         # Add skill via REST endpoint
         resp = await client.post(
-            "/api/v1/agent/agent-1/skills",
+            "/api/v2/agent/agent-1/skills",
             headers=headers,
             json={
                 "id": "domain_sop",
@@ -725,13 +885,13 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         )
         assert resp.status_code == 200
 
-        skills_resp = await client.get("/api/v1/agent/agent-1/skills", headers=headers)
+        skills_resp = await client.get("/api/v2/agent/agent-1/skills", headers=headers)
         assert skills_resp.status_code == 200
         assert [s["id"] for s in skills_resp.json()] == ["domain_sop"]
 
         # Add toolkit via REST endpoint
         tk_resp = await client.post(
-            "/api/v1/agent/agent-1/workflow/default/toolkits",
+            "/api/v2/agent/agent-1/workflow/default/toolkits",
             headers=headers,
             json={
                 "toolkit": "static",
@@ -743,7 +903,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         tk_id = tk_resp.json()["id"]
 
         list_tk = await client.get(
-            "/api/v1/agent/agent-1/workflow/default/toolkits", headers=headers
+            "/api/v2/agent/agent-1/workflow/default/toolkits", headers=headers
         )
         assert list_tk.status_code == 200
         assert len(list_tk.json()) == 1
@@ -751,7 +911,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
 
         # Update workflow harness configuration to Code Mode via REST endpoint
         patch_h = await client.patch(
-            "/api/v1/agent/agent-1/workflow/default/harness",
+            "/api/v2/agent/agent-1/workflow/default/harness",
             headers=headers,
             json={
                 "execution_mode": "code",
@@ -762,7 +922,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         assert patch_h.status_code == 200
 
         get_h = await client.get(
-            "/api/v1/agent/agent-1/workflow/default/harness", headers=headers
+            "/api/v2/agent/agent-1/workflow/default/harness", headers=headers
         )
         assert get_h.status_code == 200
         assert get_h.json()["execution_mode"] == "code"
@@ -774,31 +934,33 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         assert len(cfg.toolkits) == 1
         assert any(s.id == "domain_sop" for s in cfg.skills)
 
-        # Delete toolkit via REST endpoint check
+        # Legacy 4-stage endpoints are removed in v2 (404)
         await manager.add_workflow(
             "acc",
             "agent-1",
-            WorkflowInput(id="legacy_api_wf", name="Legacy Stage API"),
+            WorkflowInput(id="extra_wf", name="Extra Workflow"),
         )
         stage_resp = await client.post(
-            "/api/v1/agent/agent-1/workflow/legacy_api_wf/context",
+            "/api/v2/agent/agent-1/workflow/extra_wf/context",
             headers=headers,
-            json={"module": "static", "context": "From legacy endpoint"},
+            json={"module": "static", "context": "Removed endpoint"},
         )
-        assert stage_resp.status_code == 200
-        legacy_compiled_cfg = await manager.get_agent_config(
-            "acc", "agent-1", workflow_id="legacy_api_wf"
-        )
-        assert legacy_compiled_cfg.execution_mode == "code"
-        assert any(t.toolkit == "static" for t in legacy_compiled_cfg.toolkits)
+        assert stage_resp.status_code == 404
 
         del_tk = await client.delete(
-            f"/api/v1/agent/agent-1/workflow/default/toolkits/{tk_id}",
+            f"/api/v2/agent/agent-1/workflow/default/toolkits/{tk_id}",
             headers=headers,
         )
         assert del_tk.status_code == 200
 
     # V2 Export -> Import round-trip
+    await manager.add_prompt(
+        agent_id="agent-1",
+        account="acc",
+        prompt=PromptConfig(
+            name="welcome", description="Welcome prompt", prompt="Hello {{name}}"
+        ),
+    )
     await manager.add_toolkit(
         account="acc",
         agent_id="agent-1",
@@ -826,55 +988,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     assert imported_v2.execution_mode == "code"
     assert any(t.namespace == "kb_static" for t in imported_v2.toolkits)
     assert any(s.id == "domain_sop" for s in imported_v2.skills)
-
-    # V1 Export -> Import auto-transpilation to Harness
-    from cryptography.fernet import Fernet
-
-    from hyperforge.db.encryption import fernet_key_from_passphrase
-
-    v1_payload = RetrievalAgentExportV1(
-        agent_config=RetrievalAgentConfig.model_validate(
-            {
-                "drivers": [],
-                "rules": {"rules": ["Rule V1"]},
-                "memory": {},
-                "workflow": {
-                    "id": "default",
-                    "name": "Default V1",
-                    "description": "Legacy V1",
-                    "parameters": {},
-                },
-                "preprocess": [],
-                "context": [{"module": "static", "context": "Legacy V1 static"}],
-                "generation": [{"module": "summarize"}],
-                "postprocess": [],
-            }
-        ),
-        prompts=[
-            PromptConfig(
-                name="welcome", description="Welcome prompt", prompt="Hello {{name}}"
-            )
-        ],
-    )
-    key, salt = fernet_key_from_passphrase(passphrase, None)
-    v1_encrypted = salt + Fernet(key).encrypt(v1_payload.model_dump_json().encode())
-    await manager.add_agent(
-        account="acc",
-        agent_id="agent-imported-v1",
-        memory=MemoryConfig(),
-        rules=Rules(),
-    )
-    await manager.import_config(
-        account="acc",
-        agent_id="agent-imported-v1",
-        import_file=UploadFile(filename="v1.bin", file=io.BytesIO(v1_encrypted)),
-        passphrase=passphrase,
-        overwrite=True,
-    )
-    imported_v1 = await manager.get_agent_config("acc", "agent-imported-v1")
-    assert imported_v1.execution_mode == "code"
-    assert {t.toolkit for t in imported_v1.toolkits} >= {"static", "synthesis"}
-    assert len(imported_v1.prompts) == 1
+    assert len(imported_v2.prompts) == 1
 
     # PostgresHarnessStorage round-trip on SQLite adapter
     storage = PostgresHarnessStorage(db, account="acc", agent_id="agent-1")  # type: ignore[arg-type]
@@ -911,14 +1025,11 @@ async def test_agent_manager_api_crud_storage_and_export_import():
 
 
 @pytest.mark.asyncio
-async def test_standalone_and_engine_execute_native_and_legacy_workflows():
+async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy():
     GLOBAL_REGISTRY.clear()
     load_entry_point_plugins()
-    for mod in ("hyperforge_static", "hyperforge_passthrough"):
-        hyperforge.configure.scan(mod)
-        hyperforge.configure.load_all_configurations(mod)
 
-    # 1) StaticAgentManager supports both native Harness and legacy 4-stage workflows
+    # 1) StaticAgentManager supports native Harness Code & Loop workflows
     sa_cfg = StandAloneAgentConfig(
         title="Unified Agent",
         instructions="Follow instructions.",
@@ -939,16 +1050,17 @@ async def test_standalone_and_engine_execute_native_and_legacy_workflows():
                     "output({'answer': 'Answer: ' + text, 'contexts': res['contexts']})\n"
                 ),
             ),
-            "legacy_stages": WorkflowConfig(
-                name="Legacy Stages",
-                context=[
+            "native_loop": WorkflowConfig(
+                name="Native Loop",
+                execution_mode="loop",
+                model="chatgpt-4.1",
+                toolkits=[
                     {
-                        "module": "static",
-                        "context": "Transpiled legacy context",
-                        "prune_context": False,
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "context": "Loop context payload",
                     }
                 ],
-                generation=[{"module": "passthrough"}],
             ),
         },
     )
@@ -958,11 +1070,11 @@ async def test_standalone_and_engine_execute_native_and_legacy_workflows():
     )
     assert native_resolved.execution_mode == "code"
 
-    legacy_resolved = await static_mgr.get_agent_config(
-        "standalone", "my_agent", workflow_id="legacy_stages"
+    loop_resolved = await static_mgr.get_agent_config(
+        "standalone", "my_agent", workflow_id="native_loop"
     )
-    assert legacy_resolved.execution_mode == "code"
-    assert legacy_resolved.workflow_code is not None
+    assert loop_resolved.execution_mode == "loop"
+    assert loop_resolved.model == "chatgpt-4.1"
 
     # 2) Execute native Code Mode workflow end-to-end through `engine.main()` with zero LLM calls
     qmem_native = await engine_main(
@@ -972,22 +1084,14 @@ async def test_standalone_and_engine_execute_native_and_legacy_workflows():
     assert qmem_native.final_answer == "Answer: Native Harness context payload"
     assert len(qmem_native.contexts) == 1
 
-    # 3) Execute legacy 4-stage dict directly through `engine.main()` (transparently transpiled to Harness)
-    qmem_legacy = await engine_main(
-        config={
-            "drivers": [],
-            "preprocess": [],
-            "context": [
-                {
-                    "module": "static",
-                    "context": "Zero-LLM passthrough over Harness!",
-                    "prune_context": False,
-                }
-            ],
-            "generation": [{"module": "passthrough"}],
-            "postprocess": [],
-        },
-        question="Show passthrough",
-    )
-    assert "Zero-LLM passthrough over Harness!" in qmem_legacy.final_answer
-    assert len(qmem_legacy.contexts) == 1
+    # 3) Legacy 4-stage dicts are rejected by `ensure_harness_config`
+    with pytest.raises(ValueError, match="Legacy 4-stage workflow fields"):
+        ensure_harness_config(
+            {
+                "drivers": [],
+                "preprocess": [],
+                "context": [{"module": "static", "context": "old"}],
+                "generation": [],
+                "postprocess": [],
+            }
+        )

@@ -1,10 +1,11 @@
 import asyncio
 import uuid
 from enum import Enum
-from typing import TYPE_CHECKING, AsyncIterator, Optional
+from typing import TYPE_CHECKING, Annotated, AsyncIterator, Optional
 
 import opentelemetry.propagate
 from fastapi import (
+    APIRouter,
     Header,
     Query,
     Request,
@@ -20,8 +21,7 @@ from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import AgentRole, InteractionRequest
 from hyperforge.api.session import create_session_resource, resolve_session_id
 from hyperforge.api.utils import agent_has_nucliadb_memory
-from hyperforge.api.v1.router import router
-from hyperforge.api.v1.utils import tracer
+from hyperforge.api.v2.utils import tracer
 from hyperforge.broker import AgentTimeoutError
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
@@ -44,6 +44,8 @@ if TYPE_CHECKING:
     from hyperforge.api.app import HTTPApplication
     from hyperforge.standalone.app import StandaloneApplication
 
+router = APIRouter()
+
 
 async def ensure_session_exists(
     ndb: NucliaDBAsync,
@@ -59,17 +61,13 @@ async def ensure_session_exists(
         The original session id and an error message if the session doesn't exist
         and shouldn't be created.
     """
-    # Check if session exists. The client may pass either the resource UUID or
-    # the session slug, but the memory layer needs the NucliaDB resource UUID.
     existing_session_id = await resolve_session_id(ndb, agent_id, session)
     if existing_session_id is not None:
         return existing_session_id, None
 
-    # Session doesn't exist
     if not create_if_not_exists:
         return session, f"Session '{session}' does not exist"
 
-    # Create the session
     try:
         created = await create_session_resource(
             ndb=ndb,
@@ -253,7 +251,6 @@ async def stream_response(
                 try:
                     user_response = await websocket.receive_feedback()
                 except ValueError as e:
-                    # Wrong message type received
                     yield AragAnswer(
                         exception=ARAGException(detail=f"Unexpected message: {str(e)}"),
                         operation=AnswerOperation.ERROR,
@@ -267,10 +264,7 @@ async def stream_response(
             elif isinstance(obj, AgentDone):
                 yield AragAnswer(operation=AnswerOperation.DONE)
                 break
-            elif isinstance(obj, AgentPing):
-                pass
-            elif isinstance(obj, UserToAgentInteraction):
-                # TODO: Stream the user response for full history when resuming
+            elif isinstance(obj, (AgentPing, UserToAgentInteraction)):
                 pass
             else:
                 yield AragAnswer(
@@ -308,27 +302,26 @@ async def close_websocket_with_error(
             pass
 
 
-@router.websocket("/api/v1/agent/{agent_id}/session/{session}/ws")
+@router.websocket("/api/v2/agent/{agent_id}/session/{session}/ws")
 @router.websocket(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/session/{session}/ws"
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/session/{session}/ws"
 )
 @requires_one([AgentRole.MEMBER])
 async def websocket_endpoint(
     websocket: WebSocket,
     agent_id: str,
     session: str,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     keep_open: bool = False,
     workflow_id: str = "default",
-    create_session_if_not_exists: bool = Query(True),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    create_session_if_not_exists: Annotated[bool, Query()] = True,
 ):
     await websocket.accept()
     receiver = WebsocketReceiver(websocket)
     task = asyncio.create_task(receiver.run())
 
-    # Validate session if agent uses NucliaDB memory (skip for ephemeral sessions)
     agent_manager: AgentManager = websocket.app.agent_manager
     try:
         await agent_manager.ensure_workflow_active(x_stf_account, agent_id, workflow_id)
@@ -349,7 +342,6 @@ async def websocket_endpoint(
         )
         return
 
-    # Wait for questions
     first_question = True
     while True:
         if not keep_open and not first_question:
@@ -359,7 +351,6 @@ async def websocket_endpoint(
         except WebSocketDisconnect:
             break
         except ValueError as e:
-            # Wrong message type received
             await websocket.send_json(
                 AragAnswer(
                     exception=ARAGException(detail=f"Unexpected message: {str(e)}"),
@@ -384,25 +375,23 @@ async def websocket_endpoint(
             try:
                 await websocket.send_text(msg.model_dump_json())
             except (RuntimeError, WebSocketDisconnect):
-                # WebSocket already closed
                 pass
 
     try:
         task.cancel()
         await websocket.close()
     except RuntimeError:
-        # WebSocket already closed
         pass
 
 
 @router.post(
-    "/api/v1/agent/{agent_id}/session/{session}",
+    "/api/v2/agent/{agent_id}/session/{session}",
     status_code=200,
     description="Interact session",
     tags=["Sessions"],
 )
 @router.post(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/session/{session}",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/session/{session}",
     status_code=200,
     description="Interact session",
     tags=["Sessions"],
@@ -413,10 +402,10 @@ async def interaction(
     agent_id: str,
     session: str,
     item: InteractionRequest,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     workflow_id: str = "default",
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
 ):
     async def responder():
         async for msg in stream_response(
@@ -430,5 +419,4 @@ async def interaction(
         ):
             yield msg.model_dump_json() + "\n"
 
-    # subscribe to
     return StreamingResponse(responder(), media_type="application/x-ndjson")

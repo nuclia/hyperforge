@@ -1,9 +1,6 @@
 import pytest
 from hyperforge_nucliadb.ask.config import AskAgentConfig
-from hyperforge_remi.config import RemiAgentConfig
-from hyperforge_rephrase.config import RephraseAgentConfig
-from hyperforge_smart.config import SmartAgentConfig
-from hyperforge_summarize.config import SummarizeAgentConfig
+from pydantic import ConfigDict
 
 from hyperforge.agent import Agent, AgentConfig
 
@@ -13,14 +10,16 @@ class StubAgent(Agent):
         self.config = config
 
 
+class CustomTitledAgentConfig(AgentConfig):
+    model_config = ConfigDict(title="Custom Step")
+    module: str = "custom_step"
+
+
 @pytest.mark.parametrize(
     "config, description, expected",
     [
         (AskAgentConfig(), "Choose parameters", "Knowledge Box Ask: Choose parameters"),
-        (SmartAgentConfig(), "Agent selection", "Smart agent: Agent selection"),
-        (SummarizeAgentConfig(), "Summarize", "Summarize: Summarize"),
-        (RephraseAgentConfig(), "Rephrase", "Rephrase: Rephrase"),
-        (RemiAgentConfig(), "REMi evaluation", "REMi evaluation: REMi evaluation"),
+        (CustomTitledAgentConfig(), "Run action", "Custom Step: Run action"),
     ],
 )
 def test_step_title_uses_schema_title(config, description, expected):

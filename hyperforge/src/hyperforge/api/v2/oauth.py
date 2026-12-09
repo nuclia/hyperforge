@@ -1,19 +1,21 @@
 import logging
 from html import escape
+from typing import Annotated
 from urllib.parse import urlencode
 
 from cryptography.fernet import InvalidToken
-from fastapi import Query
+from fastapi import APIRouter, Query
 from hyperforge_mcp.http import _fingerprint, decrypt_mcp_oauth_state
 from starlette.requests import Request
 from starlette.responses import HTMLResponse
 
 from hyperforge.api.settings import Settings
-from hyperforge.api.v1.router import router
-from hyperforge.api.v1.utils import tracer
+from hyperforge.api.v2.utils import tracer
 from hyperforge.standalone.const import STANDALONE_ACCOUNT
 
 logger = logging.getLogger(__name__)
+
+router = APIRouter()
 
 RENDER_TEMPLATE = """\
 <!DOCTYPE html>
@@ -120,8 +122,8 @@ def _build_oauth_subject(
 @router.get(
     "/api/auth/agent/{agent_id}/workflow/{workflow_id}/session/{session}/oauth/{oauth_uuid}/callback",
     status_code=200,
-    description="Get Agent Schema",
-    tags=["Retrieval Agent"],
+    description="OAuth callback",
+    tags=["Harness Agent"],
     include_in_schema=False,
 )
 async def oauth_callback(
@@ -130,15 +132,12 @@ async def oauth_callback(
     session: str,
     workflow_id: str,
     oauth_uuid: str,
-    question_id: str = Query(..., include_in_schema=False),
-    state: str = Query(..., include_in_schema=False),
-    account_id: str = Query(..., include_in_schema=False),
+    question_id: Annotated[str, Query(include_in_schema=False)],
+    state: Annotated[str, Query(include_in_schema=False)],
+    account_id: Annotated[str, Query(include_in_schema=False)],
 ):
-    """
-    Callback from oauth flow on RAO that requires to send creds to websocket
-    """
+    """Callback from OAuth flow that forwards credentials to the active session."""
     settings: Settings = request.app.settings
-    # Standalone interactions always use this fixed broker account namespace.
     callback_account_id = (
         STANDALONE_ACCOUNT
         if hasattr(request.app, "_standalone_settings")
@@ -153,7 +152,6 @@ async def oauth_callback(
         question_id,
         oauth_uuid,
     )
-    # Request a question
     with tracer().start_as_current_span("Request activation"):
         logger.info(
             "OAuth callback received for agent=%s, session=%s, oauth_uuid=%s, question_id=%s",
@@ -175,15 +173,15 @@ async def oauth_callback(
     "/api/auth/mcp/callback",
     status_code=200,
     description="Generic MCP OAuth callback (fixed redirect URI, state-routed)",
-    tags=["Retrieval Agent"],
+    tags=["Harness Agent"],
     include_in_schema=False,
 )
 async def mcp_oauth_callback_generic(
     request: Request,
-    code: str | None = Query(None, include_in_schema=False),
-    state: str | None = Query(None, include_in_schema=False),
-    error: str | None = Query(None, include_in_schema=False),
-    error_description: str | None = Query(None, include_in_schema=False),
+    code: Annotated[str | None, Query(include_in_schema=False)] = None,
+    state: Annotated[str | None, Query(include_in_schema=False)] = None,
+    error: Annotated[str | None, Query(include_in_schema=False)] = None,
+    error_description: Annotated[str | None, Query(include_in_schema=False)] = None,
 ):
     settings: Settings = request.app.settings
 

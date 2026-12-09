@@ -25,6 +25,8 @@ STATIC_CONTEXT = (
 )
 
 CONFIG = {
+    "execution_mode": "code",
+    "description": "Default workflow for testing",
     "drivers": [],
     "rules": {
         "rules": [
@@ -32,39 +34,45 @@ CONFIG = {
         ]
     },
     "memory": {},
-    "workflow": {
-        "id": "default",
-        "name": "Default workflow",
-        "description": "Default workflow for testing",
-        "parameters": {},
-    },
-    "preprocess": [
+    "toolkits": [
         {
-            "module": "rephrase",
-            "rids": [],
-            "labels": [],
-            "synonyms": False,
-            "extend": False,
-            "history": True,  # uses context_history() — picks up client chat_history
-            "session_info": False,
-            "split_question": False,
-        }
-    ],
-    "context": [
+            "toolkit": "rephrase",
+            "namespace": "rephrase",
+            "history": True,
+        },
         {
-            "module": "static",
+            "toolkit": "static",
+            "namespace": "static",
             "title": "max_tokens reference",
             "context": STATIC_CONTEXT,
-            "prune_context": False,
-        }
-    ],
-    "generation": [
+        },
         {
-            "module": "summarize",
-            "conversational": True,  # uses get_chat_history() — picks up client chat_history
-        }
+            "toolkit": "synthesis",
+            "namespace": "summarize",
+            "conversational": True,
+        },
     ],
-    "postprocess": [],
+    "workflow_code": (
+        "queries = [question]\n"
+        "contexts = []\n"
+        "final_answer = ''\n"
+        "final_citations = None\n"
+        "is_answered = True\n"
+        "related_questions = []\n"
+        "metadata = {}\n"
+        "wf_prep = rephrase__rephrase_query(question=question)\n"
+        "queries = wf_prep['questions']\n"
+        "for wf_q in queries:\n"
+        "    wf_res = static__get_static_context()\n"
+        "    wf_stage_ctxs = wf_res.get('contexts', [])\n"
+        "    contexts.extend(wf_stage_ctxs)\n"
+        "wf_gen = summarize__synthesize_answer(question=question, contexts=contexts)\n"
+        "final_answer = wf_gen['answer']\n"
+        "final_citations = wf_gen['citations']\n"
+        "is_answered = wf_gen['is_answered']\n"
+        "output({'answer': final_answer, 'citations': final_citations, 'contexts': contexts, "
+        "'related_questions': related_questions, 'is_answered': is_answered, 'metadata': metadata})\n"
+    ),
 }
 
 
@@ -95,11 +103,7 @@ async def test_chat_history_is_used_in_rephrase_and_summarize():
         question="How do I set it and what is the default value?",
         config=config,
         chat_history=prior_history,
-        loaded_modules=[
-            "hyperforge_rephrase",
-            "hyperforge_static",
-            "hyperforge_summarize",
-        ],
+        loaded_modules=[],
     )
     # Check that max_tokens is in the rephrased question, which is the second rephrase step
     rephrase_steps = [

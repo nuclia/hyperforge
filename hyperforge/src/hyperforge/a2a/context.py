@@ -8,7 +8,7 @@ from hyperforge.broker import Broker
 class A2AServerContext:
     """Lightweight application context passed to the interaction pipeline.
 
-    ``hyperforge.api.v1.interaction.stream_response`` is typed against the
+    ``hyperforge.api.v2.interaction.stream_response`` is typed against the
     ``HTTPApplication`` but only accesses ``settings``, ``agent_manager`` and
     ``broker`` at runtime. This holder duck-types those three attributes so the
     A2A gRPC server can reuse the exact same broker-driven interaction flow as

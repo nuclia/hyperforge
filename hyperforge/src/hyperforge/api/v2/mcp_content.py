@@ -37,7 +37,9 @@ def _answer_obj_to_content(
         contents.append(TextContent(type="text", text=answer.answer))
 
     if answer.citations and answer.citations.metadata:
-        citations_json = json.dumps(pydantic_core.to_jsonable_python(answer.citations))
+        citations_json = json.dumps(
+            pydantic_core.to_jsonable_python(answer.citations)
+        )
         contents.append(
             EmbeddedResource(
                 type="resource",
@@ -50,21 +52,21 @@ def _answer_obj_to_content(
         )
 
     if answer.chunks:
-        for idx, chunk in enumerate(answer.chunks):
-            if chunk:
-                # Extract text from Chunk object or use string directly
-                chunk_text = chunk.text if isinstance(chunk, Chunk) else chunk
-                if chunk_text:
-                    contents.append(
-                        EmbeddedResource(
-                            type="resource",
-                            resource=TextResourceContents(
-                                uri=f"rao-response://answer/chunk/{idx}",  # type: ignore[arg-type]
-                                text=chunk_text,
-                                mimeType="text/plain",
-                            ),
-                        )
+        for idx, chunk_item in enumerate(answer.chunks):
+            chunk_text = (
+                chunk_item.text if isinstance(chunk_item, Chunk) else chunk_item
+            )
+            if chunk_text:
+                contents.append(
+                    EmbeddedResource(
+                        type="resource",
+                        resource=TextResourceContents(
+                            uri=f"rao-response://answer/chunk/{idx}",  # type: ignore[arg-type]
+                            text=chunk_text,
+                            mimeType="text/plain",
+                        ),
                     )
+                )
 
     if answer.structured:
         for idx, item in enumerate(answer.structured):
@@ -123,36 +125,15 @@ def _answer_obj_to_content(
 def convert_arag_answer_to_content(
     msg: AragAnswer,
 ) -> Sequence[TextContent | ImageContent | EmbeddedResource]:
-    """Convert an AragAnswer to a sequence of MCP content objects.
-
-    Parses **every** populated field independently — the same AragAnswer
-    message never carries all fields at once, but any combination is safe.
-
-    Emits (in order):
-    - possible_answer content (text, citations, chunks, structured, images,
-      image_urls, visualizations) via _answer_obj_to_content
-    - TextContent for the main answer text
-    - EmbeddedResource (application/json) for top-level citations
-    - EmbeddedResource (application/json) for answer URLs
-    - EmbeddedResource (text/plain) per context chunk, with metadata
-    - ImageContent per base64 image in the context
-    - EmbeddedResource (text/plain) per structured item in the context
-    - EmbeddedResource (application/json) for context image URLs
-    - EmbeddedResource (application/vnd.vegalite.v5+json) per visualization
-    - TextContent (assistant-only annotation) for the step, if present
-    - TextContent for exception detail, if present
-    """
+    """Convert an AragAnswer to a sequence of MCP content objects."""
     contents: list[TextContent | ImageContent | EmbeddedResource] = []
 
-    # --- Possible answer (emitted by add_answer callbacks during generation) ---
     if msg.possible_answer:
         contents.extend(_answer_obj_to_content(msg.possible_answer))
 
-    # --- Main answer text (emitted by send_final_answer / session.py) ---
     if msg.answer:
         contents.append(TextContent(type="text", text=msg.answer))
 
-    # --- Top-level citations (from send_final_answer / session.py) ---
     if msg.answer_citations and msg.answer_citations.metadata:
         citations_json = json.dumps(
             pydantic_core.to_jsonable_python(msg.answer_citations)
@@ -168,7 +149,6 @@ def convert_arag_answer_to_content(
             )
         )
 
-    # --- Answer URLs ---
     if msg.answer_urls:
         contents.append(
             EmbeddedResource(
@@ -181,7 +161,6 @@ def convert_arag_answer_to_content(
             )
         )
 
-    # --- Context chunks and images (emitted by save_context callbacks) ---
     if msg.context:
         context = msg.context
         for chunk in context.chunks:
@@ -254,7 +233,6 @@ def convert_arag_answer_to_content(
                 )
             )
 
-    # --- Top-level visualizations (from session.py final answer) ---
     if msg.data_visualizations:
         for idx, viz in enumerate(msg.data_visualizations):
             contents.append(
@@ -270,7 +248,6 @@ def convert_arag_answer_to_content(
                 )
             )
 
-    # --- Step (assistant-only, not shown to user) ---
     if msg.step:
         step = msg.step
         parts = [f"Step: {step.title}"]
@@ -289,7 +266,6 @@ def convert_arag_answer_to_content(
             )
         )
 
-    # --- Exception ---
     if msg.exception:
         contents.append(TextContent(type="text", text=f"Error: {msg.exception.detail}"))
 
@@ -299,11 +275,7 @@ def convert_arag_answer_to_content(
 def convert_to_content(
     result: Any,
 ) -> Sequence[TextContent | ImageContent | EmbeddedResource]:
-    """Convert a generic result to a sequence of MCP content objects.
-
-    Handles MCP content types directly, Image objects, lists/tuples
-    (recursively), and serialises everything else as JSON text.
-    """
+    """Convert a generic result to a sequence of MCP content objects."""
     if result is None:
         return []
 

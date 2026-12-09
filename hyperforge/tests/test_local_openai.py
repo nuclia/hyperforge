@@ -24,9 +24,9 @@ from nuclia_models.predict.generative_responses import (
 )
 
 from hyperforge.engine import get_state
+from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.llm import AsyncLocalOpenAIClient
 from hyperforge.manager import Manager
-from hyperforge.retrieval.config import RetrievalAgentConfig
 
 
 def sse_response(*chunks: dict) -> str:
@@ -333,22 +333,9 @@ async def test_manager_execute_works_with_local_openai() -> None:
 async def test_get_state_selects_local_openai_for_standard_workflows() -> None:
     state = await get_state(
         agent_id="agent",
-        config=RetrievalAgentConfig.model_validate(
-            {
-                "drivers": [],
-                "rules": {"rules": []},
-                "memory": {},
-                "workflow": {
-                    "id": "workflow",
-                    "name": "Workflow",
-                    "description": None,
-                    "parameters": None,
-                },
-                "preprocess": [],
-                "context": [],
-                "generation": [],
-                "postprocess": [],
-            }
+        config=HarnessAgentConfig(
+            execution_mode="loop",
+            model="model",
         ),
         local_openai="https://openai.example/v1",
         local_openai_model="model",

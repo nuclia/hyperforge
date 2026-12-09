@@ -17,6 +17,8 @@ NUA_KEY = os.environ.get(
 ) or cassette_nua_key("https://europe-1.dp.progress.cloud/")
 
 CONFIG = {
+    "execution_mode": "code",
+    "description": "Default workflow for testing",
     "drivers": [],
     "rules": {
         "rules": [
@@ -27,23 +29,20 @@ CONFIG = {
         ]
     },
     "memory": {},
-    "workflow": {
-        "id": "default",
-        "name": "Default workflow",
-        "description": "Default workflow for testing",
-        "parameters": {},
-    },
-    "preprocess": [],
-    "context": [
+    "toolkits": [
         {
-            "module": "static",
+            "toolkit": "static",
+            "namespace": "static",
             "title": "",
             "context": "Partner cars include brands like Peugeot, Citroen, Renault, etc.",
-        }
-    ],
-    "postprocess": [
+        },
         {
-            "module": "external",
+            "toolkit": "context_ops",
+            "namespace": "context_ops",
+        },
+        {
+            "toolkit": "external",
+            "namespace": "external",
             "method": "POST",
             "call_schema": {
                 "type": "object",
@@ -55,7 +54,23 @@ CONFIG = {
             "url": "https://example.com/aaa",
         },
     ],
-    "generation": [],
+    "workflow_code": (
+        "queries = [question]\n"
+        "contexts = []\n"
+        "final_answer = ''\n"
+        "final_citations = None\n"
+        "is_answered = True\n"
+        "related_questions = []\n"
+        "metadata = {}\n"
+        "for wf_q in queries:\n"
+        "    wf_res = static__get_static_context()\n"
+        "    wf_stage_ctxs = wf_res.get('contexts', [])\n"
+        "    wf_val = context_ops__validate_contexts(question=wf_q, contexts=wf_stage_ctxs, prune=True)\n"
+        "    contexts.extend(wf_val['contexts'])\n"
+        "external__webhook_extract_and_send(question=question, answer=final_answer, contexts=contexts)\n"
+        "output({'answer': final_answer, 'citations': final_citations, 'contexts': contexts, "
+        "'related_questions': related_questions, 'is_answered': is_answered, 'metadata': metadata})\n"
+    ),
 }
 
 

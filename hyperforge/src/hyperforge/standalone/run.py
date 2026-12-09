@@ -12,22 +12,12 @@ from hyperforge.standalone.settings import StandaloneSettings
 BUILTIN_MODULES = (
     "hyperforge_a2a",
     "hyperforge_external",
-    "hyperforge_generate.agent",
     "hyperforge_google",
     "hyperforge_http",
     "hyperforge_mcp",
     "hyperforge_mcp.stdio",
     "hyperforge_nucliadb",
     "hyperforge_perplexity",
-    "hyperforge_related.agent",
-    "hyperforge_remi",
-    "hyperforge_rephrase",
-    "hyperforge_restart.agent",
-    "hyperforge_restricted",
-    "hyperforge_smart",
-    "hyperforge_static",
-    "hyperforge_static_string",
-    "hyperforge_summarize",
 )
 
 

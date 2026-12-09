@@ -1,5 +1,5 @@
 import datetime
-from typing import Annotated, Any, Literal, Union
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -28,6 +28,7 @@ from hyperforge.harness_sdk import (
 from hyperforge.models import MemoryConfig, Rules
 from hyperforge.procedural import ProceduralGuidanceConfig
 from hyperforge.prompts import PromptConfig
+from hyperforge.workflows import validate_workflow_code
 
 
 class HarnessAgentConfig(BaseModel):
@@ -58,10 +59,12 @@ class HarnessAgentConfig(BaseModel):
     def validate_execution_mode(self) -> "HarnessAgentConfig":
         if self.execution_mode == "loop" and not self.model.strip():
             raise ValueError("model is required when execution_mode is 'loop'")
-        if self.execution_mode == "code" and (
-            self.workflow_code is None or not self.workflow_code.strip()
-        ):
-            raise ValueError("workflow_code is required when execution_mode is 'code'")
+        if self.execution_mode == "code":
+            if self.workflow_code is None or not self.workflow_code.strip():
+                raise ValueError(
+                    "workflow_code is required when execution_mode is 'code'"
+                )
+            validate_workflow_code(self.workflow_code)
         return self
 
     @field_validator("agents", mode="before")
@@ -123,12 +126,5 @@ class HarnessAgentExportV2(BaseModel):
     )
 
 
-def _export_union_adapter() -> TypeAdapter[Any]:
-    from hyperforge.retrieval.config import RetrievalAgentExportV1
-
-    return TypeAdapter(
-        Annotated[
-            Union[RetrievalAgentExportV1, HarnessAgentExportV2],
-            Field(discriminator="version"),
-        ]
-    )
+def _export_union_adapter() -> TypeAdapter[HarnessAgentExportV2]:
+    return TypeAdapter(HarnessAgentExportV2)

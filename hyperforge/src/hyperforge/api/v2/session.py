@@ -1,18 +1,14 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
-from fastapi import Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 from nucliadb_models import ResourceCreated
 from nucliadb_models.resource import Resource, ResourceList
 from nucliadb_sdk import NucliaDBAsync
+from nucliadb_sdk.v2.exceptions import NotFoundError
 from starlette.requests import Request
 
 from hyperforge import logger
 from hyperforge.api.authentication import requires_one
-
-if TYPE_CHECKING:
-    from hyperforge.api.app import HTTPApplication
-from nucliadb_sdk.v2.exceptions import NotFoundError
-
 from hyperforge.api.models import (
     DEFAULT_RESOURCE_LIST_PAGE_SIZE,
     SessionData,
@@ -26,11 +22,15 @@ from hyperforge.api.session import (
     update_session_resource,
 )
 from hyperforge.api.utils import requires_nucliadb_memory
-from hyperforge.api.v1.router import router
+
+if TYPE_CHECKING:
+    from hyperforge.api.app import HTTPApplication
+
+router = APIRouter()
 
 
 @router.post(
-    "/api/v1/agent/{agent_id}/sessions",
+    "/api/v2/agent/{agent_id}/sessions",
     status_code=200,
     description="Create session",
     tags=["Sessions"],
@@ -41,9 +41,9 @@ async def create_session(
     request: Request,
     item: SessionData,
     agent_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ResourceCreated:
     app: HTTPApplication = request.app
     ndb: NucliaDBAsync = app.arag_writer
@@ -65,9 +65,9 @@ async def create_session(
 
 
 @router.patch(
-    "/api/v1/agent/{agent_id}/session/{session}",
+    "/api/v2/agent/{agent_id}/session/{session}",
     status_code=200,
-    description="Create session",
+    description="Update session",
     tags=["Sessions"],
 )
 @requires_one([StashRoles.OWNER])
@@ -77,9 +77,9 @@ async def patch_session(
     agent_id: str,
     session: str,
     item: SessionData,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     app: HTTPApplication = request.app
     ndb: NucliaDBAsync = app.arag_writer
@@ -98,7 +98,7 @@ async def patch_session(
 
 
 @router.delete(
-    "/api/v1/agent/{agent_id}/session/{session}",
+    "/api/v2/agent/{agent_id}/session/{session}",
     status_code=200,
     description="Delete session",
     tags=["Sessions"],
@@ -109,9 +109,9 @@ async def delete_session(
     request: Request,
     agent_id: str,
     session: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     app: HTTPApplication = request.app
     ndb: NucliaDBAsync = app.arag_writer
@@ -126,9 +126,9 @@ async def delete_session(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/sessions",
+    "/api/v2/agent/{agent_id}/sessions",
     status_code=200,
-    description="Create session",
+    description="List sessions",
     tags=["Sessions"],
 )
 @requires_one([StashRoles.OWNER])
@@ -136,11 +136,11 @@ async def delete_session(
 async def get_sessions(
     request: Request,
     agent_id: str,
-    page: int = Query(0, description="Requested page number (0-based)"),
-    size: int = Query(DEFAULT_RESOURCE_LIST_PAGE_SIZE, description="Page size"),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    page: Annotated[int, Query(description="Requested page number (0-based)")] = 0,
+    size: Annotated[int, Query(description="Page size")] = DEFAULT_RESOURCE_LIST_PAGE_SIZE,
 ) -> ResourceList:
     app: HTTPApplication = request.app
     ndb: NucliaDBAsync = app.arag_reader
@@ -154,9 +154,9 @@ async def get_sessions(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/session/{session}",
+    "/api/v2/agent/{agent_id}/session/{session}",
     status_code=200,
-    description="Create session",
+    description="Get session",
     tags=["Sessions"],
 )
 @requires_one([StashRoles.OWNER])
@@ -165,9 +165,9 @@ async def get_session(
     request: Request,
     agent_id: str,
     session: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> Resource:
     app: HTTPApplication = request.app
     ndb: NucliaDBAsync = app.arag_reader

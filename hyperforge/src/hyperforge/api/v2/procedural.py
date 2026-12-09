@@ -1,17 +1,16 @@
-"""REST API v1 endpoints for versioned Procedural Graphs, Decision Audit, and RL tuning."""
+"""REST API v2 endpoints for versioned Procedural Graphs, Decision Audit, and RL tuning."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
-from hyperforge.api.v1.router import router
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
 from hyperforge.harness_sdk import (
@@ -34,6 +33,8 @@ from hyperforge.procedural import (
     SelectiveGuidanceBandit,
     diff_procedural_graphs,
 )
+
+router = APIRouter()
 
 
 class PutProceduralGraphRequest(BaseModel):
@@ -90,7 +91,7 @@ async def _ensure_workflow(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
     status_code=200,
     description="Get Workflow Procedural Graph Binding and Active Version",
     tags=["Procedural Graphs"],
@@ -100,9 +101,9 @@ async def get_workflow_procedural_graph(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphBinding | None:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -112,7 +113,7 @@ async def get_workflow_procedural_graph(
 
 
 @router.put(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
     status_code=200,
     description="Create and Optionally Activate a Procedural Graph Version",
     tags=["Procedural Graphs"],
@@ -123,9 +124,9 @@ async def put_workflow_procedural_graph(
     agent_id: str,
     workflow_id: str,
     item: PutProceduralGraphRequest,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -164,7 +165,7 @@ async def put_workflow_procedural_graph(
 
 
 @router.patch(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/settings",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/settings",
     status_code=200,
     description="Update Procedural Guidance & Evolution Settings",
     tags=["Procedural Graphs"],
@@ -175,9 +176,9 @@ async def patch_workflow_procedural_settings(
     agent_id: str,
     workflow_id: str,
     item: PatchProceduralSettingsRequest,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphBinding:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -191,7 +192,7 @@ async def patch_workflow_procedural_settings(
 
 
 @router.post(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/edits",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/edits",
     status_code=200,
     description="Apply Validated GraphEdits to Create a Candidate Procedural Graph Version",
     tags=["Procedural Graphs"],
@@ -202,9 +203,9 @@ async def apply_workflow_procedural_edits(
     agent_id: str,
     workflow_id: str,
     item: ApplyGraphEditsRequest,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -237,7 +238,7 @@ async def apply_workflow_procedural_edits(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions",
     status_code=200,
     description="List Historical Procedural Graph Versions",
     tags=["Procedural Graphs"],
@@ -247,12 +248,12 @@ async def list_workflow_procedural_versions(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    status: GraphVersionStatus | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    status: Annotated[GraphVersionStatus | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ProceduralGraphVersion]:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -267,7 +268,7 @@ async def list_workflow_procedural_versions(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}",
     status_code=200,
     description="Get Specific Procedural Graph Version",
     tags=["Procedural Graphs"],
@@ -278,9 +279,9 @@ async def get_workflow_procedural_version(
     agent_id: str,
     workflow_id: str,
     version_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -298,7 +299,7 @@ async def get_workflow_procedural_version(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/diff",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/diff",
     status_code=200,
     description="Diff a Procedural Graph Version Against Its Parent or Another Version",
     tags=["Procedural Graphs"],
@@ -309,10 +310,10 @@ async def diff_workflow_procedural_version(
     agent_id: str,
     workflow_id: str,
     version_id: str,
-    from_version_id: str | None = Query(default=None),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    from_version_id: Annotated[str | None, Query()] = None,
 ) -> GraphVersionDiff:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -342,7 +343,7 @@ async def diff_workflow_procedural_version(
 
 
 @router.post(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/promote",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/promote",
     status_code=200,
     description="Promote a Procedural Graph Version to Active",
     tags=["Procedural Graphs"],
@@ -353,9 +354,9 @@ async def promote_workflow_procedural_version(
     agent_id: str,
     workflow_id: str,
     version_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -369,7 +370,7 @@ async def promote_workflow_procedural_version(
 
 
 @router.post(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/rollback",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/rollback",
     status_code=200,
     description="Rollback Workflow Procedural Graph to a Previous Historical Version",
     tags=["Procedural Graphs"],
@@ -380,10 +381,10 @@ async def rollback_workflow_procedural_version(
     agent_id: str,
     workflow_id: str,
     version_id: str,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     item: RollbackGraphRequest | None = None,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -402,7 +403,7 @@ async def rollback_workflow_procedural_version(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/rejection-memory",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/rejection-memory",
     status_code=200,
     description="Get Bounded Rejection Memory for Self-Evolution Refiner",
     tags=["Procedural Graphs"],
@@ -412,11 +413,11 @@ async def get_workflow_rejection_memory(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    limit: int = Query(default=10, ge=0, le=100),
-    max_chars: int = Query(default=16000, ge=1, le=200000),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    limit: Annotated[int, Query(ge=0, le=100)] = 10,
+    max_chars: Annotated[int, Query(ge=1, le=200000)] = 16000,
 ) -> list[dict[str, Any]]:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -426,7 +427,7 @@ async def get_workflow_rejection_memory(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/evolution-runs",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/evolution-runs",
     status_code=200,
     description="List Procedural Graph Self-Evolution Runs",
     tags=["Procedural Graphs"],
@@ -436,10 +437,10 @@ async def list_workflow_evolution_runs(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    limit: int = Query(default=20, ge=1, le=100),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[ProceduralEvolutionRun]:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -454,7 +455,7 @@ async def list_workflow_evolution_runs(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/audit/episodes",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/episodes",
     status_code=200,
     description="Query Audited Harness Decision Episodes",
     tags=["Harness Audit & RL"],
@@ -464,15 +465,15 @@ async def list_workflow_audit_episodes(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    graph_fingerprint: str | None = Query(default=None),
-    outcome_status: str | None = Query(default=None),
-    min_reward: float | None = Query(default=None),
-    max_reward: float | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    graph_fingerprint: Annotated[str | None, Query()] = None,
+    outcome_status: Annotated[str | None, Query()] = None,
+    min_reward: Annotated[float | None, Query()] = None,
+    max_reward: Annotated[float | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[AuditTrajectory]:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -490,7 +491,7 @@ async def list_workflow_audit_episodes(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/audit/episodes/{episode_id}",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/episodes/{episode_id}",
     status_code=200,
     description="Get Full Audited Episode Trajectory",
     tags=["Harness Audit & RL"],
@@ -501,9 +502,9 @@ async def get_workflow_audit_episode(
     agent_id: str,
     workflow_id: str,
     episode_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AuditTrajectory:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -519,7 +520,7 @@ async def get_workflow_audit_episode(
 
 
 @router.post(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/audit/episodes/{episode_id}/reward",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/episodes/{episode_id}/reward",
     status_code=200,
     description="Attach Scalar and Step-Level RL Rewards to an Audited Episode",
     tags=["Harness Audit & RL"],
@@ -531,9 +532,9 @@ async def attach_workflow_episode_reward(
     workflow_id: str,
     episode_id: str,
     item: AttachRewardRequest,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AuditTrajectory:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -558,7 +559,7 @@ async def attach_workflow_episode_reward(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/audit/export",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/export",
     status_code=200,
     description="Export Audited Trajectories as JSONL RL Transition Tuples",
     tags=["Harness Audit & RL"],
@@ -568,13 +569,13 @@ async def export_workflow_rl_dataset(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    gamma: float = Query(default=0.99, ge=0.0, le=1.0),
-    graph_fingerprint: str | None = Query(default=None),
-    min_reward: float | None = Query(default=None),
-    limit: int = Query(default=500, ge=1, le=5000),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    gamma: Annotated[float, Query(ge=0.0, le=1.0)] = 0.99,
+    graph_fingerprint: Annotated[str | None, Query()] = None,
+    min_reward: Annotated[float | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> PlainTextResponse:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -591,7 +592,7 @@ async def export_workflow_rl_dataset(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/audit/edge-metrics",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/edge-metrics",
     status_code=200,
     description="Compute Per-Edge Empirical Reward, Failure, and Token Metrics",
     tags=["Harness Audit & RL"],
@@ -601,11 +602,11 @@ async def get_workflow_edge_metrics(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    graph_fingerprint: str | None = Query(default=None),
-    limit: int = Query(default=500, ge=1, le=5000),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    graph_fingerprint: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> list[EdgeEmpiricalMetrics]:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
@@ -620,7 +621,7 @@ async def get_workflow_edge_metrics(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/workflow/{workflow_id}/audit/guidance-policy",
+    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/guidance-policy",
     status_code=200,
     description="Estimate Selective Guidance Bandit Policy per Graph Node",
     tags=["Harness Audit & RL"],
@@ -630,14 +631,14 @@ async def get_workflow_guidance_policy(
     request: Request,
     agent_id: str,
     workflow_id: str,
-    token_cost_weight: float = Query(default=0.00002, ge=0.0),
-    min_samples_per_arm: int = Query(default=2, ge=1),
-    gamma: float = Query(default=0.99, ge=0.0, le=1.0),
-    graph_fingerprint: str | None = Query(default=None),
-    limit: int = Query(default=500, ge=1, le=5000),
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    token_cost_weight: Annotated[float, Query(ge=0.0)] = 0.00002,
+    min_samples_per_arm: Annotated[int, Query(ge=1)] = 2,
+    gamma: Annotated[float, Query(ge=0.0, le=1.0)] = 0.99,
+    graph_fingerprint: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> list[NodeGuidancePolicy]:
     agent_manager: AgentManager = request.app.agent_manager
     await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)

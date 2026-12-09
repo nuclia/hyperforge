@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -115,7 +116,7 @@ class _ScriptedSearchLoopModel(ModelClient):
 
 @pytest.mark.asyncio
 @pytest.mark.vcr(
-    cassette_library_dir="tests/cassettes/test_google",
+    cassette_library_dir=str(Path(__file__).parent / "cassettes/test_google"),
     path_transformer=lambda _: "test_google.yaml",
     ignore_localhost=True,
     match_on=["scheme", "host", "port", "path"],

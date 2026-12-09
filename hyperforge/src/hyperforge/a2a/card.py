@@ -3,7 +3,7 @@
 The A2A agent card advertises the service, its transport interface and the
 skills it exposes. Hyperforge exposes each configured *workflow* of an agent as
 an A2A :class:`AgentSkill`, mirroring how the MCP interface exposes workflows as
-tools (see ``hyperforge.api.v1.mcp_interaction.list_tools``).
+tools (see ``hyperforge.api.v2.mcp_interaction.list_tools``).
 """
 
 from typing import Any, Optional

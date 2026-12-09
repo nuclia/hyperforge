@@ -628,6 +628,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
             name=_safe_identifier(remote_name),
             description=mcp_tool.description or remote_name,
             handler=execute,
+            lazy_load=self.config.lazy_load,
             context_type=HarnessContextType.RETRIEVAL,
             parameters_schema=mcp_tool.inputSchema,
             context_factory=retrieval_context_factory,

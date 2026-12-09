@@ -91,9 +91,6 @@ class Registration:
 ConfigurationType = List[Tuple[str, Registration]]
 
 _registered_configurations: ConfigurationType = []
-# stored as tuple of (type, configuration) so we get keep it in the order
-# it is registered even if you mix types of registrations
-
 _registered_configuration_handlers = {}
 
 
@@ -104,10 +101,6 @@ class Registry:
     toolkits: Dict[str, ToolkitRegistry] = field(default_factory=dict)
     skills: Dict[str, SkillRegistry] = field(default_factory=dict)
     migrations: Dict[str, MigrationRegistry] = field(default_factory=dict)
-    preprocess_agents: Dict[str, AgentRegistry] = field(default_factory=dict)
-    postprocess_agents: Dict[str, AgentRegistry] = field(default_factory=dict)
-    generation_agents: Dict[str, AgentRegistry] = field(default_factory=dict)
-    context_agents: Dict[str, AgentRegistry] = field(default_factory=dict)
 
     def clear(self):
         self.agents.clear()
@@ -115,10 +108,6 @@ class Registry:
         self.toolkits.clear()
         self.skills.clear()
         self.migrations.clear()
-        self.preprocess_agents.clear()
-        self.postprocess_agents.clear()
-        self.generation_agents.clear()
-        self.context_agents.clear()
 
 
 GLOBAL_REGISTRY = Registry()
@@ -153,7 +142,6 @@ def register_configuration_handler(type_, handler):
 def register_configuration(klass: ResolvableType, config: BaseRegistry, type_: str):
     value = (type_, Registration(klass=klass, config=config))
     if value not in _registered_configurations:
-        # do not register twice
         _registered_configurations.append(value)
 
 
@@ -281,18 +269,9 @@ def load_agent(
     if agent_id is None:
         raise Exception("Agent configuration must have an 'id' field")
     if agent_id in _context.agents:
-        # Already registered
         return
 
     _context.agents[agent_id] = registration
-    if registration.agent_type == "preprocess":
-        _context.preprocess_agents[agent_id] = registration
-    elif registration.agent_type == "postprocess":
-        _context.postprocess_agents[agent_id] = registration
-    elif registration.agent_type == "generation":
-        _context.generation_agents[agent_id] = registration
-    elif registration.agent_type == "context":
-        _context.context_agents[agent_id] = registration
 
 
 register_configuration_handler("agent", load_agent)
@@ -308,7 +287,6 @@ def load_driver(
     if driver_id is None:
         raise Exception("Source configuration must have an 'id' field")
     if driver_id in _context.drivers:
-        # Already registered
         return
 
     _context.drivers[driver_id] = registration
@@ -436,64 +414,6 @@ def load_entry_point_plugins(
                 )
 
 
-def get_agent_config_instance(
-    agent_config: Dict[str, Any], agent_type: str, _context: Registry = GLOBAL_REGISTRY
-) -> "AgentConfig":
-    module = agent_config.get("module")
-    if module is None:
-        raise Exception("Agent configuration must have a 'module' field")
-    agent_config_klass = get_agent_config_klass(
-        module=module, agent_type=agent_type, _context=_context
-    )
-    return agent_config_klass.model_validate(agent_config)
-
-
-async def create_agent_instance(
-    agent_config: Dict[str, Any], agent_type: str, _config: Registry = GLOBAL_REGISTRY
-) -> "Agent":
-    module = agent_config.get("module")
-    handler = None
-    if module is None:
-        raise Exception("Agent configuration must have a 'module' field")
-    if agent_type == "generation":
-        generation_agent = _config.generation_agents.get(module)
-        if generation_agent is None:
-            raise Exception(
-                f"Generation agent module '{module}' is not registered in the generation agents registry"
-            )
-        config_object = generation_agent.config_schema.model_validate(agent_config)
-        handler = generation_agent.klass
-    elif agent_type == "preprocess":
-        preprocess_agent = _config.preprocess_agents.get(module)
-        if preprocess_agent is None:
-            raise Exception(
-                f"Preprocess agent module '{module}' is not registered in the preprocess agents registry"
-            )
-        config_object = preprocess_agent.config_schema.model_validate(agent_config)
-        handler = preprocess_agent.klass
-    elif agent_type == "postprocess":
-        postprocess_agent = _config.postprocess_agents.get(module)
-        if postprocess_agent is None:
-            raise Exception(
-                f"Postprocess agent module '{module}' is not registered in the postprocess agents registry"
-            )
-        config_object = postprocess_agent.config_schema.model_validate(agent_config)
-        handler = postprocess_agent.klass
-    elif agent_type == "context":
-        context_agent = _config.context_agents.get(module)
-        if context_agent is None:
-            raise Exception(
-                f"Context agent module '{module}' is not registered in the context agents registry"
-            )
-        config_object = context_agent.config_schema.model_validate(agent_config)
-        handler = context_agent.klass
-    else:
-        raise
-    if handler is None:
-        raise Exception(f"Klass not found for agent module '{module}'")
-    return await handler.from_config(config_object)
-
-
 def get_agent_config_klass(
     module: str, agent_type: Optional[str] = None, _context: Registry = GLOBAL_REGISTRY
 ) -> Type["AgentConfig"]:
@@ -557,66 +477,6 @@ def get_driver_config_instance(
     return driver_config_klass.model_validate(driver_config)
 
 
-def validate_agent_generation(item: Any, _context: Registry = GLOBAL_REGISTRY):
-    if not isinstance(item, dict):
-        raise ValueError("Generation agent configuration must be a dictionary")
-
-    module = item.get("module")
-    if module is None:
-        raise ValueError("Generation agent configuration must have a 'module' field")
-
-    if module not in _context.generation_agents:
-        raise ValueError(
-            f"Generation agent module '{module}' is not registered in the generation agents registry"
-        )
-    return _context.generation_agents[module].config_schema.model_validate(item)
-
-
-def validate_agent_preprocess(item: Any, _context: Registry = GLOBAL_REGISTRY):
-    if not isinstance(item, dict):
-        raise ValueError("Preprocess agent configuration must be a dictionary")
-
-    module = item.get("module")
-    if module is None:
-        raise ValueError("Preprocess agent configuration must have a 'module' field")
-
-    if module not in _context.preprocess_agents:
-        raise ValueError(
-            f"Preprocess agent module '{module}' is not registered in the preprocess agents registry"
-        )
-    return _context.preprocess_agents[module].config_schema.model_validate(item)
-
-
-def validate_agent_postprocess(item: Any, _context: Registry = GLOBAL_REGISTRY):
-    if not isinstance(item, dict):
-        raise ValueError("Postprocess agent configuration must be a dictionary")
-
-    module = item.get("module")
-    if module is None:
-        raise ValueError("Postprocess agent configuration must have a 'module' field")
-
-    if module not in _context.postprocess_agents:
-        raise ValueError(
-            f"Postprocess agent module '{module}' is not registered in the postprocess agents registry"
-        )
-    return _context.postprocess_agents[module].config_schema.model_validate(item)
-
-
-def validate_agent_context(item: Any, _context: Registry = GLOBAL_REGISTRY):
-    if not isinstance(item, dict):
-        raise ValueError("Context agent configuration must be a dictionary")
-
-    module = item.get("module")
-    if module is None:
-        raise ValueError("Context agent configuration must have a 'module' field")
-
-    if module not in _context.context_agents:
-        raise ValueError(
-            f"Context agent module '{module}' is not registered in the context agents registry"
-        )
-    return _context.context_agents[module].config_schema.model_validate(item)
-
-
 def enabled_driver(
     driver: DriverRegistry, running_environment: str, account_md5: str
 ) -> bool:
@@ -652,103 +512,6 @@ def get_driver_agent_schemas(
         id: create_driver_schema(driver)
         for id, driver in _context.drivers.items()
         if enabled_driver(driver, running_environment, account_id)
-    }
-
-
-def enabled_agent(
-    agent: AgentRegistry, running_environment: str, account_md5: str
-) -> bool:
-    """Filters out agents and drivers from the schema based on feature flags.
-    Returns lists of filtered agents and drivers.
-
-    If the driver or agent is enabled at account-level, we don't filter it out even if the environment-level flag to disable it is enabled.
-    This allows us to have a global kill switch for agents and drivers, while still allowing specific accounts to have access to them if needed.
-
-    """
-
-    return not has_feature(
-        flag_key=Features.FILTERED_AGENTS_FEATURE_FLAG.format(
-            environment=running_environment
-        ),
-        context={"agents": agent.id},
-    ) or has_feature(
-        flag_key=Features.RAO_ACCOUNT_ENABLED_FEATURE_FLAG.format(
-            account_md5=account_md5
-        ),
-        context={"agents": agent.id},
-        default=False,
-    )
-
-
-def create_agent_schema(agent: AgentRegistry) -> Dict[str, Any]:
-    published_functions = (
-        agent.klass.__published_functions__ if agent.klass is not None else {}
-    )
-    return {
-        "id": agent.id,
-        "agent_type": agent.agent_type,
-        "title": agent.title,
-        "description": agent.description,
-        "config_schema": agent.config_schema.model_json_schema(),
-        "functions": {
-            function_id: definition.description
-            for function_id, definition in published_functions.items()
-        },
-    }
-
-
-def get_context_agent_schemas(
-    running_environment: str = "production",
-    account_id: str = "account_id",
-    _context: Registry = GLOBAL_REGISTRY,
-) -> Dict[str, Dict[str, Any]]:
-    account_md5 = hashlib.md5(account_id.encode()).hexdigest()
-
-    return {
-        id: create_agent_schema(agent)
-        for id, agent in _context.context_agents.items()
-        if enabled_agent(agent, running_environment, account_md5)
-    }
-
-
-def get_preprocess_agent_schemas(
-    running_environment: str = "production",
-    account_id: str = "account_id",
-    _context: Registry = GLOBAL_REGISTRY,
-) -> Dict[str, Dict[str, Any]]:
-    account_md5 = hashlib.md5(account_id.encode()).hexdigest()
-    return {
-        id: create_agent_schema(agent)
-        for id, agent in _context.preprocess_agents.items()
-        if enabled_agent(agent, running_environment, account_md5)
-    }
-
-
-def get_postprocess_agent_schemas(
-    running_environment: str = "production",
-    account_id: str = "account_id",
-    _context: Registry = GLOBAL_REGISTRY,
-) -> Dict[str, Dict[str, Any]]:
-    account_md5 = hashlib.md5(account_id.encode()).hexdigest()
-
-    return {
-        id: create_agent_schema(agent)
-        for id, agent in _context.postprocess_agents.items()
-        if enabled_agent(agent, running_environment, account_md5)
-    }
-
-
-def get_generation_agent_schemas(
-    running_environment: str = "production",
-    account_id: str = "account_id",
-    _context: Registry = GLOBAL_REGISTRY,
-) -> Dict[str, Dict[str, Any]]:
-    account_md5 = hashlib.md5(account_id.encode()).hexdigest()
-
-    return {
-        id: create_agent_schema(agent)
-        for id, agent in _context.generation_agents.items()
-        if enabled_agent(agent, running_environment, account_md5)
     }
 
 

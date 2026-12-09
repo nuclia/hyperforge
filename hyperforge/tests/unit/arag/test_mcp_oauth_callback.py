@@ -48,7 +48,7 @@ def _make_app():
     from fastapi import FastAPI
 
     from hyperforge.api.settings import Settings
-    from hyperforge.api.v1.router import router
+    from hyperforge.api.v2.router import router
 
     app = FastAPI()
     app.settings = Settings()

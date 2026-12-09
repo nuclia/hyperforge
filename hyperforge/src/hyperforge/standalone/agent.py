@@ -9,9 +9,7 @@ from typing import Any, List
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from hyperforge.configure import GLOBAL_REGISTRY
 from hyperforge.db import exceptions
-from hyperforge.db.workflow_migration import transpile_stages_to_harness
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
     SYSTEM_PROMPT,
@@ -24,7 +22,7 @@ from hyperforge.models import MemoryConfig, Rules
 from hyperforge.procedural import GuidanceRuntimeSettings, InMemoryProceduralGraphStore
 from hyperforge.prompts import PromptConfig
 from hyperforge.standalone.config import StandAloneAgentConfig
-from hyperforge.workflows import RetrievalAgent, WorkflowData
+from hyperforge.workflows import HarnessAgentRecord, WorkflowData
 
 _EPOCH = datetime.datetime.now()
 
@@ -151,56 +149,7 @@ class StaticAgentManager:
         merged_rules = workflow.rules if workflow.rules.rules else agent_config.rules
         combined_skills = [*agent_config.skills, *workflow.skills]
 
-        has_native_harness = (
-            workflow.execution_mode is not None
-            or bool(workflow.toolkits)
-            or bool(workflow.workflow_code)
-            or workflow.model is not None
-        )
-        has_legacy_stages = any(
-            (
-                workflow.preprocess,
-                workflow.context,
-                workflow.generation,
-                workflow.postprocess,
-            )
-        )
-
-        if has_legacy_stages and not has_native_harness:
-            ext_migrations = {
-                k: v.handler
-                for k, v in GLOBAL_REGISTRY.migrations.items()
-                if v.handler is not None
-            }
-            compiled = transpile_stages_to_harness(
-                preprocess=[x.model_dump() for x in workflow.preprocess],
-                context=[x.model_dump() for x in workflow.context],
-                generation=[x.model_dump() for x in workflow.generation],
-                postprocess=[x.model_dump() for x in workflow.postprocess],
-                external_migrations=ext_migrations,
-            )
-            harness_settings = dict(compiled["harness_config"])
-            enabled_skill_ids = harness_settings.pop("enabled_skills", []) or []
-            for sid in enabled_skill_ids:
-                reg = GLOBAL_REGISTRY.skills.get(sid)
-                if reg and reg.skill is not None:
-                    combined_skills.append(reg.skill)
-            return HarnessAgentConfig.model_validate(
-                {
-                    "execution_mode": compiled["execution_mode"],
-                    "description": workflow.description or agent_config.description,
-                    "workflow_code": compiled["workflow_code"],
-                    "toolkits": compiled["toolkits"],
-                    "drivers": agent_config.drivers,
-                    "skills": combined_skills,
-                    "prompts": agent_config.prompts,
-                    "rules": merged_rules,
-                    "memory": MemoryConfig(),
-                    **harness_settings,
-                }
-            )
-
-        exec_mode = workflow.execution_mode or "loop"
+        exec_mode = workflow.execution_mode
         model_id = workflow.model or (llm_defaults.smart if exec_mode == "loop" else "")
         return HarnessAgentConfig(
             execution_mode=exec_mode,
@@ -244,6 +193,15 @@ class StaticAgentManager:
     async def get_skills(self, account: str, agent_id: str) -> List[HarnessSkill]:
         return list(self._get_agent(agent_id).skills)
 
+    async def get_workflow(
+        self, account: str, agent_id: str, workflow_id: str
+    ) -> WorkflowData:
+        agent_config = self._get_agent(agent_id)
+        workflow = agent_config.workflows.get(workflow_id)
+        if workflow is None:
+            raise exceptions.NotFoundError("Workflow not found")
+        return workflow.as_workflow_data(workflow_id)
+
     async def workflows_list(self, account: str, agent_id: str) -> List[WorkflowData]:
         agent_config = self._get_agent(agent_id)
         return [
@@ -253,14 +211,14 @@ class StaticAgentManager:
 
     async def get_agent_config_basic(
         self, account: str, agent_id: str
-    ) -> RetrievalAgent:
+    ) -> HarnessAgentRecord:
         agent_config = self._get_agent(agent_id)
         default_workflow = agent_config.workflows.get("default")
         description = agent_config.description or (
             default_workflow.description if default_workflow else None
         )
         title = agent_config.title or agent_id
-        return RetrievalAgent(
+        return HarnessAgentRecord(
             account=account,
             agent_id=agent_id,
             memory=None,
@@ -314,31 +272,3 @@ class StaticAgentManager:
     async def get_rules(self, account: str, agent_id: str) -> Rules:
         agent_config = self._get_agent(agent_id)
         return agent_config.rules
-
-    async def get_preprocess(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> list:
-        agent_config = self._get_agent(agent_id)
-        workflow = agent_config.workflows.get(workflow_id)
-        return (workflow.preprocess or []) if workflow else []
-
-    async def get_context(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> list:
-        agent_config = self._get_agent(agent_id)
-        workflow = agent_config.workflows.get(workflow_id)
-        return (workflow.context or []) if workflow else []
-
-    async def get_generation(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> list:
-        agent_config = self._get_agent(agent_id)
-        workflow = agent_config.workflows.get(workflow_id)
-        return (workflow.generation or []) if workflow else []
-
-    async def get_postprocess(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> list:
-        agent_config = self._get_agent(agent_id)
-        workflow = agent_config.workflows.get(workflow_id)
-        return (workflow.postprocess or []) if workflow else []

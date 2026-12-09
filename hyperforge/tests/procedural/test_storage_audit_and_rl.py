@@ -24,7 +24,7 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 import hyperforge
 from hyperforge.api.authentication import User
 from hyperforge.api.models import StashRoles
-from hyperforge.api.v1.router import router as v1_router
+from hyperforge.api.v2.router import router as v2_router
 from hyperforge.db.agents import AgentManager
 from hyperforge.db.procedural_storage import (
     PostgresProceduralGraphStore,
@@ -157,7 +157,7 @@ class _SQLiteAsyncDatabase:
 def _init_sqlite_tables(conn: sa.Connection) -> None:
     conn.connection.executescript(
         """
-        CREATE TABLE retrieval_agent_config (
+        CREATE TABLE harness_agents (
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
             rules TEXT NOT NULL,
@@ -169,7 +169,7 @@ def _init_sqlite_tables(conn: sa.Connection) -> None:
             instructions TEXT,
             PRIMARY KEY (account, agent_id)
         );
-        CREATE TABLE retrieval_agent_workflow (
+        CREATE TABLE harness_workflows (
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
             workflow_id TEXT NOT NULL,
@@ -181,7 +181,6 @@ def _init_sqlite_tables(conn: sa.Connection) -> None:
             execution_mode TEXT NOT NULL DEFAULT 'loop',
             harness_config TEXT NOT NULL DEFAULT '{}',
             workflow_code TEXT,
-            legacy_stages_snapshot TEXT,
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP,
             is_deleted BOOLEAN NOT NULL DEFAULT 0,
@@ -218,7 +217,7 @@ def _init_sqlite_tables(conn: sa.Connection) -> None:
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP
         );
-        CREATE TABLE retrieval_agent_prompts (
+        CREATE TABLE harness_agent_prompts (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
@@ -231,7 +230,7 @@ def _init_sqlite_tables(conn: sa.Connection) -> None:
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP
         );
-        CREATE TABLE retrieval_agents_drivers (
+        CREATE TABLE harness_agent_drivers (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
@@ -431,13 +430,13 @@ async def test_procedural_graph_versioning_lineage_diff_and_rollback(backend: st
             _init_sqlite_tables(conn)
             conn.execute(
                 text(
-                    "INSERT INTO retrieval_agent_config (account, agent_id, rules, memory) "
+                    "INSERT INTO harness_agents (account, agent_id, rules, memory) "
                     "VALUES ('acc', 'ag', '{\"rules\": []}', '{}')"
                 )
             )
             conn.execute(
                 text(
-                    "INSERT INTO retrieval_agent_workflow (account, agent_id, workflow_id, name) "
+                    "INSERT INTO harness_workflows (account, agent_id, workflow_id, name) "
                     "VALUES ('acc', 'ag', 'default', 'Default')"
                 )
             )
@@ -871,7 +870,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
     app = FastAPI()
     app.agent_manager = manager  # type: ignore[attr-defined]
-    app.include_router(v1_router)
+    app.include_router(v2_router)
     app.add_middleware(AuthenticationMiddleware, backend=_OwnerAuthBackend())
     headers = {
         "X-STF-USER": "alice",
@@ -884,7 +883,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
     ) as client:
         # 1) Initialize skeleton via PUT
         put_resp = await client.put(
-            "/api/v1/agent/ag1/workflow/default/procedural-graph",
+            "/api/v2/agent/ag1/workflow/default/procedural-graph",
             headers=headers,
             json={
                 "skeleton": True,
@@ -901,7 +900,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
         # 2) Apply GraphEdits via POST .../edits
         edit_resp = await client.post(
-            "/api/v1/agent/ag1/workflow/default/procedural-graph/edits",
+            "/api/v2/agent/ag1/workflow/default/procedural-graph/edits",
             headers=headers,
             json={
                 "edits": {
@@ -929,7 +928,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
         # 3) Inspect diff via GET .../diff
         diff_resp = await client.get(
-            f"/api/v1/agent/ag1/workflow/default/procedural-graph/versions/{v2_id}/diff",
+            f"/api/v2/agent/ag1/workflow/default/procedural-graph/versions/{v2_id}/diff",
             headers=headers,
         )
         assert diff_resp.status_code == 200
@@ -1030,7 +1029,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         )
 
         rew_resp = await client.post(
-            f"/api/v1/agent/ag1/workflow/default/audit/episodes/{ep_id}/reward",
+            f"/api/v2/agent/ag1/workflow/default/audit/episodes/{ep_id}/reward",
             headers=headers,
             json={"reward": 0.9, "source": "human_label", "step_rewards": {"0": 0.05}},
         )
@@ -1038,7 +1037,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         assert rew_resp.json()["episode"]["reward"] == 0.9
 
         metrics_resp = await client.get(
-            "/api/v1/agent/ag1/workflow/default/audit/edge-metrics",
+            "/api/v2/agent/ag1/workflow/default/audit/edge-metrics",
             headers=headers,
         )
         assert metrics_resp.status_code == 200
@@ -1046,7 +1045,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         assert metrics_resp.json()[0]["mean_episode_reward"] == 0.9
 
         export_resp = await client.get(
-            "/api/v1/agent/ag1/workflow/default/audit/export",
+            "/api/v2/agent/ag1/workflow/default/audit/export",
             headers=headers,
         )
         assert export_resp.status_code == 200
@@ -1093,7 +1092,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
         # 7) Rollback via REST API to v1
         rb_resp = await client.post(
-            f"/api/v1/agent/ag1/workflow/default/procedural-graph/versions/{v1_id}/rollback",
+            f"/api/v2/agent/ag1/workflow/default/procedural-graph/versions/{v1_id}/rollback",
             headers=headers,
             json={"comment": "Revert to skeleton"},
         )

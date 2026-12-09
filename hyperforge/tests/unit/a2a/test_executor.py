@@ -11,7 +11,7 @@ from hyperforge.a2a.executor import (
 )
 from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import PendingTaskRecord
-from hyperforge.api.v1.interaction import Shutdown, WebsocketReceiver
+from hyperforge.api.v2.interaction import Shutdown, WebsocketReceiver
 from hyperforge.broker import AgentTimeoutError
 from hyperforge.pubsub import AgentAnswer, AgentDone
 

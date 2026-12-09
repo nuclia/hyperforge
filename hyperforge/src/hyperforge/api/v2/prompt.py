@@ -1,15 +1,19 @@
-from fastapi import Header
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException
 from starlette.requests import Request
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import PromptID, StashRoles
-from hyperforge.api.v1.router import router
+from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
 from hyperforge.prompts import PromptConfig
 
+router = APIRouter()
+
 
 @router.post(
-    "/api/v1/agent/{agent_id}/prompts",
+    "/api/v2/agent/{agent_id}/prompts",
     status_code=200,
     description="Add Prompt to Agent",
     tags=["Prompt Management"],
@@ -19,9 +23,9 @@ async def add_prompt(
     request: Request,
     agent_id: str,
     item: PromptConfig,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> PromptID:
     agent_manager: AgentManager = request.app.agent_manager
     prompt_id = await agent_manager.add_prompt(
@@ -33,7 +37,7 @@ async def add_prompt(
 
 
 @router.patch(
-    "/api/v1/agent/{agent_id}/prompt/{prompt_id}",
+    "/api/v2/agent/{agent_id}/prompt/{prompt_id}",
     status_code=200,
     description="Update Prompt of Agent",
     tags=["Prompt Management"],
@@ -44,9 +48,9 @@ async def patch_prompt(
     agent_id: str,
     prompt_id: str,
     item: PromptConfig,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     agent_manager: AgentManager = request.app.agent_manager
 
@@ -56,7 +60,7 @@ async def patch_prompt(
 
 
 @router.delete(
-    "/api/v1/agent/{agent_id}/prompt/{prompt_id}",
+    "/api/v2/agent/{agent_id}/prompt/{prompt_id}",
     status_code=200,
     description="Delete prompt id",
     tags=["Prompt Management"],
@@ -66,9 +70,9 @@ async def delete_prompt(
     request: Request,
     agent_id: str,
     prompt_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     agent_manager: AgentManager = request.app.agent_manager
 
@@ -78,24 +82,21 @@ async def delete_prompt(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/prompts",
+    "/api/v2/agent/{agent_id}/prompts",
     status_code=200,
-    description="Get Agent Configuration",
+    description="List Agent Prompts",
     tags=["Prompt Management"],
 )
 @requires_one([StashRoles.OWNER])
 async def get_prompts(
     request: Request,
     agent_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> list[PromptConfig]:
     agent_manager: AgentManager = request.app.agent_manager
 
-    # TODO: This returns PromptConfig while the rest of APIs use PromptConfigs
-    # Standardize (into the simpler PromptConfigs?) for consistency
-    # Same for the `get_prompt` function
     prompts = await agent_manager.get_prompts(
         account=x_stf_account,
         agent_id=agent_id,
@@ -104,9 +105,9 @@ async def get_prompts(
 
 
 @router.get(
-    "/api/v1/agent/{agent_id}/prompt/{prompt_id}",
+    "/api/v2/agent/{agent_id}/prompt/{prompt_id}",
     status_code=200,
-    description="Get Agent Configuration",
+    description="Get Agent Prompt",
     tags=["Prompt Management"],
 )
 @requires_one([StashRoles.OWNER])
@@ -114,16 +115,15 @@ async def get_prompt(
     request: Request,
     agent_id: str,
     prompt_id: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> PromptConfig:
     agent_manager: AgentManager = request.app.agent_manager
 
-    # TODO: This returns PromptConfig while the rest of APIs use PromptConfigs
-    # Standardize (into the simpler PromptConfigs?) for consistency
-    # Same for the `get_prompt` function
-    prompt = await agent_manager.get_prompt(
-        account=x_stf_account, agent_id=agent_id, prompt_id=prompt_id
-    )
-    return prompt
+    try:
+        return await agent_manager.get_prompt(
+            account=x_stf_account, agent_id=agent_id, prompt_id=prompt_id
+        )
+    except exceptions.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

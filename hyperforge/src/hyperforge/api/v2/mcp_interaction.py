@@ -3,10 +3,10 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any, Iterable, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Annotated, Any, Iterable, Sequence, TypeAlias
 
 import anyio
-from fastapi import Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from mcp.server.fastmcp.exceptions import ResourceError
 from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.lowlevel.server import Server as MCPServer
@@ -30,6 +30,7 @@ from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import Response
 
+from hyperforge.api import logger
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.mcp_server_pool import (
     ManagedMCPServer,
@@ -41,27 +42,24 @@ from hyperforge.api.mcp_transport import (
     control_response,
     reserve_request,
 )
-from hyperforge.api.models import InteractionRequest
+from hyperforge.api.models import AgentRole, InteractionRequest
 from hyperforge.api.settings import Settings as ApiSettings
-from hyperforge.api.v1.interaction import WebsocketReceiver, stream_response
+from hyperforge.api.v2.interaction import WebsocketReceiver, stream_response
+from hyperforge.api.v2.mcp_content import convert_arag_answer_to_content
 from hyperforge.db.agents import AgentManager
 from hyperforge.interaction import AnswerOperation, Provider
 from hyperforge.prompts import PromptConfig
 from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.standalone.oauth import force_https_metadata, get_enabled_mcp_auth
-from hyperforge.workflows import WorkflowData
+from hyperforge.workflows import WorkflowData, default_workflow_parameters
 
 if TYPE_CHECKING:
     from hyperforge.api.app import HTTPApplication
     from hyperforge.standalone.app import StandaloneApplication
 
     MCPApplication: TypeAlias = HTTPApplication | StandaloneApplication
-from hyperforge.api import logger
-from hyperforge.api.models import (
-    AgentRole,
-)
-from hyperforge.api.v1.mcp_content import convert_arag_answer_to_content
-from hyperforge.api.v1.router import router
+
+router = APIRouter()
 
 SUPPORTED_OAUTH_CREDENTIAL_PROVIDERS = frozenset(
     {Provider.SHAREFILE_OAUTH, Provider.GOOGLE_OAUTH, Provider.AZURE_OAUTH}
@@ -76,7 +74,11 @@ async def list_tools(workflows: list[WorkflowData]) -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "required": workflow.required,
-                "properties": workflow.parameters,
+                "properties": (
+                    workflow.parameters
+                    if workflow.parameters is not None
+                    else default_workflow_parameters()
+                ),
             },
         )
         for workflow in workflows
@@ -247,7 +249,6 @@ async def call_tool(
 
 
 async def list_resources(agent_id: str) -> list[Resource]:
-    # TODO : Resource 1 : The list of tools ??
     return []
 
 
@@ -275,7 +276,6 @@ async def read_resource(
     ndb: NucliaDBAsync, kbid: str, uri: AnyUrl | str
 ) -> Iterable[ReadResourceContents]:
     """Read a resource by URI."""
-
     raise ResourceError(f"Unknown uri: {uri}")
 
 
@@ -324,7 +324,7 @@ async def _create_mcp_server(
     )
     mcp_server = MCPServer(
         name=agent_id,
-        version="1.0.0",
+        version="2.0.0",
         instructions=agent_config.instructions,
     )
     mcp_server.list_tools()(partial(list_tools, workflows))
@@ -437,7 +437,7 @@ async def mcp_interaction_protected_resource_metadata_root(
 
 
 @router.get(
-    "/.well-known/oauth-protected-resource/api/v1/agent/{agent_id}/session/{session}/mcp"
+    "/.well-known/oauth-protected-resource/api/v2/agent/{agent_id}/session/{session}/mcp"
 )
 async def mcp_interaction_protected_resource_metadata(
     request: Request,
@@ -481,17 +481,17 @@ async def mcp_interaction_protected_resource_metadata(
     }
 
 
-@router.delete("/api/v1/agent/{agent_id}/session/{session}/mcp", tags=["MCP"])
-@router.get("/api/v1/agent/{agent_id}/session/{session}/mcp", tags=["MCP"])
-@router.post("/api/v1/agent/{agent_id}/session/{session}/mcp", tags=["MCP"])
+@router.delete("/api/v2/agent/{agent_id}/session/{session}/mcp", tags=["MCP"])
+@router.get("/api/v2/agent/{agent_id}/session/{session}/mcp", tags=["MCP"])
+@router.post("/api/v2/agent/{agent_id}/session/{session}/mcp", tags=["MCP"])
 @requires_one([AgentRole.MEMBER])
 async def interaction_mcp_handler(
     request: Request,
     agent_id: str,
     session: str,
-    x_stf_user: str = Header(..., include_in_schema=False),
-    x_stf_account: str = Header(..., include_in_schema=False),
-    x_stf_account_type: str = Header(..., include_in_schema=False),
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     app: HTTPApplication = request.app
     if request.method in {"GET", "DELETE"} and not request.headers.get(

@@ -10,7 +10,7 @@ from starlette.datastructures import Headers
 from starlette.requests import Request
 
 from hyperforge.api.mcp_server_pool import MCPRequestLease
-from hyperforge.api.v1 import mcp_interaction
+from hyperforge.api.v2 import mcp_interaction
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,

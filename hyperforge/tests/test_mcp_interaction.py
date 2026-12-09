@@ -102,24 +102,13 @@ CONFIG: dict[str, Any] = {
                 rules=Rules(rules=[]),
                 required=["product"],
             ),
-            "preprocess": [
+            "toolkits": [
                 {
-                    "module": "rephrase",
-                    "title": "Rephrase module",
-                    "rules": [
-                        "Do a google search query to find recomendations of products for ths product pentioned on the question"
-                    ],
-                }
-            ],
-            "context": [
-                {
-                    "module": "static",
+                    "toolkit": "static",
+                    "namespace": "google",
                     "title": "Google Agent",
                     "context": "google-01",
-                }
-            ],
-            "generation": [
-                {"module": "summarize"},
+                },
             ],
         },
         {
@@ -140,16 +129,13 @@ CONFIG: dict[str, Any] = {
                 rules=Rules(rules=[]),
                 required=["user_id", "product"],
             ),
-            "context": [
+            "toolkits": [
                 {
-                    "module": "static",
+                    "toolkit": "static",
+                    "namespace": "sql",
                     "title": "",
-                    "description": "Database about history shopping",
                     "context": "sql-01",
                 }
-            ],
-            "generation": [
-                {"module": "summarize"},
             ],
         },
         {
@@ -166,16 +152,13 @@ CONFIG: dict[str, Any] = {
                 rules=Rules(rules=[]),
                 required=["product"],
             ),
-            "context": [
+            "toolkits": [
                 {
-                    "module": "basic_ask",
+                    "toolkit": "nucliadb",
+                    "namespace": "products",
                     "title": "",
-                    "description": "Database about products",
                     "sources": ["nucliadb-01"],
                 }
-            ],
-            "generation": [
-                {"module": "summarize"},
             ],
         },
     ],
@@ -200,7 +183,7 @@ async def _test_mcp_full_workflow(
     }
     for driver in DRIVERS_AGENT:
         resp = await http_client.post(
-            f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/drivers",
+            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/drivers",
             json=driver,
             headers=HEADERS,
         )
@@ -208,46 +191,32 @@ async def _test_mcp_full_workflow(
 
     for prompt_obj in CONFIG["prompts"]:
         resp = await http_client.post(
-            f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/prompts",
+            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/prompts",
             json=prompt_obj.model_dump(),
             headers=HEADERS,
         )
         assert resp.status_code == 200, resp.text
 
     DRIVERS[0]["config"]["uri"] = (  # type: ignore
-        f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{arag_api_http_session}/mcp"
+        f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{arag_api_http_session}/mcp"
     )
 
     for workflow_obj in CONFIG["workflows"]:
         resp = await http_client.post(
-            f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/workflows",
+            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/workflows",
             json=workflow_obj["metadata"].model_dump(),
             headers=HEADERS,
         )
         assert resp.status_code == 200, resp.text
         resp = await http_client.get(
-            f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/workflows",
+            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/workflows",
             headers=HEADERS,
         )
         workflow_id = workflow_obj["metadata"].id
-        for context in workflow_obj["context"]:
+        for tk in workflow_obj["toolkits"]:
             resp = await http_client.post(
-                f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}/context",
-                json=context,
-                headers=HEADERS,
-            )
-            assert resp.status_code == 200, resp.text
-        for preprocess in workflow_obj.get("preprocess", []):
-            resp = await http_client.post(
-                f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}/preprocess",
-                json=preprocess,
-                headers=HEADERS,
-            )
-            assert resp.status_code == 200, resp.text
-        for generation in workflow_obj["generation"]:
-            resp = await http_client.post(
-                f"http://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}/generation",
-                json=generation,
+                f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}/toolkits",
+                json=tk,
                 headers=HEADERS,
             )
             assert resp.status_code == 200, resp.text
@@ -300,12 +269,12 @@ async def test_mcp_protected_resource_metadata(
 ):
     http_client = AsyncClient(base_url=f"http://{arag_api_http}")
     resp = await http_client.get(
-        "/.well-known/oauth-protected-resource/api/v1/agent/agent-id/session/session-id/mcp"
+        "/.well-known/oauth-protected-resource/api/v2/agent/agent-id/session/session-id/mcp"
     )
     assert resp.status_code == 200
     body = resp.json()
     assert body == {
-        "resource": f"https://{arag_api_http}/api/v1/agent/agent-id/session/session-id/mcp",
+        "resource": f"https://{arag_api_http}/api/v2/agent/agent-id/session/session-id/mcp",
         "scopes_supported": ["offline_access", "openid"],
         "authorization_servers": ["https://oauth.progress.cloud"],
     }

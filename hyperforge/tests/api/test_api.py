@@ -14,7 +14,7 @@ pytestmark = [
 
 async def test_arag_rules(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/rules",
+        f"/api/v2/agent/{arag_kb.uuid}/rules",
         json={"rules": ["rule1", "rule2", {"prompt": "rule3"}]},
         headers={
             "X-STF-USER": "user1",
@@ -26,7 +26,7 @@ async def test_arag_rules(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
     assert resp.status_code == 200
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/rules",
+        f"/api/v2/agent/{arag_kb.uuid}/rules",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -75,7 +75,7 @@ async def test_arag_driver(
 ):
     # Create
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/drivers",
+        f"/api/v2/agent/{arag_kb.uuid}/drivers",
         json={
             "provider": provider,
             "name": provider,
@@ -93,7 +93,7 @@ async def test_arag_driver(
 
     # Check that config is encrypted in the DB
     db_object = test_db.execute(
-        text("SELECT * FROM retrieval_agents_drivers")
+        text("SELECT * FROM harness_agent_drivers")
     ).fetchone()
     for k, v in config.items():
         if k in encrypted_fields:
@@ -107,7 +107,7 @@ async def test_arag_driver(
 
     # Get
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/drivers",
+        f"/api/v2/agent/{arag_kb.uuid}/drivers",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -123,9 +123,7 @@ async def test_arag_driver(
     assert driver_config["name"] == provider
     for k, v in config.items():
         if k in encrypted_fields:
-            assert (
-                k not in driver_config["config"]
-            )  # Encrypted fields should not be returned
+            assert k not in driver_config["config"]
         else:
             assert driver_config["config"][k] == v
 
@@ -133,7 +131,7 @@ async def test_arag_driver(
 
     # Update
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/driver/{uuid}",
+        f"/api/v2/agent/{arag_kb.uuid}/driver/{uuid}",
         json={
             "provider": provider,
             "name": "update_name",
@@ -151,7 +149,7 @@ async def test_arag_driver(
 
     # Check that config is encrypted in the DB after update
     db_object = test_db.execute(
-        text("SELECT * FROM retrieval_agents_drivers")
+        text("SELECT * FROM harness_agent_drivers")
     ).fetchone()
     for k, v in update_config.items():
         if k in encrypted_fields:
@@ -165,7 +163,7 @@ async def test_arag_driver(
 
     # Get after update
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/drivers",
+        f"/api/v2/agent/{arag_kb.uuid}/drivers",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -181,15 +179,13 @@ async def test_arag_driver(
     assert driver_config["identifier"] == "identifier"
     for k, v in update_config.items():
         if k in encrypted_fields:
-            assert (
-                k not in driver_config["config"]
-            )  # Encrypted fields should not be returned
+            assert k not in driver_config["config"]
         else:
             assert driver_config["config"][k] == v
 
     # Delete
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/driver/{uuid}",
+        f"/api/v2/agent/{arag_kb.uuid}/driver/{uuid}",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -201,7 +197,7 @@ async def test_arag_driver(
 
     # Get after delete
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/drivers",
+        f"/api/v2/agent/{arag_kb.uuid}/drivers",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -218,9 +214,8 @@ async def test_arag_driver_partial_update(
     arag_api: AsyncClient,
     test_db: Connection,
 ):
-    # Create
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/drivers",
+        f"/api/v2/agent/{arag_kb.uuid}/drivers",
         json={
             "provider": "nucliadb",
             "name": "nucliadb",
@@ -246,15 +241,14 @@ async def test_arag_driver_partial_update(
     uuid = body["id"]
 
     db_object = test_db.execute(
-        text("SELECT * FROM retrieval_agents_drivers WHERE id = :id"),
+        text("SELECT * FROM harness_agent_drivers WHERE id = :id"),
         {"id": uuid},
     ).fetchone()
     encrypted_key = db_object.config["key"]
     decrypted_key = decrypt_data(encrypted_key)
 
-    # Partial update: note that the key field is not included in the update
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/driver/{uuid}",
+        f"/api/v2/agent/{arag_kb.uuid}/driver/{uuid}",
         json={
             "provider": "nucliadb",
             "name": "update_name",
@@ -276,9 +270,8 @@ async def test_arag_driver_partial_update(
     )
     assert resp.status_code == 200
 
-    # Get after update
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/drivers",
+        f"/api/v2/agent/{arag_kb.uuid}/drivers",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -296,378 +289,8 @@ async def test_arag_driver_partial_update(
     assert driver_config["config"]["description"] == "desc2"
     assert driver_config["config"]["kbid"] == "kbid2"
 
-    # Check that the key field remains unchanged
     db_object = test_db.execute(
-        text("SELECT * FROM retrieval_agents_drivers WHERE id = :id"),
+        text("SELECT * FROM harness_agent_drivers WHERE id = :id"),
         {"id": uuid},
     ).fetchone()
     assert decrypt_data(db_object.config["key"]) == decrypted_key
-
-
-async def test_arag_preprocess(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/preprocess",
-        json={
-            "module": "rephrase",
-            "title": "brave",
-            "rules": [],
-            "session_info": True,
-        },
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/preprocess",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["title"] == "brave"
-    assert resp.json()[0]["session_info"] is True
-
-    uuid = resp.json()[0]["id"]
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/preprocess/{uuid}",
-        json={"module": "rephrase", "title": "brave2", "rules": [], "all": False},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/preprocess",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["title"] == "brave2"
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/preprocess/{uuid}",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/preprocess",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert len(resp.json()) == 0
-
-
-async def test_arag_generation(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/generation",
-        json={"module": "summarize", "prompt": "Summary"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/generation",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["prompt"] == "Summary"
-
-    uuid = resp.json()[0]["id"]
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/generation/{uuid}",
-        json={"module": "summarize", "prompt": "Summary 2"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/generation",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["prompt"] == "Summary 2"
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/generation/{uuid}",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/generation",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert len(resp.json()) == 0
-
-
-async def test_arag_postprocess(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/postprocess",
-        json={"module": "external", "prompt": "External", "url": "http://example.com"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/postprocess",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["prompt"] == "External"
-
-    uuid = resp.json()[0]["id"]
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/postprocess/{uuid}",
-        json={
-            "module": "external",
-            "prompt": "External 2",
-            "url": "http://example.com",
-        },
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/postprocess",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["prompt"] == "External 2"
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/postprocess/{uuid}",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/postprocess",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert len(resp.json()) == 0
-
-
-async def test_arag_context(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/context",
-        json={"module": "restricted", "code": "print('hola')"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/context",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["code"] == "print('hola')"
-
-    uuid = resp.json()[0]["id"]
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/context/{uuid}",
-        json={"module": "restricted", "code": "print('hola2')"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/context",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert resp.json()[0]["code"] == "print('hola2')"
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/context/{uuid}",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/context",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-
-    assert len(resp.json()) == 0
-
-
-async def test_arag_context_uuid_validation(
-    arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
-):
-    context_id = "not-uuid"
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/context/{context_id}",
-        json={"module": "restricted", "code": "print('hola2')"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 422
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/context/{context_id}",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 422
-
-
-async def test_arag_context_url(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/context",
-        json={"module": "http", "url": "http://10.0.0.1:81/get", "method": "GET"},
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-
-    assert resp.status_code == 422

@@ -1115,6 +1115,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpcore" },
     { name = "httpx" },
+    { name = "hyperforge-restricted" },
     { name = "jinja2" },
     { name = "jsonschema" },
     { name = "lru-dict" },
@@ -1169,6 +1170,7 @@ requires-dist = [
     { name = "fastapi" },
     { name = "httpcore", specifier = ">=1.0.9,<1.1" },
     { name = "httpx", specifier = ">=0.28.1,<0.29" },
+    { name = "hyperforge-restricted" },
     { name = "jinja2" },
     { name = "jsonschema" },
     { name = "lru-dict" },
@@ -1467,6 +1469,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/56/db/68edc7e3f1da4ec84a81ed1082984ab3c34aad5fc587c398a288968cab13/hyperforge_rephrase-1.0.0.post102-py3-none-any.whl", hash = "sha256:45dc456086842d544474959680f05aaa5aab4c47caf3739619378f7deacd2168", size = 6270, upload-time = "2026-12-04T16:25:53.464Z" },
 ]
 
+[[package]]
+name = "hyperforge-restricted"
+version = "1.0.0.post145"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "hyperforge" },
+    { name = "restrictedpython" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4d/20/a6eef15ef88be937251e68f07e59cd9f8d7455ec45d67720d240d1eeb675/hyperforge_restricted-1.0.0.post145.tar.gz", hash = "sha256:0a05055f88028c6eb543a0eca7ba22bb21b3c8116fddb4133dae21bb3628d624", size = 12473, upload-time = "2026-12-04T16:25:51.431Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/79/a0823a280e75e4afdee7fc351f7359d919a2b548017287f2c694ad7ba46e/hyperforge_restricted-1.0.0.post145-py3-none-any.whl", hash = "sha256:5c5cd726b7ebc25e525b59f21f9aa850a9ed3bf2cafc6a9f8563f82b61c46a03", size = 10225, upload-time = "2026-12-04T16:25:50.511Z" },
+]
 
 [[package]]
 name = "hyperforge-workspace"

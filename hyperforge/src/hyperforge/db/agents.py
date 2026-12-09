@@ -1,7 +1,7 @@
 import datetime
 import json
 from typing import Any, List
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import databases
 import sentry_sdk
@@ -9,14 +9,12 @@ import sqlalchemy as sa
 from cryptography.fernet import Fernet
 from fastapi import UploadFile
 from nucliadb_telemetry.utils import get_telemetry, init_telemetry
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql as pg_dialect
 from sqlalchemy.dialects.postgresql import JSONB
 
-from hyperforge.agent import AgentConfig
 from hyperforge.configure import (
     GLOBAL_REGISTRY,
-    get_agent_config_instance,
     get_driver_config_klass,
     get_toolkit_config_instance,
 )
@@ -34,7 +32,6 @@ from hyperforge.db.procedural_storage import (
     PostgresProceduralGraphStore,
 )
 from hyperforge.db.settings import DataManagerSettings
-from hyperforge.db.workflow_migration import transpile_stages_to_harness
 from hyperforge.driver import DriverConfig
 from hyperforge.harness.config import (
     HarnessAgentConfig,
@@ -46,9 +43,8 @@ from hyperforge.llm_config import llm_defaults
 from hyperforge.models import MemoryConfig, NucliaDBMemoryConfig, Rules
 from hyperforge.procedural import GuidanceRuntimeSettings
 from hyperforge.prompts import PromptArgument, PromptConfig
-from hyperforge.retrieval.config import RetrievalAgentConfig, RetrievalAgentExportV1
 from hyperforge.workflows import (
-    RetrievalAgent,
+    HarnessAgentRecord,
     WorkflowData,
     WorkflowHarnessUpdate,
     WorkflowInput,
@@ -73,8 +69,22 @@ def _decode_json_col(value: Any, default: Any) -> Any:
     return value
 
 
-retrieval_agent_workflow = sa.Table(
-    "retrieval_agent_workflow",
+harness_agents = sa.Table(
+    "harness_agents",
+    metadata,
+    sa.Column("account", sa.String, primary_key=True, nullable=False, index=True),
+    sa.Column("agent_id", sa.String, primary_key=True, nullable=False, index=True),
+    sa.Column("rules", JSONB, nullable=False),
+    sa.Column("created", sa.DateTime, default=sa.func.now()),
+    sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
+    sa.Column("memory", JSONB, nullable=False),
+    sa.Column("description", sa.String, nullable=True),
+    sa.Column("title", sa.String, nullable=True),
+    sa.Column("instructions", sa.String, nullable=True),
+)
+
+harness_workflows = sa.Table(
+    "harness_workflows",
     metadata,
     sa.Column("account", sa.String, primary_key=True, nullable=False, index=True),
     sa.Column("agent_id", sa.String, primary_key=True, nullable=False, index=True),
@@ -87,7 +97,6 @@ retrieval_agent_workflow = sa.Table(
     sa.Column("execution_mode", sa.String, nullable=False, default="loop"),
     sa.Column("harness_config", JSONB, nullable=False, default=dict),
     sa.Column("workflow_code", sa.Text, nullable=True),
-    sa.Column("legacy_stages_snapshot", JSONB, nullable=True),
     sa.Column("created", sa.DateTime, default=sa.func.now()),
     sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
     sa.Column("is_deleted", sa.Boolean, nullable=False, default=False, index=True),
@@ -95,7 +104,7 @@ retrieval_agent_workflow = sa.Table(
     sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True, index=True),
     sa.ForeignKeyConstraint(
         ["account", "agent_id"],
-        ["retrieval_agent_config.account", "retrieval_agent_config.agent_id"],
+        ["harness_agents.account", "harness_agents.agent_id"],
         onupdate="CASCADE",
         ondelete="CASCADE",
     ),
@@ -124,9 +133,9 @@ agent_workflow_toolkits = sa.Table(
     sa.ForeignKeyConstraint(
         ["account", "agent_id", "workflow_id"],
         [
-            "retrieval_agent_workflow.account",
-            "retrieval_agent_workflow.agent_id",
-            "retrieval_agent_workflow.workflow_id",
+            "harness_workflows.account",
+            "harness_workflows.agent_id",
+            "harness_workflows.workflow_id",
         ],
         onupdate="CASCADE",
         ondelete="CASCADE",
@@ -163,7 +172,7 @@ agent_skills = sa.Table(
     sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
     sa.ForeignKeyConstraint(
         ["account", "agent_id"],
-        ["retrieval_agent_config.account", "retrieval_agent_config.agent_id"],
+        ["harness_agents.account", "harness_agents.agent_id"],
         onupdate="CASCADE",
         ondelete="CASCADE",
     ),
@@ -172,8 +181,8 @@ agent_skills = sa.Table(
     ),
 )
 
-retrieval_agent_prompts = sa.Table(
-    "retrieval_agent_prompts",
+harness_agent_prompts = sa.Table(
+    "harness_agent_prompts",
     metadata,
     sa.Column(
         "id",
@@ -193,24 +202,10 @@ retrieval_agent_prompts = sa.Table(
     sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
     sa.ForeignKeyConstraint(
         ["account", "agent_id"],
-        ["retrieval_agent_config.account", "retrieval_agent_config.agent_id"],
+        ["harness_agents.account", "harness_agents.agent_id"],
         onupdate="CASCADE",
         ondelete="CASCADE",
     ),
-)
-
-retrieval_agent_config = sa.Table(
-    "retrieval_agent_config",
-    metadata,
-    sa.Column("account", sa.String, primary_key=True, nullable=False, index=True),
-    sa.Column("agent_id", sa.String, primary_key=True, nullable=False, index=True),
-    sa.Column("rules", JSONB, nullable=False),
-    sa.Column("created", sa.DateTime, default=sa.func.now()),
-    sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
-    sa.Column("memory", JSONB, nullable=False),
-    sa.Column("description", sa.String, nullable=True),
-    sa.Column("title", sa.String, nullable=True),
-    sa.Column("instructions", sa.String, nullable=True),
 )
 
 sync_oauth_credentials = sa.Table(
@@ -234,14 +229,14 @@ sync_oauth_credentials = sa.Table(
     ),
     sa.ForeignKeyConstraint(
         ["account", "agent_id"],
-        ["retrieval_agent_config.account", "retrieval_agent_config.agent_id"],
+        ["harness_agents.account", "harness_agents.agent_id"],
         onupdate="CASCADE",
         ondelete="CASCADE",
     ),
 )
 
-retrieval_agents_drivers = sa.Table(
-    "retrieval_agents_drivers",
+harness_agent_drivers = sa.Table(
+    "harness_agent_drivers",
     metadata,
     sa.Column(
         "id",
@@ -259,7 +254,7 @@ retrieval_agents_drivers = sa.Table(
     sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
     sa.ForeignKeyConstraint(
         ["account", "agent_id"],
-        ["retrieval_agent_config.account", "retrieval_agent_config.agent_id"],
+        ["harness_agents.account", "harness_agents.agent_id"],
         onupdate="CASCADE",
         ondelete="CASCADE",
     ),
@@ -413,10 +408,10 @@ class AgentManager:
             return
         updated_config: DriverConfig = update_driver_config(config, previous_config)
         statement = (
-            retrieval_agents_drivers.update()
-            .where(retrieval_agents_drivers.c.account == account)
-            .where(retrieval_agents_drivers.c.agent_id == agent_id)
-            .where(retrieval_agents_drivers.c.id == driver)
+            harness_agent_drivers.update()
+            .where(harness_agent_drivers.c.account == account)
+            .where(harness_agent_drivers.c.agent_id == agent_id)
+            .where(harness_agent_drivers.c.id == driver)
             .values(
                 driver=updated_config.name,
                 config=encrypt_fields(updated_config.config),
@@ -430,7 +425,7 @@ class AgentManager:
         account: str,
         config: DriverConfig,
     ):
-        statement = retrieval_agents_drivers.insert().values(
+        statement = harness_agent_drivers.insert().values(
             account=account,
             agent_id=agent_id,
             driver=config.name,
@@ -443,10 +438,10 @@ class AgentManager:
 
     async def delete_driver(self, account: str, agent_id: str, driver: str):
         statement = (
-            retrieval_agents_drivers.delete()
-            .where(retrieval_agents_drivers.c.account == account)
-            .where(retrieval_agents_drivers.c.agent_id == agent_id)
-            .where(retrieval_agents_drivers.c.id == driver)
+            harness_agent_drivers.delete()
+            .where(harness_agent_drivers.c.account == account)
+            .where(harness_agent_drivers.c.agent_id == agent_id)
+            .where(harness_agent_drivers.c.id == driver)
         )
         await self.database.execute(statement)
 
@@ -454,10 +449,10 @@ class AgentManager:
         self, account: str, agent_id: str, driver: str
     ) -> DriverConfig:
         statement = (
-            retrieval_agents_drivers.select()
-            .where(retrieval_agents_drivers.c.account == account)
-            .where(retrieval_agents_drivers.c.agent_id == agent_id)
-            .where(retrieval_agents_drivers.c.id == driver)
+            harness_agent_drivers.select()
+            .where(harness_agent_drivers.c.account == account)
+            .where(harness_agent_drivers.c.agent_id == agent_id)
+            .where(harness_agent_drivers.c.id == driver)
         )
         result = await self.database.fetch_one(statement)
         if result is None:
@@ -485,9 +480,9 @@ class AgentManager:
 
     async def get_drivers(self, account: str, agent_id: str) -> List[DriverConfig]:
         statement = (
-            retrieval_agents_drivers.select()
-            .where(retrieval_agents_drivers.c.account == account)
-            .where(retrieval_agents_drivers.c.agent_id == agent_id)
+            harness_agent_drivers.select()
+            .where(harness_agent_drivers.c.account == account)
+            .where(harness_agent_drivers.c.agent_id == agent_id)
         )
         results = await self.database.fetch_all(statement)
         drivers = []
@@ -517,7 +512,7 @@ class AgentManager:
     async def add_agent(
         self, account: str, agent_id: str, memory: MemoryConfig, rules: Rules
     ):
-        statement = retrieval_agent_config.insert().values(
+        statement = harness_agents.insert().values(
             account=account,
             agent_id=agent_id,
             rules=rules.model_dump(),
@@ -525,7 +520,7 @@ class AgentManager:
         )
         await self.database.execute(statement)
 
-        statement = retrieval_agent_workflow.insert().values(
+        statement = harness_workflows.insert().values(
             account=account,
             agent_id=agent_id,
             workflow_id="default",
@@ -543,9 +538,9 @@ class AgentManager:
 
     async def delete_agent(self, account: str, agent_id: str):
         statement = (
-            retrieval_agent_config.delete()
-            .where(retrieval_agent_config.c.agent_id == agent_id)
-            .where(retrieval_agent_config.c.account == account)
+            harness_agents.delete()
+            .where(harness_agents.c.agent_id == agent_id)
+            .where(harness_agents.c.account == account)
         )
         await self.database.execute(statement)
 
@@ -553,7 +548,7 @@ class AgentManager:
         harness_cfg = dict(item.harness_config)
         if item.execution_mode == "loop" and not harness_cfg.get("model"):
             harness_cfg["model"] = llm_defaults.smart
-        statement = retrieval_agent_workflow.insert().values(
+        statement = harness_workflows.insert().values(
             account=account,
             agent_id=agent_id,
             workflow_id=item.id,
@@ -572,21 +567,43 @@ class AgentManager:
         await self.database.execute(statement)
 
     def _active_workflow_condition(self):
-        return retrieval_agent_workflow.c.is_deleted.is_(False)
+        return harness_workflows.c.is_deleted.is_(False)
 
     async def ensure_workflow_active(
         self, account: str, agent_id: str, workflow_id: str
     ):
         statement = (
-            retrieval_agent_workflow.select()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            harness_workflows.select()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
         )
         result = await self.database.fetch_one(statement)
         if result is None:
             raise exceptions.NotFoundError("Workflow not found")
+
+    async def get_workflow(
+        self, account: str, agent_id: str, workflow_id: str
+    ) -> WorkflowData:
+        statement = (
+            harness_workflows.select()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
+            .where(self._active_workflow_condition())
+        )
+        result = await self.database.fetch_one(statement)
+        if result is None:
+            raise exceptions.NotFoundError("Workflow not found")
+        row_dict = dict(result._mapping)
+        row_dict["parameters"] = _decode_json_col(row_dict.get("parameters"), None)
+        row_dict["required"] = _decode_json_col(row_dict.get("required"), []) or []
+        row_dict["rules"] = _decode_json_col(row_dict.get("rules"), {"rules": []})
+        row_dict["harness_config"] = _decode_json_col(
+            row_dict.get("harness_config"), {}
+        )
+        return WorkflowData(id=row_dict["workflow_id"], **row_dict)
 
     async def set_workflow(
         self, account: str, agent_id: str, workflow_id: str, item: WorkflowUpdate
@@ -609,10 +626,10 @@ class AgentManager:
             values["workflow_code"] = item.workflow_code
 
         statement = (
-            retrieval_agent_workflow.update()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            harness_workflows.update()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
             .values(**values)
         )
@@ -626,15 +643,18 @@ class AgentManager:
         item: WorkflowHarnessUpdate,
     ) -> None:
         await self.ensure_workflow_active(account, agent_id, workflow_id)
+        harness_cfg = dict(item.harness_config)
+        if item.execution_mode == "loop" and not harness_cfg.get("model"):
+            harness_cfg["model"] = llm_defaults.smart
         statement = (
-            retrieval_agent_workflow.update()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            harness_workflows.update()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
             .values(
                 execution_mode=item.execution_mode,
-                harness_config=item.harness_config,
+                harness_config=harness_cfg,
                 workflow_code=item.workflow_code,
             )
         )
@@ -644,10 +664,10 @@ class AgentManager:
         self, account: str, agent_id: str, workflow_id: str
     ) -> WorkflowHarnessUpdate:
         statement = (
-            retrieval_agent_workflow.select()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            harness_workflows.select()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
         )
         row = await self.database.fetch_one(statement)
@@ -668,10 +688,10 @@ class AgentManager:
             )
         await self.ensure_workflow_active(account, agent_id, workflow_id)
         statement = (
-            retrieval_agent_workflow.update()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            harness_workflows.update()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
             .values(is_deleted=True, deleted_by=deleted_by, deleted_at=utc_now())
         )
@@ -682,9 +702,9 @@ class AgentManager:
     ):
         threshold = utc_now() - older_than
         statement = (
-            retrieval_agent_workflow.select()
-            .where(retrieval_agent_workflow.c.is_deleted.is_(True))
-            .where(retrieval_agent_workflow.c.deleted_at < threshold)
+            harness_workflows.select()
+            .where(harness_workflows.c.is_deleted.is_(True))
+            .where(harness_workflows.c.deleted_at < threshold)
         )
         return await self.database.fetch_all(statement)
 
@@ -692,11 +712,11 @@ class AgentManager:
         self, account: str, agent_id: str, workflow_id: str
     ):
         statement = (
-            retrieval_agent_workflow.delete()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
-            .where(retrieval_agent_workflow.c.is_deleted.is_(True))
+            harness_workflows.delete()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
+            .where(harness_workflows.c.is_deleted.is_(True))
         )
         await self.database.execute(statement)
 
@@ -705,20 +725,20 @@ class AgentManager:
     ):
         await self.ensure_workflow_active(account, agent_id, workflow_id)
         statement = (
-            retrieval_agent_workflow.update()
+            harness_workflows.update()
             .values(rules=rules.model_dump())
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
         )
         await self.database.execute(statement)
 
     async def workflows_list(self, account: str, agent_id: str) -> List[WorkflowData]:
         statement = (
-            retrieval_agent_workflow.select()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
+            harness_workflows.select()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
             .where(self._active_workflow_condition())
         )
         results = await self.database.fetch_all(statement)
@@ -938,17 +958,17 @@ class AgentManager:
 
     async def get_agent_config_basic(
         self, account: str, agent_id: str
-    ) -> RetrievalAgent:
+    ) -> HarnessAgentRecord:
         statement = (
-            retrieval_agent_config.select()
-            .where(retrieval_agent_config.c.account == account)
-            .where(retrieval_agent_config.c.agent_id == agent_id)
+            harness_agents.select()
+            .where(harness_agents.c.account == account)
+            .where(harness_agents.c.agent_id == agent_id)
         )
         result = await self.database.fetch_one(statement)
         if result is None:
             raise exceptions.NotFoundError("Agent config not found")
 
-        return RetrievalAgent(
+        return HarnessAgentRecord(
             account=result["account"],
             agent_id=result["agent_id"],
             description=result["description"],
@@ -968,19 +988,19 @@ class AgentManager:
         workflow_id: str = "default",
     ) -> HarnessAgentConfig:
         agent_row = await self.database.fetch_one(
-            retrieval_agent_config.select().where(
-                retrieval_agent_config.c.account == account,
-                retrieval_agent_config.c.agent_id == agent_id,
+            harness_agents.select().where(
+                harness_agents.c.account == account,
+                harness_agents.c.agent_id == agent_id,
             )
         )
         if agent_row is None:
             raise exceptions.NotFoundError("Agent config not found")
 
         workflow_row = await self.database.fetch_one(
-            retrieval_agent_workflow.select().where(
-                retrieval_agent_workflow.c.account == account,
-                retrieval_agent_workflow.c.agent_id == agent_id,
-                retrieval_agent_workflow.c.workflow_id == workflow_id,
+            harness_workflows.select().where(
+                harness_workflows.c.account == account,
+                harness_workflows.c.agent_id == agent_id,
+                harness_workflows.c.workflow_id == workflow_id,
                 self._active_workflow_condition(),
             )
         )
@@ -1069,17 +1089,17 @@ class AgentManager:
 
     async def set_rules(self, agent_id: str, account: str, rules: Rules):
         statement = (
-            retrieval_agent_config.update()
+            harness_agents.update()
             .values(rules=rules.model_dump())
-            .where(retrieval_agent_config.c.account == account)
-            .where(retrieval_agent_config.c.agent_id == agent_id)
+            .where(harness_agents.c.account == account)
+            .where(harness_agents.c.agent_id == agent_id)
         )
         await self.database.execute(statement)
 
     async def add_prompt(
         self, agent_id: str, account: str, prompt: PromptConfig
     ) -> str:
-        statement = retrieval_agent_prompts.insert().values(
+        statement = harness_agent_prompts.insert().values(
             account=account,
             agent_id=agent_id,
             name=prompt.name,
@@ -1100,7 +1120,7 @@ class AgentManager:
         self, agent_id: str, account: str, prompt_id: str, prompt: PromptConfig
     ):
         statement = (
-            retrieval_agent_prompts.update()
+            harness_agent_prompts.update()
             .values(
                 name=prompt.name,
                 description=prompt.description,
@@ -1113,18 +1133,18 @@ class AgentManager:
                 icons=prompt.icons,
                 meta=prompt.meta,
             )
-            .where(retrieval_agent_prompts.c.account == account)
-            .where(retrieval_agent_prompts.c.agent_id == agent_id)
-            .where(retrieval_agent_prompts.c.id == prompt_id)
+            .where(harness_agent_prompts.c.account == account)
+            .where(harness_agent_prompts.c.agent_id == agent_id)
+            .where(harness_agent_prompts.c.id == prompt_id)
         )
         await self.database.execute(statement)
 
     async def delete_prompt(self, agent_id: str, account: str, prompt_id: str):
         statement = (
-            retrieval_agent_prompts.delete()
-            .where(retrieval_agent_prompts.c.account == account)
-            .where(retrieval_agent_prompts.c.agent_id == agent_id)
-            .where(retrieval_agent_prompts.c.id == prompt_id)
+            harness_agent_prompts.delete()
+            .where(harness_agent_prompts.c.account == account)
+            .where(harness_agent_prompts.c.agent_id == agent_id)
+            .where(harness_agent_prompts.c.id == prompt_id)
         )
         await self.database.execute(statement)
 
@@ -1132,10 +1152,10 @@ class AgentManager:
         self, agent_id: str, account: str, prompt_id: str
     ) -> PromptConfig:
         statement = (
-            retrieval_agent_prompts.select()
-            .where(retrieval_agent_prompts.c.account == account)
-            .where(retrieval_agent_prompts.c.agent_id == agent_id)
-            .where(retrieval_agent_prompts.c.id == prompt_id)
+            harness_agent_prompts.select()
+            .where(harness_agent_prompts.c.account == account)
+            .where(harness_agent_prompts.c.agent_id == agent_id)
+            .where(harness_agent_prompts.c.id == prompt_id)
         )
         result = await self.database.fetch_one(statement)
         if result is None:
@@ -1158,9 +1178,9 @@ class AgentManager:
 
     async def get_prompts(self, agent_id: str, account: str) -> List[PromptConfig]:
         statement = (
-            retrieval_agent_prompts.select()
-            .where(retrieval_agent_prompts.c.account == account)
-            .where(retrieval_agent_prompts.c.agent_id == agent_id)
+            harness_agent_prompts.select()
+            .where(harness_agent_prompts.c.account == account)
+            .where(harness_agent_prompts.c.agent_id == agent_id)
         )
         result = await self.database.fetch_all(statement)
         prompts = []
@@ -1185,18 +1205,18 @@ class AgentManager:
 
     async def set_memory(self, agent_id: str, account: str, memory: MemoryConfig):
         statement = (
-            retrieval_agent_config.update()
+            harness_agents.update()
             .values(memory=memory.model_dump())
-            .where(retrieval_agent_config.c.account == account)
-            .where(retrieval_agent_config.c.agent_id == agent_id)
+            .where(harness_agents.c.account == account)
+            .where(harness_agents.c.agent_id == agent_id)
         )
         await self.database.execute(statement)
 
     async def get_rules(self, account: str, agent_id: str) -> Rules:
         statement = (
-            retrieval_agent_config.select()
-            .where(retrieval_agent_config.c.account == account)
-            .where(retrieval_agent_config.c.agent_id == agent_id)
+            harness_agents.select()
+            .where(harness_agents.c.account == account)
+            .where(harness_agents.c.agent_id == agent_id)
         )
         result = await self.database.fetch_one(statement)
         if result is None:
@@ -1207,10 +1227,10 @@ class AgentManager:
         self, account: str, agent_id: str, workflow_id: str
     ) -> Rules:
         statement = (
-            retrieval_agent_workflow.select()
-            .where(retrieval_agent_workflow.c.account == account)
-            .where(retrieval_agent_workflow.c.agent_id == agent_id)
-            .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+            harness_workflows.select()
+            .where(harness_workflows.c.account == account)
+            .where(harness_workflows.c.agent_id == agent_id)
+            .where(harness_workflows.c.workflow_id == workflow_id)
             .where(self._active_workflow_condition())
         )
         result = await self.database.fetch_one(statement)
@@ -1219,304 +1239,7 @@ class AgentManager:
         return Rules.model_validate(_decode_json_col(result["rules"], {"rules": []}))
 
     # ------------------------------------------------------------------
-    # Legacy 4-Stage Compatibility Adapter (compiles directly to Harness)
-    # ------------------------------------------------------------------
-
-    async def _load_stage_snapshot(
-        self, account: str, agent_id: str, workflow_id: str
-    ) -> dict[str, list[dict[str, Any]]]:
-        row = await self.database.fetch_one(
-            retrieval_agent_workflow.select().where(
-                retrieval_agent_workflow.c.account == account,
-                retrieval_agent_workflow.c.agent_id == agent_id,
-                retrieval_agent_workflow.c.workflow_id == workflow_id,
-                self._active_workflow_condition(),
-            )
-        )
-        if row is None:
-            raise exceptions.NotFoundError("Workflow not found")
-        raw = _decode_json_col(row["legacy_stages_snapshot"], None) or {}
-        return {
-            stage: list(raw.get(stage) or [])
-            for stage in ("preprocess", "context", "generation", "postprocess")
-        }
-
-    async def _save_and_compile_stages(
-        self,
-        account: str,
-        agent_id: str,
-        workflow_id: str,
-        snapshot: dict[str, list[dict[str, Any]]],
-    ) -> None:
-        ext_migrations = {
-            k: v.handler
-            for k, v in GLOBAL_REGISTRY.migrations.items()
-            if v.handler is not None
-        }
-        compiled = transpile_stages_to_harness(
-            preprocess=[
-                {"id": x["id"], **(x.get("config") or {})}
-                for x in snapshot["preprocess"]
-            ],
-            context=[
-                {"id": x["id"], **(x.get("config") or {})} for x in snapshot["context"]
-            ],
-            generation=[
-                {"id": x["id"], **(x.get("config") or {})}
-                for x in snapshot["generation"]
-            ],
-            postprocess=[
-                {"id": x["id"], **(x.get("config") or {})}
-                for x in snapshot["postprocess"]
-            ],
-            external_migrations=ext_migrations,
-        )
-        async with self.database.transaction():
-            await self.database.execute(
-                retrieval_agent_workflow.update()
-                .where(
-                    retrieval_agent_workflow.c.account == account,
-                    retrieval_agent_workflow.c.agent_id == agent_id,
-                    retrieval_agent_workflow.c.workflow_id == workflow_id,
-                )
-                .values(
-                    execution_mode=compiled["execution_mode"],
-                    harness_config=compiled["harness_config"],
-                    workflow_code=compiled["workflow_code"],
-                    legacy_stages_snapshot=snapshot,
-                )
-            )
-            await self.database.execute(
-                agent_workflow_toolkits.delete().where(
-                    agent_workflow_toolkits.c.account == account,
-                    agent_workflow_toolkits.c.agent_id == agent_id,
-                    agent_workflow_toolkits.c.workflow_id == workflow_id,
-                )
-            )
-            for tk in compiled["toolkits"]:
-                tk_copy = dict(tk)
-                tk_id = str(tk_copy.pop("id", None) or uuid4())
-                namespace = str(tk_copy.pop("namespace"))
-                provider = str(tk_copy.pop("toolkit"))
-                title = tk_copy.pop("title", None)
-                lazy_load = bool(tk_copy.pop("lazy_load", False))
-                ingest_skills = bool(tk_copy.pop("ingest_skills", True))
-                await self.database.execute(
-                    agent_workflow_toolkits.insert().values(
-                        id=tk_id,
-                        account=account,
-                        agent_id=agent_id,
-                        workflow_id=workflow_id,
-                        namespace=namespace,
-                        toolkit=provider,
-                        title=title,
-                        lazy_load=lazy_load,
-                        ingest_skills=ingest_skills,
-                        config=tk_copy,
-                    )
-                )
-
-    async def _stage_add(
-        self,
-        stage: str,
-        account: str,
-        agent_id: str,
-        workflow_id: str,
-        agent: BaseModel,
-    ) -> str:
-        snapshot = await self._load_stage_snapshot(account, agent_id, workflow_id)
-        item_id = str(uuid4())
-        snapshot[stage].append({"id": item_id, "config": agent.model_dump()})
-        await self._save_and_compile_stages(account, agent_id, workflow_id, snapshot)
-        return item_id
-
-    async def _stage_patch(
-        self,
-        stage: str,
-        account: str,
-        agent_id: str,
-        workflow_id: str,
-        item_id: str,
-        agent: BaseModel,
-    ) -> None:
-        snapshot = await self._load_stage_snapshot(account, agent_id, workflow_id)
-        for entry in snapshot[stage]:
-            if str(entry.get("id")) == str(item_id):
-                entry["config"] = agent.model_dump()
-                break
-        await self._save_and_compile_stages(account, agent_id, workflow_id, snapshot)
-
-    async def _stage_delete(
-        self, stage: str, account: str, agent_id: str, workflow_id: str, item_id: str
-    ) -> None:
-        snapshot = await self._load_stage_snapshot(account, agent_id, workflow_id)
-        snapshot[stage] = [
-            entry for entry in snapshot[stage] if str(entry.get("id")) != str(item_id)
-        ]
-        await self._save_and_compile_stages(account, agent_id, workflow_id, snapshot)
-
-    async def _stage_get(
-        self, stage: str, account: str, agent_id: str, workflow_id: str
-    ) -> List[AgentConfig]:
-        snapshot = await self._load_stage_snapshot(account, agent_id, workflow_id)
-        items: list[AgentConfig] = []
-        for entry in snapshot[stage]:
-            cfg = get_agent_config_instance(
-                agent_config=dict(entry.get("config") or {}),
-                agent_type=stage,
-            )
-            cfg.id = str(entry["id"])
-            items.append(cfg)
-        return items
-
-    async def add_preprocess(
-        self,
-        agent_id: str,
-        account: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> str:
-        return await self._stage_add(
-            "preprocess", account, agent_id, workflow_id, agent
-        )
-
-    async def patch_preprocess(
-        self,
-        agent_id: str,
-        account: str,
-        preprocess: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> None:
-        await self._stage_patch(
-            "preprocess", account, agent_id, workflow_id, preprocess, agent
-        )
-
-    async def delete_preprocess(
-        self, account: str, agent_id: str, preprocess: str, workflow_id: str = "default"
-    ) -> None:
-        await self._stage_delete(
-            "preprocess", account, agent_id, workflow_id, preprocess
-        )
-
-    async def get_preprocess(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> List[AgentConfig]:
-        return await self._stage_get("preprocess", account, agent_id, workflow_id)
-
-    async def add_postprocess(
-        self,
-        agent_id: str,
-        account: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> str:
-        return await self._stage_add(
-            "postprocess", account, agent_id, workflow_id, agent
-        )
-
-    async def patch_postprocess(
-        self,
-        agent_id: str,
-        account: str,
-        postprocess: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> None:
-        await self._stage_patch(
-            "postprocess", account, agent_id, workflow_id, postprocess, agent
-        )
-
-    async def delete_postprocess(
-        self,
-        account: str,
-        agent_id: str,
-        postprocess: str,
-        workflow_id: str = "default",
-    ) -> None:
-        await self._stage_delete(
-            "postprocess", account, agent_id, workflow_id, postprocess
-        )
-
-    async def get_postprocess(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> List[AgentConfig]:
-        return await self._stage_get("postprocess", account, agent_id, workflow_id)
-
-    async def add_context(
-        self,
-        agent_id: str,
-        account: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> str:
-        return await self._stage_add("context", account, agent_id, workflow_id, agent)
-
-    async def patch_context(
-        self,
-        agent_id: str,
-        account: str,
-        context: UUID | str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> None:
-        await self._stage_patch(
-            "context", account, agent_id, workflow_id, str(context), agent
-        )
-
-    async def delete_context(
-        self,
-        agent_id: str,
-        account: str,
-        context: UUID | str,
-        workflow_id: str = "default",
-    ) -> None:
-        await self._stage_delete(
-            "context", account, agent_id, workflow_id, str(context)
-        )
-
-    async def get_context(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> List[AgentConfig]:
-        return await self._stage_get("context", account, agent_id, workflow_id)
-
-    async def add_generation(
-        self,
-        agent_id: str,
-        account: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> str:
-        return await self._stage_add(
-            "generation", account, agent_id, workflow_id, agent
-        )
-
-    async def patch_generation(
-        self,
-        agent_id: str,
-        account: str,
-        generation: str,
-        agent: BaseModel,
-        workflow_id: str = "default",
-    ) -> None:
-        await self._stage_patch(
-            "generation", account, agent_id, workflow_id, generation, agent
-        )
-
-    async def delete_generation(
-        self, agent_id: str, account: str, generation: str, workflow_id: str = "default"
-    ) -> None:
-        await self._stage_delete(
-            "generation", account, agent_id, workflow_id, generation
-        )
-
-    async def get_generation(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> List[AgentConfig]:
-        return await self._stage_get("generation", account, agent_id, workflow_id)
-
-    # ------------------------------------------------------------------
-    # Export / Import (V2 native + V1 legacy auto-migration)
+    # Export / Import (V2 native Harness format)
     # ------------------------------------------------------------------
 
     async def export(
@@ -1537,7 +1260,7 @@ class AgentManager:
                 workflow_config[workflow] = cfg
             except Exception as exc:
                 logger.exception("Agent not found for export")
-                raise Exception("Retrieval agent not found for export") from exc
+                raise Exception("Agent not found for export") from exc
 
         export_model = HarnessAgentExportV2(
             agent_config=default_config,
@@ -1604,12 +1327,7 @@ class AgentManager:
         except ValidationError as e:
             raise exceptions.ParseExportError from e
 
-        if isinstance(parsed_export, HarnessAgentExportV2):
-            await self._import_v2(account, agent_id, parsed_export)
-        elif isinstance(parsed_export, RetrievalAgentExportV1):
-            await self._import_v1_as_harness(account, agent_id, parsed_export)
-        else:
-            raise exceptions.ParseExportError("Unsupported export version")
+        await self._import_v2(account, agent_id, parsed_export)
 
     async def _import_v2(
         self, account: str, agent_id: str, parsed: HarnessAgentExportV2
@@ -1691,67 +1409,6 @@ class AgentManager:
         except Exception as e:
             raise exceptions.ParseExportError(
                 "Failed to import Harness agent configuration"
-            ) from e
-
-    async def _import_v1_as_harness(
-        self, account: str, agent_id: str, parsed: RetrievalAgentExportV1
-    ) -> None:
-        workflow_configs: dict[str, RetrievalAgentConfig] = {}
-        if parsed.agent_config is not None:
-            workflow_configs["default"] = parsed.agent_config
-        workflow_configs.update(parsed.agent_config_workflows)
-        drivers: dict[str, DriverConfig] = {}
-        agent_rules: Rules | None = None
-        try:
-            for wf_id, legacy_wf in workflow_configs.items():
-                for drv in legacy_wf.drivers:
-                    drivers[drv.identifier] = drv
-                agent_rules = legacy_wf.rules
-                wf = legacy_wf.workflow
-                if wf_id == "default":
-                    await self.set_workflow(
-                        account=account,
-                        agent_id=agent_id,
-                        workflow_id=wf_id,
-                        item=WorkflowUpdate(
-                            name=wf.name,
-                            description=wf.description or "",
-                            parameters=wf.parameters or {},
-                            rules=wf.rules,
-                        ),
-                    )
-                else:
-                    await self.add_workflow(
-                        account=account,
-                        agent_id=agent_id,
-                        item=WorkflowInput(
-                            id=wf_id,
-                            name=wf.name,
-                            description=wf.description,
-                            parameters=wf.parameters,
-                            rules=wf.rules or Rules(rules=[]),
-                        ),
-                    )
-                snapshot = {
-                    stage: [
-                        {"id": str(uuid4()), "config": item.model_dump()}
-                        for item in getattr(legacy_wf, stage)
-                    ]
-                    for stage in ("preprocess", "context", "generation", "postprocess")
-                }
-                await self._save_and_compile_stages(account, agent_id, wf_id, snapshot)
-
-            if agent_rules is not None:
-                await self.set_rules(
-                    agent_id=agent_id, account=account, rules=agent_rules
-                )
-            for drv in drivers.values():
-                await self.add_driver(agent_id=agent_id, account=account, config=drv)
-            for pr in parsed.prompts:
-                await self.add_prompt(agent_id=agent_id, account=account, prompt=pr)
-        except Exception as e:
-            raise exceptions.ParseExportError(
-                "Failed to import retrieval agent configuration"
             ) from e
 
 

@@ -370,7 +370,6 @@ async def test_openai_model_client_calls_standard_streaming_endpoint() -> None:
             "messages": [{"role": "user", "content": "hi"}],
             "model": "local-model",
             "stream": True,
-            "tools": [],
             "user": "system",
             "stream_options": {"include_usage": True},
         }
