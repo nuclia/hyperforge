@@ -242,7 +242,10 @@ async def feedback(context: ToolCallContext, input_value: FeedbackInput) -> Dict
 
 
 def create_core_tools(
-    *, feedback_enabled: bool, skills_enabled: bool = False
+    *,
+    feedback_enabled: bool,
+    skills_enabled: bool = False,
+    lazy_tools_enabled: bool = False,
 ) -> dict[str, HarnessTool[Any, Any]]:
     tools = {
         item.name: item
@@ -254,11 +257,12 @@ def create_core_tools(
             send_message,
             wait_agent,
             compact,
-            search_tools,
-            activate_tools,
-            call_tool,
         )
     }
+    if lazy_tools_enabled:
+        tools[search_tools.name] = search_tools
+        tools[activate_tools.name] = activate_tools
+        tools[call_tool.name] = call_tool
     if feedback_enabled:
         tools[feedback.name] = feedback
     if skills_enabled:

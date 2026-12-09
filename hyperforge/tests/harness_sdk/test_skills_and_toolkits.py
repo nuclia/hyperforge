@@ -112,6 +112,26 @@ def test_load_skill_tool_only_exposed_when_catalog_skills_exist() -> None:
     assert "<available_skills>" in catalog_harness.system_prompt
 
 
+def test_lazy_discovery_tools_only_exposed_when_lazy_tools_exist() -> None:
+    @tool(description="Eager tool")
+    async def eager_op(_context: ToolCallContext, value: QueryInput) -> QueryOutput:
+        return QueryOutput(items=[value.query])
+
+    @tool(description="Lazy tool", lazy_load=True)
+    async def lazy_op(_context: ToolCallContext, value: QueryInput) -> QueryOutput:
+        return QueryOutput(items=[value.query])
+
+    discovery_tools = {"search_tools", "activate_tools", "call_tool"}
+
+    eager_only = AgentHarness(model="m", model_client=StaticModel(), tools=[eager_op])
+    assert discovery_tools.isdisjoint({item.name for item in eager_only.iter_tools()})
+
+    with_lazy = AgentHarness(
+        model="m", model_client=StaticModel(), tools=[eager_op, lazy_op]
+    )
+    assert discovery_tools.issubset({item.name for item in with_lazy.iter_tools()})
+
+
 @pytest.mark.asyncio
 async def test_load_skill_activates_lazy_recommended_tools_and_persists_across_reload() -> (
     None

@@ -416,9 +416,11 @@ class AgentHarness:
         if len(self._skills) != len(self._config.skills):
             raise ValueError("Skill IDs must be unique")
         has_catalog_skills = any(not skill.preload for skill in self._config.skills)
+        has_lazy_tools = any(tool.lazy_load for tool in self._external_tools)
         self._install_core_tools(
             self._config.feedback_enabled,
             skills_enabled=has_catalog_skills,
+            lazy_tools_enabled=has_lazy_tools,
         )
         for skill in self._config.skills:
             unknown_tools = [
@@ -1807,11 +1809,16 @@ class AgentHarness:
             )
 
     def _install_core_tools(
-        self, feedback_enabled: bool, *, skills_enabled: bool = False
+        self,
+        feedback_enabled: bool,
+        *,
+        skills_enabled: bool = False,
+        lazy_tools_enabled: bool = False,
     ) -> None:
         core_tools = create_core_tools(
             feedback_enabled=feedback_enabled,
             skills_enabled=skills_enabled,
+            lazy_tools_enabled=lazy_tools_enabled,
         )
         enabled_core_tools = {
             name: tool
