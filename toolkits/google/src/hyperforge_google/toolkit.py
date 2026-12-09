@@ -18,7 +18,6 @@ from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -179,21 +178,6 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
             return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
 
         return [internet_search]
-
-    async def build_skills(self) -> Sequence[HarnessSkill]:
-        return [
-            HarnessSkill(
-                id="google_search_guide",
-                name="Google Grounded Web Search Guide",
-                description="When and how to query current public web information via Google Search.",
-                instructions=(
-                    "Use `{namespace_prefix}internet_search` for current events, public "
-                    "market facts, or external documentation not present in internal Knowledge Boxes. "
-                    "Formulate concise, unambiguous search queries and preserve returned origin URLs."
-                ),
-                recommended_tools=("internet_search",),
-            )
-        ]
 
 
 __all__ = [

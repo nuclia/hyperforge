@@ -108,24 +108,29 @@ async def test_all_builtin_and_connector_toolkits_register_with_bundled_skills()
     assert expected_toolkits.issubset(reg.toolkits.keys())
     assert {"plan_and_execute", "citation_grounded_answer"}.issubset(reg.skills.keys())
 
-    # Verify every connector toolkit bundles at least one skill when configured
-    connector_instances = [
+    # Complex connectors bundle skills; single-tool HTTP/Google connectors omit redundant skills
+    skillful_connectors = [
         NucliaDBToolkit(NucliaDBToolkitConfig(namespace="kb")),
         NucliaDBSyncToolkit(NucliaDBSyncToolkitConfig(namespace="kbsync")),
         A2AToolkit(A2AToolkitConfig(source="remote-a2a", namespace="partner")),
-        GoogleSearchToolkit(GoogleSearchToolkitConfig(namespace="gweb")),
         PerplexityToolkit(PerplexityToolkitConfig(namespace="pplx")),
-        HTTPToolkit(
-            HTTPToolkitConfig(url="https://example.com/api", namespace="ext_http")
-        ),
         WebhookToolkit(
             WebhookToolkitConfig(url="https://example.com/hook", namespace="hook")
         ),
     ]
-    for instance in connector_instances:
+    for instance in skillful_connectors:
         skills = await instance.get_skills()
         assert skills, f"{type(instance).__name__} should bundle skills"
         assert all(s.id.startswith(f"{instance.namespace}__") for s in skills)
+
+    lightweight_connectors = [
+        GoogleSearchToolkit(GoogleSearchToolkitConfig(namespace="gweb")),
+        HTTPToolkit(
+            HTTPToolkitConfig(url="https://example.com/api", namespace="ext_http")
+        ),
+    ]
+    for instance in lightweight_connectors:
+        assert await instance.get_skills() == []
 
 
 @pytest.mark.asyncio
