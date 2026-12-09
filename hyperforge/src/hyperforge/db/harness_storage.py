@@ -138,6 +138,32 @@ class PostgresHarnessStorage:
             updated_datetime=row["updated_datetime"],
         )
 
+    async def list_conversations(
+        self, *, limit: int = 50
+    ) -> list[HarnessConversation]:
+        statement = (
+            harness_conversations.select()
+            .where(
+                harness_conversations.c.account == self.account,
+                harness_conversations.c.agent_id == self.agent_id,
+            )
+            .order_by(harness_conversations.c.updated_datetime.desc())
+            .limit(max(1, limit))
+        )
+        rows = await self.database.fetch_all(statement)
+        return [
+            HarnessConversation(
+                id=row["id"],
+                title=row["title"],
+                category=row["category"],
+                tags=_decode_json_column(row["tags"], []),
+                metadata=_decode_json_column(row["metadata"], {}),
+                created_datetime=row["created_datetime"],
+                updated_datetime=row["updated_datetime"],
+            )
+            for row in rows
+        ]
+
     async def update_conversation(self, conversation: HarnessConversation) -> None:
         existing = await self.get_conversation(conversation.id)
         if existing is None:
@@ -241,6 +267,43 @@ class PostgresHarnessStorage:
             harness_memories.c.account == self.account,
             harness_memories.c.agent_id == self.agent_id,
             harness_memories.c.scope == scope,
+        )
+        if needle:
+            escaped = (
+                needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            statement = statement.where(
+                harness_memories.c.text.ilike(f"%{escaped}%", escape="\\")
+            )
+        statement = statement.order_by(harness_memories.c.seq.desc()).limit(
+            effective_limit
+        )
+        rows = await self.database.fetch_all(statement)
+        return [
+            HarnessMemory(
+                id=row["id"],
+                scope=row["scope"],
+                text=row["text"],
+                metadata=_decode_json_column(row["metadata"], {}),
+                created_datetime=row["created_datetime"],
+            )
+            for row in reversed(rows)
+        ]
+
+    async def list_memories(
+        self,
+        *,
+        scope: str | None = None,
+        query: str = "",
+        limit: int = 100,
+    ) -> list[HarnessMemory]:
+        if scope is not None:
+            return await self.recall(scope=scope, query=query, limit=limit)
+        effective_limit = max(1, limit)
+        needle = query.strip()
+        statement = harness_memories.select().where(
+            harness_memories.c.account == self.account,
+            harness_memories.c.agent_id == self.agent_id,
         )
         if needle:
             escaped = (

@@ -8,7 +8,8 @@ test-cov:
 
 build-ui:
 	cd frontend && npm run build
-	cp -r frontend/dist/ src/hyperforge/static/
+	rm -rf src/hyperforge/static
+	cp -r frontend/dist src/hyperforge/static
 
 dev-ui:
 	cd frontend && npm install && npm run dev

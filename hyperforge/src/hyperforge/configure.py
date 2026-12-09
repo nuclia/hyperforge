@@ -414,24 +414,6 @@ def load_entry_point_plugins(
                 )
 
 
-def get_agent_config_klass(
-    module: str, agent_type: Optional[str] = None, _context: Registry = GLOBAL_REGISTRY
-) -> Type["AgentConfig"]:
-    if agent_type is not None and agent_type != _context.agents[module].agent_type:
-        raise Exception(
-            f"Agent module '{module}' is registered as type '{_context.agents[module].agent_type}', not '{agent_type}'"
-        )
-    return _context.agents[module].config_schema
-
-
-def get_agent_klass(module: str, _context: Registry = GLOBAL_REGISTRY) -> Type["Agent"]:
-    agent = _context.agents[module]
-    if agent.klass is None:
-        raise Exception(f"Klass not found for agent module '{module}'")
-
-    return agent.klass
-
-
 def validate_driver(item: Any, _context: Registry = GLOBAL_REGISTRY):
     if not isinstance(item, dict):
         raise ValueError("Source configuration must be a dictionary")

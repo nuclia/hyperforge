@@ -14,6 +14,10 @@ class HarnessStorageProtocol(Protocol):
         self, conversation_id: str
     ) -> HarnessConversation | None: ...
 
+    async def list_conversations(
+        self, *, limit: int = 50
+    ) -> list[HarnessConversation]: ...
+
     async def update_conversation(self, conversation: HarnessConversation) -> None: ...
 
     async def append_event(self, event: HarnessEvent) -> None: ...
@@ -28,6 +32,14 @@ class HarnessStorageProtocol(Protocol):
         scope: str,
         query: str,
         limit: int = 20,
+    ) -> list[HarnessMemory]: ...
+
+    async def list_memories(
+        self,
+        *,
+        scope: str | None = None,
+        query: str = "",
+        limit: int = 100,
     ) -> list[HarnessMemory]: ...
 
     async def forget(self, memory_id: str) -> None: ...
@@ -51,6 +63,16 @@ class InMemoryHarnessStorage:
     ) -> HarnessConversation | None:
         conversation = self.conversations.get(conversation_id)
         return conversation.model_copy(deep=True) if conversation is not None else None
+
+    async def list_conversations(
+        self, *, limit: int = 50
+    ) -> list[HarnessConversation]:
+        ordered = sorted(
+            self.conversations.values(),
+            key=lambda item: item.updated_datetime,
+            reverse=True,
+        )
+        return [item.model_copy(deep=True) for item in ordered[: max(1, limit)]]
 
     async def update_conversation(self, conversation: HarnessConversation) -> None:
         if conversation.id not in self.conversations:
@@ -90,6 +112,22 @@ class InMemoryHarnessStorage:
             and (not needle or needle in memory.text.casefold())
         ]
         return [memory.model_copy(deep=True) for memory in values[-limit:]]
+
+    async def list_memories(
+        self,
+        *,
+        scope: str | None = None,
+        query: str = "",
+        limit: int = 100,
+    ) -> list[HarnessMemory]:
+        needle = query.casefold().strip()
+        values = [
+            memory
+            for memory in self.memories.values()
+            if (scope is None or memory.scope == scope)
+            and (not needle or needle in memory.text.casefold())
+        ]
+        return [memory.model_copy(deep=True) for memory in values[-max(1, limit) :]]
 
     async def forget(self, memory_id: str) -> None:
         self.memories.pop(memory_id, None)

@@ -1,9 +1,7 @@
 from typing import Any, cast
 
-from hyperforge.agent import Agent
 from hyperforge.configure import (
     create_toolkit_instance,
-    get_agent_klass,
     get_registered_skills,
 )
 from hyperforge.harness.bridge import HarnessEventBridge
@@ -33,7 +31,6 @@ class HarnessAgent:
     def __init__(
         self,
         config: HarnessAgentConfig,
-        agents: list[Agent[Any]],
         toolkits: list[BaseToolkit[Any]] | None = None,
         *,
         storage: HarnessStorageProtocol | None = None,
@@ -41,7 +38,6 @@ class HarnessAgent:
         account: str = "default",
     ) -> None:
         self.config = config
-        self.agents = agents
         self.toolkits = toolkits or []
         self.storage = storage
         self.audit_sink = audit_sink
@@ -56,17 +52,12 @@ class HarnessAgent:
         audit_sink: HarnessAuditProtocol | None = None,
         account: str = "default",
     ) -> "HarnessAgent":
-        agents = [
-            await get_agent_klass(agent_config.module).from_config(agent_config)
-            for agent_config in config.agents
-        ]
         toolkits = [
             await create_toolkit_instance(toolkit_config)
             for toolkit_config in config.toolkits
         ]
         return cls(
             config,
-            agents,
             toolkits,
             storage=storage,
             audit_sink=audit_sink,
@@ -74,10 +65,6 @@ class HarnessAgent:
         )
 
     async def __call__(self, memory: QuestionMemory, manager: Manager) -> None:
-        for agent in self.agents:
-            preload = getattr(agent, "preload", None)
-            if callable(preload):
-                await preload(manager, memory)
 
         if isinstance(manager.nua, AsyncLocalOpenAIClient):
             model_client = NucliaModelClient(
@@ -136,18 +123,8 @@ class HarnessAgent:
             nua_client=manager.nua,
             execution_context=execution_context,
         )
-        toolkit_tools, toolkit_skills = await assemble_toolkits(
-            self.toolkits, runtime=runtime
-        )
+        tools, toolkit_skills = await assemble_toolkits(self.toolkits, runtime=runtime)
 
-        legacy_tools = [
-            item
-            for agent in self.agents
-            for item in AgentHarness.to_tools(
-                agent, namespace=agent.agent_id, manager=manager
-            )
-        ]
-        tools = [*legacy_tools, *toolkit_tools]
         configured_codemode = (
             create_codemode_tool(
                 limits=self.config.codemode_limits,
