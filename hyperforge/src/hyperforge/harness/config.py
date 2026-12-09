@@ -10,9 +10,7 @@ from pydantic import (
     model_validator,
 )
 
-from hyperforge.agent import AgentConfig
 from hyperforge.configure import (
-    get_agent_config_klass,
     get_driver_config_klass,
     get_toolkit_config_klass,
 )
@@ -36,7 +34,6 @@ class HarnessAgentConfig(BaseModel):
     model: str = ""
     description: str | None = None
     workflow_code: str | None = None
-    agents: list[AgentConfig] = Field(default_factory=list)
     toolkits: list[ToolkitConfig] = Field(default_factory=list)
     drivers: list[DriverConfig] = Field(default_factory=list)
     skills: list[HarnessSkill] = Field(default_factory=list)
@@ -67,16 +64,6 @@ class HarnessAgentConfig(BaseModel):
             validate_workflow_code(self.workflow_code)
         return self
 
-    @field_validator("agents", mode="before")
-    @classmethod
-    def validate_agents(cls, value: list[Any]) -> list[AgentConfig]:
-        return [
-            item
-            if isinstance(item, AgentConfig)
-            else get_agent_config_klass(item["module"]).model_validate(item)
-            for item in value
-        ]
-
     @field_validator("toolkits", mode="before")
     @classmethod
     def validate_toolkits(cls, value: list[Any]) -> list[ToolkitConfig]:
@@ -97,7 +84,7 @@ class HarnessAgentConfig(BaseModel):
             for item in value
         ]
 
-    @field_serializer("agents", "toolkits", "drivers")
+    @field_serializer("toolkits", "drivers")
     def serialize_config_items(self, items: list[BaseModel]) -> list[dict[str, Any]]:
         return [item.model_dump() for item in items]
 

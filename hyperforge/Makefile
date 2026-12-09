@@ -13,3 +13,10 @@ build-ui:
 
 dev-ui:
 	cd frontend && npm install && npm run dev
+
+
+backend-local-dev:
+	LOCAL_OPENAI="http://localhost:1235/v1" \
+	UI_ADMIN_PASSWORD="secret" \
+	AGENTS_CONFIG="agents_config.yaml" \
+	uv run hyperforge-standalone
