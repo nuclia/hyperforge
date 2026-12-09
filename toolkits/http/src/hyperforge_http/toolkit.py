@@ -122,19 +122,11 @@ class HTTPToolkit(BaseToolkit[HTTPToolkitConfig]):
                 )
             body = raw.decode("utf-8", errors="replace")
             ctx = Context(
-                agent_id=cfg.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=value.question,
-                source="http",
-                agent="http",
-                title=cfg.title or "HTTP Call",
                 chunks=[
                     Chunk(
                         chunk_id=uuid4().hex,
                         text=body,
                         origin_url=cfg.url,
-                        origin_agent="http",
                     )
                 ],
             )

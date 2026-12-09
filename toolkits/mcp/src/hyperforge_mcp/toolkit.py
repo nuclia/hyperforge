@@ -518,15 +518,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
         remote_name: str,
         arguments: dict[str, Any],
     ) -> RetrievalOutput:
-        ctx = Context(
-            agent_id=self.config.id,
-            original_question_uuid=None,
-            actual_question_uuid=None,
-            question=remote_name,
-            source=self.config.source,
-            agent="mcp",
-            title=f"MCP: {remote_name}",
-        )
+        ctx = Context()
         result = await session.call_tool(
             name=remote_name,
             arguments=arguments,
@@ -558,7 +550,6 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                         title=remote_name,
                         text=block.text,
                         metadata=block.meta,
-                        origin_agent="mcp",
                     )
                 )
             elif isinstance(block, types.ImageContent):
@@ -577,7 +568,6 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                                 title=remote_name,
                                 text=content.text,
                                 url=[str(content.uri)] if content.uri else [],
-                                origin_agent="mcp",
                             )
                         )
             elif isinstance(block, types.EmbeddedResource) and isinstance(
@@ -590,7 +580,6 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                         title=remote_name,
                         text=block.resource.text,
                         url=([str(block.resource.uri)] if block.resource.uri else []),
-                        origin_agent="mcp",
                     )
                 )
 
@@ -651,15 +640,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                 call_context: ToolCallContext, value: ReadResourceInput
             ) -> RetrievalOutput:
                 manager = resolve_manager(call_context)
-                ctx = Context(
-                    agent_id=self.config.id,
-                    original_question_uuid=None,
-                    actual_question_uuid=None,
-                    question=value.uri,
-                    source=self.config.source,
-                    agent="mcp",
-                    title=f"MCP Resource: {value.uri}",
-                )
+                ctx = Context()
                 async with self._open_session(
                     manager.drivers,
                     manager,
@@ -687,7 +668,6 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                                     title=value.uri,
                                     text=content.text,
                                     url=[str(content.uri)] if content.uri else [],
-                                    origin_agent="mcp",
                                 )
                             )
                 return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
@@ -706,15 +686,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                 call_context: ToolCallContext, value: GetMCPPromptInput
             ) -> RetrievalOutput:
                 manager = resolve_manager(call_context)
-                ctx = Context(
-                    agent_id=self.config.id,
-                    original_question_uuid=None,
-                    actual_question_uuid=None,
-                    question=value.name,
-                    source=self.config.source,
-                    agent="mcp",
-                    title=f"MCP Prompt: {value.name}",
-                )
+                ctx = Context()
                 async with self._open_session(
                     manager.drivers,
                     manager,
@@ -732,7 +704,6 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                                     chunk_id=f"mcp_prompt_{value.name}_{idx}",
                                     title=value.name,
                                     text=msg.content.text,
-                                    origin_agent="mcp",
                                 )
                             )
                 return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])

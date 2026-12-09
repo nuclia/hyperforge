@@ -246,11 +246,6 @@ async def test_core_pipeline_toolkits_execute_end_to_end() -> None:
 
     raw_ctx = Context(
         id="ctx-1",
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="What is Q1 revenue?",
-        source="kb-1",
-        agent="nucliadb",
         chunks=[
             Chunk(
                 chunk_id="ch-keep",

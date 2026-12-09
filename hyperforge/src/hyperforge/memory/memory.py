@@ -697,12 +697,10 @@ class QuestionMemory:
     async def save_context(
         self, flow_id: str, context: Context, agent_id: str | None = None
     ):
-        context.original_question_uuid = self.original_question_uuid
-        context.actual_question_uuid = self.actual_question_uuid
         self.contexts.append(context)
         if self.agent_contexts.get(flow_id) is None:
             self.agent_contexts[flow_id] = {}
-        context_agent_id = agent_id or context.agent_id
+        context_agent_id = agent_id or ""
         if self.agent_contexts[flow_id].get(context_agent_id) is None:
             self.agent_contexts[flow_id][context_agent_id] = []
         self.agent_contexts[flow_id][context_agent_id].append(context)
@@ -734,13 +732,7 @@ class QuestionMemory:
         for context in self.contexts:
             result = ""
             if context.citations_id is not None:
-                if context.title:
-                    result += f"## Context [{context.citations_id}] {context.title}\n\n"
-                else:
-                    result += f"## Context [{context.citations_id}]\n\n"
-            else:
-                if context.title:
-                    result += f"## {context.title}\n\n"
+                result += f"## Context [{context.citations_id}]\n\n"
             if include_summaries and context.summary.strip() != "":
                 result += f"### Existing context summary\n\n{context.summary}\n\n"
             result += "### Context chunks\n\n"
@@ -781,13 +773,7 @@ class QuestionMemory:
         for context in self.contexts:
             result = ""
             if context.citations_id is not None:
-                if context.title:
-                    result += f"## [{context.citations_id}] {context.title}\n\n"
-                else:
-                    result += f"## [{context.citations_id}]\n\n"
-            else:
-                if context.title:
-                    result += f"## {context.title}\n\n"
+                result += f"## [{context.citations_id}]\n\n"
             if context.summary.strip() != "":
                 result += f"{context.answer_summary_markdown()}"
             else:
@@ -801,13 +787,6 @@ class QuestionMemory:
         Minimal contexts include summaries if available, otherwise full context (i.e: the chunk texts)
         """
         return "\n\n".join(self.list_contexts_minimal())
-
-    def get_prompt_texts(self) -> List[str]:
-        prompts = []
-        for context in self.contexts:
-            for prompt in context.prompts:
-                prompts.append(prompt.render())
-        return prompts
 
     async def add_generated_text(self, generation_id: str, generated_text: str):
         self.generated_texts[generation_id] = generated_text

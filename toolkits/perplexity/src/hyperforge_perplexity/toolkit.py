@@ -47,12 +47,37 @@ class PerplexityQueryInput(BaseModel):
 class PerplexityToolkitConfig(ToolkitConfig):
     toolkit: Literal["perplexity"] = "perplexity"
     source: str = "perplexity"
-    domain: list[str] = Field(default_factory=list)
-    search_context_size: Literal["low", "medium", "high"] = "low"
-    images: bool = False
-    prompt: str | None = None
     max_results: int = Field(default=10, ge=1, le=50)
     max_tokens_per_page: int = Field(default=4096, ge=128)
+    domain: list[str] = Field(
+        default_factory=list,
+        title="Domain Filter",
+        description="Domains to restrict the Perplexity search to.",
+    )
+    search_context_size: Literal["low", "medium", "high"] = Field(
+        default="low",
+        title="Search Context Size",
+        description="Determines how much search context Perplexity retrieves for the model. "
+        "Options are: `low` (minimizes context for cost savings but less comprehensive answers), "
+        "`medium` (balanced approach suitable for most queries), "
+        "and `high` (maximizes context for comprehensive answers but at higher cost).",
+    )
+    related_questions: bool = Field(
+        default=False,
+        title="Generate Related Questions",
+        description="Determines if Perplexity should return related questions to the original. "
+        "They will be stored in the Agentic Memory as future questions",
+    )
+    images: bool = Field(
+        default=False,
+        title="Return Images",
+        description="Determines whether Perplexity search results should include images.",
+    )
+    prompt: str | None = Field(
+        default=None,
+        title="Custom Prompt",
+        description="Custom prompt to use for the Perplexity agent.",
+    )
 
 
 @toolkit(
@@ -118,15 +143,7 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
             )
             call_context.record_usage(external_usage=[ext_usage])
 
-            ctx = Context(
-                agent_id=cfg.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=value.question,
-                title=cfg.title or "Internet search with Perplexity",
-                source="perplexity",
-                agent="perplexity",
-            )
+            ctx = Context()
             text: str | None = None
             for choice in response.choices:
                 if (
@@ -163,7 +180,6 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                         text=text,
                         url=citations,
                         origin_url=citations[0] if citations else None,
-                        origin_agent="perplexity",
                     )
                 )
             ctx.summary = text or ""
@@ -217,19 +233,9 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                         title=item.title or url or "Web Result",
                         url=[url] if url else [],
                         origin_url=url or None,
-                        origin_agent="perplexity",
                     )
                 )
-            ctx = Context(
-                agent_id=cfg.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=value.question,
-                title=cfg.title or "Perplexity Search",
-                source="perplexity",
-                agent="perplexity_search",
-                chunks=chunks,
-            )
+            ctx = Context(chunks=chunks)
             title_prefix = f"{cfg.title}: " if cfg.title else ""
             await call_context.harness.emit(
                 HarnessEventType.WORKFLOW_STEP,

@@ -393,32 +393,23 @@ class HarnessEventBridge:
         if isinstance(raw_result, dict):
             unwrapped = raw_result.get("value", raw_result)
             if isinstance(unwrapped, dict):
-                if "chunks" in unwrapped and "source" in unwrapped:
-                    candidates.append(unwrapped)
-                elif isinstance(unwrapped.get("contexts"), list):
+                if isinstance(unwrapped.get("contexts"), list):
                     candidates.extend(
                         item
                         for item in unwrapped["contexts"]
-                        if isinstance(item, dict)
-                        and "chunks" in item
-                        and "source" in item
+                        if _is_context_candidate(item, from_contexts_list=True)
                     )
+                elif _is_context_candidate(unwrapped):
+                    candidates.append(unwrapped)
             elif isinstance(unwrapped, list):
                 candidates.extend(
-                    item
-                    for item in unwrapped
-                    if isinstance(item, dict) and "chunks" in item and "source" in item
+                    item for item in unwrapped if _is_context_candidate(item)
                 )
 
         existing_ids = {item.id for item in self.memory.contexts}
         for candidate in candidates:
-            normalized = {
-                "original_question_uuid": self.memory.original_question_uuid,
-                "actual_question_uuid": self.memory.actual_question_uuid,
-                **candidate,
-            }
             try:
-                ctx = Context.model_validate(normalized)
+                ctx = Context.model_validate(candidate)
             except Exception:
                 continue
             if ctx.id in existing_ids:
@@ -427,10 +418,28 @@ class HarnessEventBridge:
             await self.memory.save_context(
                 flow_id=self.flow_id,
                 context=ctx,
-                agent_id=ctx.agent_id or tool_name,
+                agent_id=tool_name,
             )
             if ctx.image_urls:
                 await self.memory.save_image_urls(list(ctx.image_urls))
+
+
+_CONTEXT_PAYLOAD_KEYS = frozenset(
+    {"chunks", "images", "image_urls", "structured", "json_objects", "summary"}
+)
+_CONTEXT_ALL_KEYS = _CONTEXT_PAYLOAD_KEYS | {"id", "citations", "citations_id"}
+
+
+def _is_context_candidate(item: Any, *, from_contexts_list: bool = False) -> bool:
+    if not isinstance(item, dict):
+        return False
+    if from_contexts_list:
+        return bool(item.keys() & _CONTEXT_PAYLOAD_KEYS)
+    return (
+        "chunks" in item
+        and isinstance(item["chunks"], list)
+        and ("id" in item or set(item.keys()).issubset(_CONTEXT_ALL_KEYS))
+    )
 
 
 def _summarize_result(raw_result: Any, max_chars: int = 500) -> str:

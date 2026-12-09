@@ -647,9 +647,7 @@ async def test_a2a_toolkit_executes_stream_steps_and_nested_feedback():
     )
 
     assert out.contexts[0]["summary"] == "Result for EMEA"
-    assert (
-        out.contexts[0]["title"] == "Global Sales Intelligence: Regional Sales Lookup"
-    )
+    assert out.contexts[0]["chunks"][0]["text"] == "Result for EMEA"
     assert len(emitted_steps) == 1
     assert emitted_steps[0]["title"] == "Remote lookup"
     assert len(feedback_calls) == 1

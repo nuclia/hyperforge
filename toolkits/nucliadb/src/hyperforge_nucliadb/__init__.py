@@ -1,8 +1,6 @@
-from .advanced_ask_agent import AdvancedAskAgent
-from .ask.ask import AskAgent
-from .basic_ask_agent import BasicAskAgent
 from .driver import NucliaDBDriver
-from .sync.agent import SyncAskAgent
+from .driver_config import NucliaDBConfig, NucliaDBConnection
+from .sync import SyncConnection, SyncDriver, SyncDriverConfig
 from .toolkit import (
     NucliaDBSyncToolkit,
     NucliaDBSyncToolkitConfig,
@@ -11,13 +9,14 @@ from .toolkit import (
 )
 
 __all__ = [
+    "NucliaDBConfig",
+    "NucliaDBConnection",
     "NucliaDBDriver",
-    "NucliaDBToolkit",
-    "NucliaDBToolkitConfig",
     "NucliaDBSyncToolkit",
     "NucliaDBSyncToolkitConfig",
-    "AskAgent",
-    "AdvancedAskAgent",
-    "BasicAskAgent",
-    "SyncAskAgent",
+    "NucliaDBToolkit",
+    "NucliaDBToolkitConfig",
+    "SyncConnection",
+    "SyncDriver",
+    "SyncDriverConfig",
 ]

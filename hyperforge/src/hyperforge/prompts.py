@@ -199,7 +199,6 @@ Omit irrelevant contexts from the `contexts` list. Do not invent context IDs or 
 <CONTEXTS>
 {% for context in contexts %}
 <CONTEXT id="{{ context.context_id }}">
-{% if context.title %}Title: {{ context.title }}{% endif %}
 {% if context.summary %}
 Existing summary:
 {{ context.summary }}

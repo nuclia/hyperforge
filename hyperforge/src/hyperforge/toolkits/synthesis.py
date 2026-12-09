@@ -191,15 +191,7 @@ def _render_contexts(
 ) -> str:
     parts: list[str] = []
     for ctx in contexts:
-        header = (
-            f"## [{ctx.citations_id}] {ctx.title}\n\n"
-            if ctx.citations_id and ctx.title
-            else f"## [{ctx.citations_id}]\n\n"
-            if ctx.citations_id
-            else f"## {ctx.title}\n\n"
-            if ctx.title
-            else ""
-        )
+        header = f"## [{ctx.citations_id}]\n\n" if ctx.citations_id else ""
         if not full and ctx.summary.strip():
             body = ctx.answer_summary_markdown()
         else:
@@ -281,16 +273,7 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
             context: ToolCallContext, value: SynthesizeInput
         ) -> SynthesizeOutput:
             manager = resolve_manager(context)
-            parsed = [
-                Context.model_validate(
-                    {
-                        "original_question_uuid": None,
-                        "actual_question_uuid": None,
-                        **raw,
-                    }
-                )
-                for raw in value.contexts
-            ]
+            parsed = [Context.model_validate(raw) for raw in value.contexts]
             citations_on = (
                 value.citations if value.citations is not None else cfg.citations
             )
@@ -393,16 +376,7 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
             context: ToolCallContext, value: GenerateTextInput
         ) -> GenerateTextOutput:
             manager = resolve_manager(context)
-            parsed = [
-                Context.model_validate(
-                    {
-                        "original_question_uuid": None,
-                        "actual_question_uuid": None,
-                        **raw,
-                    }
-                )
-                for raw in value.contexts
-            ]
+            parsed = [Context.model_validate(raw) for raw in value.contexts]
             rendered = _GENERATE_TEXT_TEMPLATE.render(
                 question=value.question,
                 context_text=_render_contexts(parsed, full=False),
@@ -435,16 +409,7 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
         async def passthrough_contexts(
             _context: ToolCallContext, value: PassthroughInput
         ) -> GenerateTextOutput:
-            parsed = [
-                Context.model_validate(
-                    {
-                        "original_question_uuid": None,
-                        "actual_question_uuid": None,
-                        **raw,
-                    }
-                )
-                for raw in value.contexts
-            ]
+            parsed = [Context.model_validate(raw) for raw in value.contexts]
             if cfg.rich_context:
                 chunks = [
                     ch.model_dump(mode="json")

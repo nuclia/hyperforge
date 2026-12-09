@@ -127,14 +127,7 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                 )
 
             parsed_contexts = [
-                Context.model_validate(
-                    {
-                        "original_question_uuid": None,
-                        "actual_question_uuid": None,
-                        **raw,
-                    }
-                )
-                for raw in value.contexts
+                Context.model_validate(raw) for raw in value.contexts
             ]
             source_complete = all(
                 ctx.summary.strip() and ctx.citations is not None
@@ -176,7 +169,6 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                 prompt_contexts.append(
                     {
                         "context_id": ctx.id,
-                        "title": ctx.title,
                         "summary": ctx.summary,
                         "blocks": blocks,
                     }
@@ -355,19 +347,11 @@ class StaticContextToolkit(BaseToolkit[StaticContextToolkitConfig]):
             _context: ToolCallContext, _value: EmptyInput
         ) -> RetrievalOutput:
             ctx = Context(
-                agent_id=cfg.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question="",
-                source="static",
-                agent="static",
-                title=cfg.title or "Static Context",
                 chunks=(
                     [
                         Chunk(
                             chunk_id=uuid4().hex,
                             text=cfg.context,
-                            origin_agent="static",
                         )
                     ]
                     if cfg.context

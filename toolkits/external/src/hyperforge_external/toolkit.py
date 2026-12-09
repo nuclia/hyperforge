@@ -252,14 +252,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
             ctx_text = value.context
             if not ctx_text and value.contexts:
                 parsed_ctxs = [
-                    Context.model_validate(
-                        {
-                            "original_question_uuid": None,
-                            "actual_question_uuid": None,
-                            **raw,
-                        }
-                    )
-                    for raw in value.contexts
+                    Context.model_validate(raw) for raw in value.contexts
                 ]
                 ctx_text = "\n\n".join(c.context_markdown() for c in parsed_ctxs)
             if cfg.call_schema:

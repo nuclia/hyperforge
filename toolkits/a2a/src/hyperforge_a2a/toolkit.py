@@ -282,7 +282,6 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
         cfg = self.config
         skill_id = skill.id or tool_name
         agent_label = card.name.strip() or cfg.title or "A2A remote agent"
-        skill_label = skill.name.strip() or skill_id
         description = _format_skill_tool_description(card, skill, agent_label)
 
         async def execute(
@@ -356,20 +355,12 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
 
             answer = "\n".join(accumulator.texts())
             ctx = Context(
-                agent_id=cfg.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=value.question,
-                title=f"{agent_label}: {skill_label}",
-                source="a2a",
-                agent="a2a",
                 summary=answer,
                 chunks=(
                     [
                         Chunk(
                             chunk_id=uuid4().hex,
                             text=answer,
-                            origin_agent="a2a",
                         )
                     ]
                     if answer

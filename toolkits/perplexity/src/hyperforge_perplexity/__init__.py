@@ -1,10 +1,16 @@
+from .config import PerplexityDriverConfig, PerplexityInnerConfig
 from .driver import PerplexityDriver
-from .perplexity import PerplexityAgent
-from .toolkit import PerplexityToolkit, PerplexityToolkitConfig
+from .toolkit import (
+    PerplexityQueryInput,
+    PerplexityToolkit,
+    PerplexityToolkitConfig,
+)
 
 __all__ = [
-    "PerplexityAgent",
     "PerplexityDriver",
+    "PerplexityDriverConfig",
+    "PerplexityInnerConfig",
+    "PerplexityQueryInput",
     "PerplexityToolkit",
     "PerplexityToolkitConfig",
 ]

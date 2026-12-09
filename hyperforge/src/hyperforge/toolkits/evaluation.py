@@ -123,12 +123,7 @@ class EvaluationToolkitConfig(ToolkitConfig):
 def _contexts_to_strings(
     raw_contexts: list[dict[str, Any]], *, granularity: str
 ) -> list[str]:
-    parsed = [
-        Context.model_validate(
-            {"original_question_uuid": None, "actual_question_uuid": None, **raw}
-        )
-        for raw in raw_contexts
-    ]
+    parsed = [Context.model_validate(raw) for raw in raw_contexts]
     pieces: list[str] = []
     if granularity == "partial_answers":
         for ctx in parsed:
@@ -215,21 +210,11 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
 
             remi_contexts_out: list[dict[str, Any]] = []
             if groundedness_list is not None:
-                parsed_ctxs = [
-                    Context.model_validate(
-                        {
-                            "original_question_uuid": None,
-                            "actual_question_uuid": None,
-                            **raw,
-                        }
-                    )
-                    for raw in value.contexts
-                ]
+                parsed_ctxs = [Context.model_validate(raw) for raw in value.contexts]
                 remi_chunks: list[Chunk] = []
                 if cfg.context_granularity != "partial_answers":
                     c_idx = 0
                     for p_ctx in parsed_ctxs:
-                        agent_name = p_ctx.agent_id or p_ctx.agent
                         for chunk in p_ctx.chunks:
                             if c_idx >= min(_MAX_CONTEXTS_REMI, len(groundedness_list)):
                                 break
@@ -238,9 +223,8 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
                             remi_chunks.append(
                                 Chunk(
                                     chunk_id=chunk.chunk_id or f"remi_chunk_{c_idx}",
-                                    title=f"Groundedness {g_sc}/5 - [{agent_name}] {chunk.title or 'Untitled'}",
+                                    title=f"Groundedness {g_sc}/5 - {chunk.title or 'Untitled'}",
                                     text=f"**Groundedness: {g_sc}/5**\n\n{chunk.text}",
-                                    origin_agent="remi",
                                 )
                             )
                             c_idx += 1
@@ -249,7 +233,6 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
                         if i < len(groundedness_list):
                             sc = groundedness_list[i]
                             g_sc = sc if sc is not None else 0
-                            agent_name = p_ctx.agent_id or p_ctx.agent
                             eval_text = (
                                 p_ctx.answer_summary_markdown()
                                 if p_ctx.summary.strip()
@@ -258,22 +241,14 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
                             remi_chunks.append(
                                 Chunk(
                                     chunk_id=p_ctx.id or f"remi_{i}",
-                                    title=f"Groundedness {g_sc}/5 - [{agent_name}] {p_ctx.title or 'Untitled'}",
+                                    title=f"Groundedness {g_sc}/5 - Context {i + 1}",
                                     text=f"**Groundedness: {g_sc}/5**\n\n{eval_text}",
-                                    origin_agent="remi",
                                 )
                             )
                 if remi_chunks:
                     remi_ctx = Context(
-                        original_question_uuid=None,
-                        actual_question_uuid=None,
-                        agent="remi",
-                        agent_id="remi",
-                        title="REMi Evaluation Breakdown",
                         summary=summary_str
                         or f"Evaluated {len(remi_chunks)} contexts.",
-                        question=value.question,
-                        source="remi",
                         chunks=remi_chunks,
                     )
                     remi_contexts_out.append(remi_ctx.model_dump(mode="json"))

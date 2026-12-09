@@ -121,15 +121,7 @@ async def test_external_with_context_payload(mocker):
     webhook_send_tool = next(
         t for t in await toolkit.build_tools() if t.name == "webhook_send"
     )
-    contexts = [
-        Context(
-            original_question_uuid=None,
-            actual_question_uuid=None,
-            question="Question",
-            source="static",
-            agent="static",
-        ).model_dump(mode="json")
-    ]
+    contexts = [Context(id="ctx-static").model_dump(mode="json")]
 
     mock_response = httpx.Response(
         200,
@@ -163,4 +155,4 @@ async def test_external_with_context_payload(mocker):
     assert fake_harness.emit.await_args.args[1]["reason"] == "oki doki"
     request = mock_client.send.call_args.args[0]
     assert request.headers["content-type"] == "application/json"
-    assert json.loads(request.content)[0]["source"] == "static"
+    assert json.loads(request.content)[0]["id"] == "ctx-static"

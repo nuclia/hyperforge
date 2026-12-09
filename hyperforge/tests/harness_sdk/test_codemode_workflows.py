@@ -251,12 +251,6 @@ async def test_full_four_stage_pipeline_with_restart_runs_via_harness_code_mode(
             async def search_kb(_ctx: ToolCallContext, value: QueryInput) -> SynthInput:
                 ctx = Context(
                     id=f"ctx-{value.query.replace(' ', '-')}",
-                    original_question_uuid=None,
-                    actual_question_uuid=None,
-                    question=value.query,
-                    source="kb-main",
-                    agent="nucliadb",
-                    title=f"KB {value.query}",
                     chunks=[
                         Chunk(
                             chunk_id=f"ch-{value.query}",

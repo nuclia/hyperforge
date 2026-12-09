@@ -60,26 +60,16 @@ class ExternalConnectorToolkit(BaseToolkit[ExternalToolkitConfig]):
     toolkit_id = "ext_connector"
 
     async def build_tools(self) -> Sequence[HarnessTool[Any, Any]]:
-        endpoint = self.config.endpoint
-
         @tool(name="fetch_docs", description="Fetch documents from external connector.")
         async def fetch_docs(
             _context: ToolCallContext, value: ConnectorQuery
         ) -> ConnectorResult:
             ctx = Context(
-                agent_id="ext",
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=value.question,
-                source=endpoint,
-                agent="ext_connector",
-                title="External Docs",
                 chunks=[
                     Chunk(
                         chunk_id="c-1",
                         title="Architecture",
                         text=f"Doc for {value.question}",
-                        origin_agent="ext_connector",
                     )
                 ],
                 image_urls=["https://cdn.example.com/diagram.png?eph-token=abc"],

@@ -109,15 +109,7 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
             )
             call_context.record_usage(external_usage=[ext_usage])
 
-            ctx = Context(
-                agent_id=cfg.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=value.question,
-                source="google",
-                agent="google",
-                title=cfg.title or "Internet search with Google",
-            )
+            ctx = Context()
             answer = ""
             reasoning = ""
             resolved_urls: dict[int, str] = {}
@@ -168,7 +160,6 @@ class GoogleSearchToolkit(BaseToolkit[GoogleSearchToolkitConfig]):
                                 text=seg_text,
                                 url=urls,
                                 origin_url=urls[0] if urls else None,
-                                origin_agent="google",
                             )
                         )
             ctx.summary = answer

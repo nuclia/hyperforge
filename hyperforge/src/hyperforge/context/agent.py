@@ -123,7 +123,6 @@ class ContextAgent:
             prompt_contexts.append(
                 {
                     "context_id": context.id,
-                    "title": context.title,
                     "summary": context.summary,
                     "blocks": blocks,
                 }
@@ -262,11 +261,10 @@ class ContextAgent:
             }
         )
 
-        extra_prompts = [prompt.render() for prompt in context.prompts]
         prompt = VALIDATE_OR_ANSWER_PROMPT_TEMPLATE.render(
             question=question,
             contexts=contexts_items,
-            extra_prompts=extra_prompts if use_stored_context_prompts else "",
+            extra_prompts="",
         )
         try:
             (
@@ -504,7 +502,9 @@ class ContextAgent:
             if useful == "yes" or validate_error is not None:
                 if self.context_config.prune_context and validate_error is None:
                     context.prune_to_citations()
-                await memory.save_context(flow_id=flow_id, context=context)
+                await memory.save_context(
+                    flow_id=flow_id, context=context, agent_id=self.agent_id
+                )
             missing_question = (
                 None
                 if missing is None or missing.strip() == ""
@@ -512,7 +512,9 @@ class ContextAgent:
             )
             return missing_question
         else:
-            await memory.save_context(flow_id=flow_id, context=context)
+            await memory.save_context(
+                flow_id=flow_id, context=context, agent_id=self.agent_id
+            )
         return None
 
     async def save_contexts_and_return_missing(

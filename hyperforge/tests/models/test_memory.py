@@ -73,11 +73,6 @@ def test_contexts_markdown_can_include_summaries_with_chunks():
     memory = QuestionMemory(session, "What is the answer?")
     memory.contexts = [
         Context(
-            original_question_uuid="question-1",
-            actual_question_uuid="question-1",
-            question="What is the answer?",
-            source="test",
-            agent="test",
             summary="The answer is already known from an upstream tool.",
             citations_id="block-AA",
             chunks=[Chunk(chunk_id="chunk-1", text="Supporting source text")],

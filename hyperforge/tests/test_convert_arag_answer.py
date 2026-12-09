@@ -71,12 +71,7 @@ def minimal_context(minimal_chunk):
     """A context with only required fields."""
     return Context(
         id="ctx-id",
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="Q",
         chunks=[minimal_chunk],
-        source="s",
-        agent="a",
     )
 
 
@@ -85,15 +80,10 @@ def rich_context(rich_chunk):
     """A context with all fields populated."""
     return Context(
         id="ctx-id",
-        original_question_uuid="q1",
-        actual_question_uuid="q1",
-        question="What?",
         chunks=[rich_chunk],
         images={"img-1": Image(content_type="image/png", b64encoded="aGVsbG8=")},
         structured=['{"key": "value"}'],
         image_urls=["https://example.com/img.png"],
-        source="nucliadb",
-        agent="test-agent",
     )
 
 
@@ -198,12 +188,7 @@ def test_context_chunks():
     )
     context = Context(
         id="ctx-id",
-        original_question_uuid="q1",
-        actual_question_uuid="q1",
-        question="What?",
         chunks=[chunk],
-        source="nucliadb",
-        agent="test-agent",
     )
     msg = make_answer(answer="Answer", context=context)
     result = convert_arag_answer_to_content(msg)
@@ -232,12 +217,7 @@ def test_context_chunk_minimal_metadata():
     chunk = Chunk(chunk_id="c2", text="Some text")
     context = Context(
         id="ctx2",
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="Q",
         chunks=[chunk],
-        source="s",
-        agent="a",
     )
     msg = make_answer(context=context)
     result = convert_arag_answer_to_content(msg)
@@ -259,12 +239,7 @@ def test_context_images():
     image = Image(content_type="image/png", b64encoded="aGVsbG8=")
     context = Context(
         id="ctx3",
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="Q",
         images={"img-1": image},
-        source="s",
-        agent="a",
     )
     msg = make_answer(context=context)
     result = convert_arag_answer_to_content(msg)
@@ -283,12 +258,7 @@ def test_context_images():
 def test_context_image_urls():
     context = Context(
         id="ctx4",
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="Q",
         image_urls=["https://img.example.com/1.png"],
-        source="s",
-        agent="a",
     )
     msg = make_answer(context=context)
     result = convert_arag_answer_to_content(msg)
@@ -313,15 +283,10 @@ def test_context_image_urls():
 def test_context_structured():
     context = Context(
         id="ctx5",
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="Q",
         structured=[
             '{"col1": "val1", "col2": "val2"}',
             "| A | B |\n|---|---|\n| 1 | 2 |",
         ],
-        source="s",
-        agent="a",
     )
     msg = make_answer(context=context)
     result = convert_arag_answer_to_content(msg)

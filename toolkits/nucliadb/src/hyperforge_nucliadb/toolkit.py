@@ -263,15 +263,7 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
             call_context, source_id, driver, resource_filters, question
         )
         if authorized is not None and len(authorized) == 0:
-            return Context(
-                agent_id=self.config.id,
-                original_question_uuid=None,
-                actual_question_uuid=None,
-                question=question,
-                source=source_id,
-                agent=self.toolkit_id,
-                title=self.config.title or f"NucliaDB ({source_id})",
-            )
+            return Context()
 
         filter_expr = _merge_field_filters(
             driver,
@@ -307,15 +299,7 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
             ask_req.min_score = min_score
 
         resp = await driver.ask(ask_req, headers={"X-SHOW-CONSUMPTION": "true"})
-        ctx = Context(
-            agent_id=self.config.id,
-            original_question_uuid=None,
-            actual_question_uuid=None,
-            question=question,
-            source=source_id,
-            agent=self.toolkit_id,
-            title=self.config.title or f"Retrieval on {source_id}",
-        )
+        ctx = Context()
         chunk_ids = (
             list(resp.citation_footnote_to_context.values())
             if resp.citation_footnote_to_context
@@ -335,7 +319,6 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
                     text=get_chunk_text(resp, chunk_id),
                     source=source_id,
                     origin_url=resource.origin.url if resource.origin else None,
-                    origin_agent=self.toolkit_id,
                 )
             )
         if resp.answer and resp.status == "success":
@@ -619,16 +602,7 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
                                 if gen and gen.uri:
                                     urls.append(gen.uri)
                     if urls:
-                        ctx = Context(
-                            agent_id=cfg.id,
-                            original_question_uuid=None,
-                            actual_question_uuid=None,
-                            question=f"Images for {value.title}",
-                            source=src_id,
-                            agent=self.toolkit_id,
-                            title=f"Images: {value.title}",
-                            image_urls=urls,
-                        )
+                        ctx = Context(image_urls=urls)
                         contexts.append(ctx.model_dump(mode="json"))
             return RetrievalOutput(contexts=contexts)
 

@@ -50,12 +50,6 @@ def make_context(
 ) -> Context:
     return Context(
         id=f"context-{agent_id}",
-        agent_id=agent_id,
-        original_question_uuid="original",
-        actual_question_uuid="actual",
-        question="question",
-        source=agent_id,
-        agent=agent_id,
         summary=summary,
         chunks=[
             Chunk(chunk_id=f"{agent_id}-{index}", text=text)
@@ -255,7 +249,6 @@ async def test_multi_context_save_indexes_children_under_parent_agent() -> None:
     )
 
     assert memory.contexts == [context]
-    assert context.agent_id == "child"
     assert memory.get_agent_answer_summaries("flow", "test") == ["Child answer"]
 
 

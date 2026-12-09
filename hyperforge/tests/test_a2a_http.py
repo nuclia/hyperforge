@@ -157,13 +157,6 @@ async def test_http_agent_card_discovery_streams_into_context(monkeypatch):
     finally:
         AppStatus.should_exit_event = None
 
-    context = Context.model_validate(
-        {
-            "original_question_uuid": None,
-            "actual_question_uuid": None,
-            **output.contexts[0],
-        }
-    )
-    assert context.title == "Test HTTP A2A Agent: Echo"
+    context = Context.model_validate(output.contexts[0])
     assert context.summary == "External answer: Is HTTP A2A supported?"
     assert [chunk.text for chunk in context.chunks] == [context.summary]
