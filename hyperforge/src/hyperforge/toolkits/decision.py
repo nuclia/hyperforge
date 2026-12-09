@@ -371,18 +371,13 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
                 instructions=(
                     "Use `{namespace_prefix}check_condition` or `{namespace_prefix}choose_option` "
                     "inside Code Mode `if`/`elif` blocks to route queries across connectors, "
-                    "and `{namespace_prefix}extract_structured` to turn unstructured text into typed parameters.\n\n"
-                    "In Code Mode, see `references/code-mode.md` for a usage example."
+                    "and `{namespace_prefix}extract_structured` to turn unstructured text into typed parameters."
                 ),
-                resources={
-                    "references/code-mode.md": (
-                        "```python\n"
-                        'cond = {namespace_prefix}check_condition(text=question, condition_prompt="Is this a billing query?")\n'
-                        'if cond["matched"]:\n'
-                        "    res = billing__ask(question=question)\n"
-                        "```\n"
-                    ),
-                },
+                code_examples=(
+                    'cond = {namespace_prefix}check_condition(text=question, condition_prompt="Is this a billing query?")\n'
+                    'if cond["matched"]:\n'
+                    "    res = billing__ask(question=question)",
+                ),
                 allowed_tools=(
                     "check_condition",
                     "choose_option",

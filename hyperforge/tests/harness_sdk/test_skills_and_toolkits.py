@@ -64,6 +64,7 @@ def test_namespace_skill_preserves_json_braces_and_scopes_tools() -> None:
         resources={
             "references/examples.md": 'res = {namespace_prefix}search(query="test")',
         },
+        code_examples=('res = {namespace_prefix}search(query="test")',),
     )
 
     scoped = namespace_skill(raw, "docs")
@@ -73,6 +74,7 @@ def test_namespace_skill_preserves_json_braces_and_scopes_tools() -> None:
     assert "`docs__search`" in scoped.instructions
     assert '{"filters": ["/l/topic/ai"]}' in scoped.instructions
     assert 'docs__search(query="test")' in scoped.resources["references/examples.md"]
+    assert scoped.code_examples == ('res = docs__search(query="test")',)
 
 
 def test_agent_skill_markdown_and_directory_loading(tmp_path: Any) -> None:
@@ -171,6 +173,7 @@ async def test_load_skill_activates_lazy_allowed_tools_reads_resources_and_persi
         instructions="Always filter carefully. See references/filters.md.",
         allowed_tools=("docs__search",),
         resources={"references/filters.md": "Use exact label filters."},
+        code_examples=('output(docs__search(query="hi"))',),
         preload=False,
     )
     storage = InMemoryHarnessStorage()
@@ -234,6 +237,15 @@ async def test_load_skill_activates_lazy_allowed_tools_reads_resources_and_persi
     assert harness.is_skill_loaded("docs-guide")
     assert harness.is_tool_active("docs__search")
     assert any(event.type == HarnessEventType.SKILLS_LOADED for event in events)
+    load_events = [
+        event
+        for event in events
+        if event.type == HarnessEventType.TOOL_COMPLETED
+        and event.payload.get("call_id") == "c1"
+    ]
+    assert load_events[0].payload["result"]["value"]["code_examples"] == [
+        'output(docs__search(query="hi"))'
+    ]
     resource_events = [
         event
         for event in events

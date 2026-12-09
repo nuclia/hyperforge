@@ -211,6 +211,7 @@ def _init_sqlite_tables(conn: sa.Connection) -> None:
             description TEXT NOT NULL,
             instructions TEXT NOT NULL,
             allowed_tools TEXT NOT NULL DEFAULT '[]',
+            code_examples TEXT NOT NULL DEFAULT '[]',
             preload BOOLEAN NOT NULL DEFAULT 0,
             meta TEXT,
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

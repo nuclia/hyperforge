@@ -248,7 +248,7 @@ Attach `AgentSkill` instances (following the open [Agent Skills `SKILL.md` speci
 
 - Load skills from `SKILL.md` directories via `AgentSkill.from_directory(path)` / `load_skills_from_directory(root)` or parse/export Markdown via `AgentSkill.from_markdown()` / `to_markdown()`.
 - `preload=True` injects the skill's instructions directly into the system prompt and immediately activates any matching `lazy_load` `allowed_tools`.
-- `preload=False` (the default) advertises a compact `<available_skills>` catalog (`name` + `description`) and exposes the `load_skill` core tool. Calling `load_skill(name=...)` returns the full Markdown instructions, activates matching `lazy_load` `allowed_tools`, lists bundled `references/` / `assets/` resources, and persists `SKILLS_LOADED` across conversation reloads. Calling `load_skill(name=..., resource_path=...)` reads bundled resources on demand.
+- `preload=False` (the default) advertises a compact `<available_skills>` catalog (`name` + `description`) and exposes the `load_skill` core tool. Calling `load_skill(name=...)` returns the full Markdown instructions, activates matching `lazy_load` `allowed_tools`, lists bundled `references/` / `assets/` resources (plus Hyperforge-specific `code_examples` when Code Mode is registered), and persists `SKILLS_LOADED` across conversation reloads. Calling `load_skill(name=..., resource_path=...)` reads bundled resources on demand.
 
 Connector packages extend `BaseToolkit` (`hyperforge.harness_sdk.toolkits`) to bundle `HarnessTool`s alongside connector `AgentSkill`s. `assemble_toolkits()` preloads toolkits, scopes tools and skills to `namespace`, and ingests their bundled skills automatically when `ingest_skills=True`.
 

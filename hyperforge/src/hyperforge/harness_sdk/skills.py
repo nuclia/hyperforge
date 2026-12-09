@@ -60,6 +60,7 @@ class AgentSkill(BaseModel):
     metadata: dict[str, str] = Field(default_factory=dict)
     allowed_tools: tuple[str, ...] = Field(default=(), alias="allowed-tools")
     resources: dict[str, str] = Field(default_factory=dict)
+    code_examples: tuple[str, ...] = ()
     preload: bool = False
 
     @field_validator("name")
@@ -118,6 +119,14 @@ class AgentSkill(BaseModel):
             if text not in cleaned:
                 cleaned.append(text)
         return tuple(cleaned)
+
+    @field_validator("code_examples")
+    @classmethod
+    def validate_code_examples(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        for item in value:
+            if not item.strip():
+                raise ValueError("code_examples entries must not be blank")
+        return value
 
     @field_validator("resources", mode="before")
     @classmethod
@@ -284,6 +293,10 @@ def namespace_skill(skill: AgentSkill, namespace: str | None) -> AgentSkill:
                     path: _interpolate_namespace(body, None)
                     for path, body in skill.resources.items()
                 },
+                "code_examples": tuple(
+                    _interpolate_namespace(example, None)
+                    for example in skill.code_examples
+                ),
             }
         )
 
@@ -302,12 +315,18 @@ def namespace_skill(skill: AgentSkill, namespace: str | None) -> AgentSkill:
                 path: _interpolate_namespace(body, namespace)
                 for path, body in skill.resources.items()
             },
+            "code_examples": tuple(
+                _interpolate_namespace(example, namespace)
+                for example in skill.code_examples
+            ),
         }
     )
 
 
-def format_skill_instructions(skill: AgentSkill) -> str:
-    """Format a single skill's full body for preloaded system prompt injection."""
+def format_skill_instructions(
+    skill: AgentSkill, *, include_code_examples: bool = False
+) -> str:
+    """Format a single skill's full body, optionally appending Code Mode examples."""
     parts = [f"### Skill: `{skill.name}`\n{skill.instructions.strip()}"]
     if skill.allowed_tools:
         tools_list = ", ".join(f"`{name}`" for name in skill.allowed_tools)
@@ -318,12 +337,19 @@ def format_skill_instructions(skill: AgentSkill) -> str:
             f"Bundled resources (load on demand with `load_skill(name={skill.name!r}, resource_path=...)`): "
             f"{resource_list}"
         )
+    if include_code_examples and skill.code_examples:
+        examples_rendered = "\n\n".join(
+            f"```python\n{example.strip()}\n```" for example in skill.code_examples
+        )
+        parts.append(f"Code Mode examples:\n{examples_rendered}")
     return "\n\n".join(parts)
 
 
 def render_skills_system_prompt(
     base_prompt: str,
     skills: Sequence[AgentSkill],
+    *,
+    include_code_examples: bool = False,
 ) -> str:
     """Append preloaded skill bodies and the progressive-disclosure skill catalog to a system prompt."""
     if not skills:
@@ -335,7 +361,10 @@ def render_skills_system_prompt(
 
     if preloaded:
         rendered_preloaded = "\n\n".join(
-            format_skill_instructions(skill) for skill in preloaded
+            format_skill_instructions(
+                skill, include_code_examples=include_code_examples
+            )
+            for skill in preloaded
         )
         sections.append(f"## Active Skills\n\n{rendered_preloaded}")
 
@@ -359,6 +388,7 @@ def render_skills_system_prompt(
 def format_loaded_skill_payload(
     skill: AgentSkill,
     *,
+    include_code_examples: bool = False,
     activated_tools: Sequence[HarnessTool[Any, Any]] = (),
 ) -> dict[str, Any]:
     """Build the structured result returned by the `load_skill` core tool."""
@@ -375,6 +405,8 @@ def format_loaded_skill_payload(
         payload["metadata"] = dict(skill.metadata)
     if skill.allowed_tools:
         payload["allowed_tools"] = list(skill.allowed_tools)
+    if include_code_examples and skill.code_examples:
+        payload["code_examples"] = list(skill.code_examples)
     if activated_tools:
         payload["activated_tools"] = [
             {

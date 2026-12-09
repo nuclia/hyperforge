@@ -435,6 +435,7 @@ class AgentHarness:
         self.system_prompt = render_skills_system_prompt(
             self._config.system_prompt,
             self._config.skills,
+            include_code_examples=self._has_codemode_tool(),
         )
         self._procedural = (
             ProceduralGuidance(procedural_guidance) if procedural_guidance else None
@@ -669,6 +670,7 @@ class AgentHarness:
                 self._loaded_skills.add(name)
         return format_loaded_skill_payload(
             skill,
+            include_code_examples=self._has_codemode_tool(),
             activated_tools=activated_tools,
         )
 

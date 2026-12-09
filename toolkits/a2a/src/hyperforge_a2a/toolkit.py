@@ -470,21 +470,15 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
                 next((ex.strip() for ex in remote_skill.examples if ex.strip()), "")
                 or f"Execute {skill_title}"
             )
-            detail_lines.append(
-                "In Code Mode, see `references/code-mode.md` for a usage example."
-            )
             skills.append(
                 AgentSkill(
                     name=slugify_skill_name(f"skill-{tool_name}"),
                     description=skill_desc,
                     instructions="\n\n".join(detail_lines),
                     allowed_tools=(tool_name,),
-                    resources={
-                        "references/code-mode.md": (
-                            f"```python\nres = {{namespace_prefix}}{tool_name}"
-                            f"(question={sample_question!r})\n```\n"
-                        ),
-                    },
+                    code_examples=(
+                        f"res = {{namespace_prefix}}{tool_name}(question={sample_question!r})",
+                    ),
                 )
             )
 

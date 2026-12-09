@@ -310,18 +310,13 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                     "Use `{namespace_prefix}validate_contexts` after broad retrieval to "
                     "keep only cited chunks and detect `missing_query` for fallback sources. "
                     "When chaining a second source that depends on facts discovered in the "
-                    "first source, call `{namespace_prefix}rephrase_for_next` with the prior summaries.\n\n"
-                    "In Code Mode, see `references/code-mode.md` for a usage example."
+                    "first source, call `{namespace_prefix}rephrase_for_next` with the prior summaries."
                 ),
-                resources={
-                    "references/code-mode.md": (
-                        "```python\n"
-                        "checked = {namespace_prefix}validate_contexts(question=question, contexts=raw_contexts)\n"
-                        'if checked["missing_query"]:\n'
-                        '    extra = fallback__search(question=checked["missing_query"])\n'
-                        "```\n"
-                    ),
-                },
+                code_examples=(
+                    "checked = {namespace_prefix}validate_contexts(question=question, contexts=raw_contexts)\n"
+                    'if checked["missing_query"]:\n'
+                    '    extra = fallback__search(question=checked["missing_query"])',
+                ),
                 allowed_tools=("validate_contexts", "rephrase_for_next"),
             )
         ]

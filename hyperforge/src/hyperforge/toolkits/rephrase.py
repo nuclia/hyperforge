@@ -275,17 +275,12 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
                     "Use `{namespace_prefix}rephrase_query` when follow-up questions rely on "
                     "conversational pronouns or domain synonyms. Use `{namespace_prefix}split_query` "
                     "when a question compares multiple entities or combines independent sub-questions, "
-                    "then retrieve evidence for each returned sub-question concurrently.\n\n"
-                    "In Code Mode, see `references/code-mode.md` for a usage example."
+                    "then retrieve evidence for each returned sub-question concurrently."
                 ),
-                resources={
-                    "references/code-mode.md": (
-                        "```python\n"
-                        "prep = {namespace_prefix}split_query(question=question)\n"
-                        'queries = prep["questions"]\n'
-                        "```\n"
-                    ),
-                },
+                code_examples=(
+                    "prep = {namespace_prefix}split_query(question=question)\n"
+                    'queries = prep["questions"]',
+                ),
                 allowed_tools=("rephrase_query", "split_query"),
             )
         ]
