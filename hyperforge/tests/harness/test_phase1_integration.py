@@ -21,12 +21,12 @@ from hyperforge.configure import (
 from hyperforge.db.harness_storage import PostgresHarnessStorage
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessConversation,
     HarnessEvent,
     HarnessEventType,
     HarnessMemory,
-    AgentSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,

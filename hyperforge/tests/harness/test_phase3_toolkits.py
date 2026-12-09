@@ -380,7 +380,9 @@ async def test_mcp_toolkit_separates_tools_and_ingests_dynamic_skills_in_codemod
         skill_names = {s.name for s in skills}
         assert "jira-mcp-connector-guide" in skill_names
         assert "jira-prompt-triage-bug" in skill_names
-        connector_skill = next(s for s in skills if s.name == "jira-mcp-connector-guide")
+        connector_skill = next(
+            s for s in skills if s.name == "jira-mcp-connector-guide"
+        )
         assert "Always filter issues by project key." in connector_skill.instructions
 
         # Execute the MCP tool directly inside Code Mode with zero inner LLM loop!
