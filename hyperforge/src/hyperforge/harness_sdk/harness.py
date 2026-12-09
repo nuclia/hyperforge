@@ -37,8 +37,9 @@ from .models import (
     HarnessToolCall,
 )
 from .skills import (
-    HarnessSkill,
+    AgentSkill,
     format_loaded_skill_payload,
+    format_skill_resource_payload,
     render_skills_system_prompt,
 )
 from .storage import HarnessStorageProtocol, InMemoryHarnessStorage
@@ -95,7 +96,7 @@ class HarnessConfig:
     reasoning_effort: ReasoningEffort | None
     model_client: ModelClient
     tools: tuple[HarnessTool, ...]
-    skills: tuple[HarnessSkill, ...]
+    skills: tuple[AgentSkill, ...]
     system_prompt: str
     title: str
     disabled_core_tools: frozenset[str]
@@ -320,7 +321,7 @@ class AgentHarness:
         model_client: ModelClient,
         reasoning_effort: ReasoningEffort | None = None,
         tools: Iterable[HarnessTool | Any] = (),
-        skills: Iterable[HarnessSkill] = (),
+        skills: Iterable[AgentSkill] = (),
         system_prompt: str = SYSTEM_PROMPT,
         title: str = "New conversation",
         conversation_id: str | None = None,
@@ -412,36 +413,29 @@ class AgentHarness:
         self._active_lazy_tools: set[str] = set()
         if len(self._tools) != len(self._external_tools):
             raise ValueError("Tool names must be unique")
-        self._skills = {skill.id: skill for skill in self._config.skills}
+        self._skills = {skill.name: skill for skill in self._config.skills}
         if len(self._skills) != len(self._config.skills):
-            raise ValueError("Skill IDs must be unique")
-        has_catalog_skills = any(not skill.preload for skill in self._config.skills)
+            raise ValueError("Skill names must be unique")
+        has_loadable_skills = any(
+            not skill.preload or bool(skill.resources)
+            for skill in self._config.skills
+        )
         self._install_core_tools(
             self._config.feedback_enabled,
-            skills_enabled=has_catalog_skills,
+            skills_enabled=has_loadable_skills,
         )
-        for skill in self._config.skills:
-            unknown_tools = [
-                name for name in skill.recommended_tools if name not in self._tools
-            ]
-            if unknown_tools:
-                raise ValueError(
-                    f"Skill {skill.id!r} references unknown recommended_tools: "
-                    f"{', '.join(unknown_tools)}"
-                )
         self._loaded_skills: set[str] = {
-            skill.id for skill in self._config.skills if skill.preload
+            skill.name for skill in self._config.skills if skill.preload
         }
         lazy_tool_names = {tool.name for tool in self._external_tools if tool.lazy_load}
         for skill in self._config.skills:
             if skill.preload:
                 self._active_lazy_tools.update(
-                    name for name in skill.recommended_tools if name in lazy_tool_names
+                    name for name in skill.allowed_tools if name in lazy_tool_names
                 )
         self.system_prompt = render_skills_system_prompt(
             self._config.system_prompt,
             self._config.skills,
-            include_code_examples=self._has_codemode_tool(),
         )
         self._procedural = (
             ProceduralGuidance(procedural_guidance) if procedural_guidance else None
@@ -518,12 +512,12 @@ class AgentHarness:
         self._active_lazy_tools.clear()
         lazy_tool_names = {tool.name for tool in self._external_tools if tool.lazy_load}
         self._loaded_skills = {
-            skill.id for skill in self._config.skills if skill.preload
+            skill.name for skill in self._config.skills if skill.preload
         }
         for skill in self._config.skills:
             if skill.preload:
                 self._active_lazy_tools.update(
-                    name for name in skill.recommended_tools if name in lazy_tool_names
+                    name for name in skill.allowed_tools if name in lazy_tool_names
                 )
         if self._procedural:
             self._procedural.steps.clear()
@@ -584,12 +578,12 @@ class AgentHarness:
                         if isinstance(name, str) and name in lazy_tool_names
                     )
             elif event.type == HarnessEventType.SKILLS_LOADED:
-                ids = event.payload.get("ids", [])
-                if isinstance(ids, list):
+                names = event.payload.get("names") or event.payload.get("ids") or []
+                if isinstance(names, list):
                     self._loaded_skills.update(
-                        skill_id
-                        for skill_id in ids
-                        if isinstance(skill_id, str) and skill_id in self._skills
+                        skill_name
+                        for skill_name in names
+                        if isinstance(skill_name, str) and skill_name in self._skills
                     )
         if pending_tool_outputs:
             logger.warning(
@@ -644,35 +638,38 @@ class AgentHarness:
     def is_tool_active(self, name: str) -> bool:
         return name in self._active_lazy_tools
 
-    def iter_skills(self) -> Iterable[HarnessSkill]:
+    def iter_skills(self) -> Iterable[AgentSkill]:
         """Iterate over all skills registered on this harness."""
         return iter(self._config.skills)
 
-    def is_skill_loaded(self, skill_id: str) -> bool:
-        return skill_id in self._loaded_skills
+    def is_skill_loaded(self, name: str) -> bool:
+        return name in self._loaded_skills
 
-    async def load_skill(self, skill_id: str) -> dict[str, Any]:
-        """Load a registered skill, persist its activation, and activate lazy tools."""
-        skill = self._skills.get(skill_id)
+    async def load_skill(
+        self, name: str, *, resource_path: str | None = None
+    ) -> dict[str, Any]:
+        """Load a registered skill's instructions or a bundled resource on demand."""
+        skill = self._skills.get(name)
         if skill is None:
-            raise ValueError(f"Unknown skill: {skill_id}")
+            raise ValueError(f"Unknown skill: {name}")
+        if resource_path is not None:
+            return format_skill_resource_payload(skill, resource_path)
         lazy_names = {tool.name for tool in self.iter_lazy_tools()}
         lazy_to_activate = [
-            name for name in skill.recommended_tools if name in lazy_names
+            tool_name for tool_name in skill.allowed_tools if tool_name in lazy_names
         ]
         activated_tools = (
             await self.activate_tools(lazy_to_activate) if lazy_to_activate else []
         )
         async with self._skills_lock:
-            if skill_id not in self._loaded_skills:
+            if name not in self._loaded_skills:
                 await self.emit(
                     HarnessEventType.SKILLS_LOADED,
-                    {"ids": [skill_id]},
+                    {"names": [name]},
                 )
-                self._loaded_skills.add(skill_id)
+                self._loaded_skills.add(name)
         return format_loaded_skill_payload(
             skill,
-            include_code_examples=self._has_codemode_tool(),
             activated_tools=activated_tools,
         )
 

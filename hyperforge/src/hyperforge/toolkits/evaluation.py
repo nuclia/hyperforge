@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -325,18 +325,17 @@ class EvaluationToolkit(BaseToolkit[EvaluationToolkitConfig]):
 
         return [evaluate_remi, suggest_related_questions, detect_missing_info]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="evaluation_and_retry_guide",
-                name="Groundedness Evaluation & Gap Recovery",
+            AgentSkill(
+                name="evaluation-and-retry-guide",
                 description="Verify answer groundedness with REMi and iterate when evidence is incomplete.",
                 instructions=(
                     "Call `{namespace_prefix}detect_missing_info` to check whether retrieved "
                     "contexts fully answer a multi-part question before finalizing, and "
                     "`{namespace_prefix}evaluate_remi` to audit groundedness and relevance."
                 ),
-                recommended_tools=(
+                allowed_tools=(
                     "detect_missing_info",
                     "evaluate_remi",
                     "suggest_related_questions",

@@ -13,7 +13,7 @@ from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessEventType,
-    HarnessSkill,
+    AgentSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -291,7 +291,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
 
         return [webhook_send, webhook_extract_and_send]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         label = self.config.title or "External Webhook"
         desc = (
             self.config.description.strip()
@@ -314,12 +314,11 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
             "extracting parameters from free-form question/context/answer text via `call_schema`."
         )
         return [
-            HarnessSkill(
-                id="webhook_integration_guide",
-                name=f"{label} Integration Guide",
+            AgentSkill(
+                name="webhook-integration-guide",
                 description=desc,
                 instructions="\n\n".join(instructions_lines),
-                recommended_tools=("webhook_send", "webhook_extract_and_send"),
+                allowed_tools=("webhook_send", "webhook_extract_and_send"),
             )
         ]
 

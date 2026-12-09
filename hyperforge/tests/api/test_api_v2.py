@@ -518,8 +518,7 @@ async def test_v2_agents_rules_drivers_and_skills_crud(v2_test_env):
         "/api/v2/agent/agent-1/skills",
         headers=HEADERS,
         json={
-            "id": "triage_sop",
-            "name": "Triage SOP",
+            "name": "triage-sop",
             "description": "Incident triage procedure",
             "instructions": "Always check metrics before escalating.",
             "preload": True,
@@ -528,22 +527,27 @@ async def test_v2_agents_rules_drivers_and_skills_crud(v2_test_env):
     assert sk_post.status_code == 200
 
     sk_patch = await client.patch(
-        "/api/v2/agent/agent-1/skills/triage_sop",
+        "/api/v2/agent/agent-1/skills/triage-sop",
         headers=HEADERS,
         json={
-            "id": "triage_sop",
-            "name": "Triage SOP v2",
+            "name": "triage-sop",
             "description": "Updated SOP",
             "instructions": "Check logs and metrics first.",
+            "license": "Apache-2.0",
+            "resources": {"references/checklist.md": "1. Check alerts."},
             "preload": False,
         },
     )
     assert sk_patch.status_code == 200
     sk_list = await client.get("/api/v2/agent/agent-1/skills", headers=HEADERS)
-    assert sk_list.json()[0]["name"] == "Triage SOP v2"
+    assert sk_list.json()[0]["description"] == "Updated SOP"
+    assert sk_list.json()[0]["license"] == "Apache-2.0"
+    assert sk_list.json()[0]["resources"] == {
+        "references/checklist.md": "1. Check alerts."
+    }
 
     assert (
-        await client.delete("/api/v2/agent/agent-1/skills/triage_sop", headers=HEADERS)
+        await client.delete("/api/v2/agent/agent-1/skills/triage-sop", headers=HEADERS)
     ).status_code == 200
     assert (await client.get("/api/v2/agent/agent-1/skills", headers=HEADERS)).json() == []
 

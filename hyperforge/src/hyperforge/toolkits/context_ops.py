@@ -10,10 +10,10 @@ from pydantic import BaseModel, Field
 
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -303,24 +303,23 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
 
         return [validate_contexts, rephrase_for_next]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="context_chaining_guide",
-                name="Context Validation & Multi-Hop Chaining",
+            AgentSkill(
+                name="context-chaining-guide",
                 description="How to prune noisy retrieval chunks, trigger fallbacks, and chain retrieval steps.",
                 instructions=(
                     "Use `{namespace_prefix}validate_contexts` after broad retrieval to "
                     "keep only cited chunks and detect `missing_query` for fallback sources. "
                     "When chaining a second source that depends on facts discovered in the "
-                    "first source, call `{namespace_prefix}rephrase_for_next` with the prior summaries."
-                ),
-                recommended_tools=("validate_contexts", "rephrase_for_next"),
-                code_examples=(
+                    "first source, call `{namespace_prefix}rephrase_for_next` with the prior summaries.\n\n"
+                    "```python\n"
                     "checked = {namespace_prefix}validate_contexts(question=question, contexts=raw_contexts)\n"
                     'if checked["missing_query"]:\n'
-                    '    extra = fallback__search(question=checked["missing_query"])',
+                    '    extra = fallback__search(question=checked["missing_query"])\n'
+                    "```"
                 ),
+                allowed_tools=("validate_contexts", "rephrase_for_next"),
             )
         ]
 

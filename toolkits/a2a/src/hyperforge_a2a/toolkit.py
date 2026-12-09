@@ -10,14 +10,15 @@ from uuid import uuid4
 from a2a.types import a2a_pb2
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
     ToolkitRuntime,
+    slugify_skill_name,
 )
 from hyperforge.interaction import Feedback
 from hyperforge.models import Chunk, Context
@@ -389,12 +390,11 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             tools.append(self._build_skill_tool(self.agent_card, skill, tool_name))
         return tools
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         if self.agent_card is None:
             return [
-                HarnessSkill(
-                    id="a2a_connector_guide",
-                    name=f"A2A Remote Connector ({self.config.source})",
+                AgentSkill(
+                    name="a2a-connector-guide",
                     description=(
                         f"Guidance for delegating capability calls to the {self.config.source} A2A agent."
                     ),
@@ -434,16 +434,15 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             "pass a complete, self-contained question."
         )
 
-        skills: list[HarnessSkill] = [
-            HarnessSkill(
-                id="a2a_connector_guide",
-                name=f"A2A Agent: {agent_name}",
+        skills: list[AgentSkill] = [
+            AgentSkill(
+                name="a2a-connector-guide",
                 description=(
                     card.description.strip()
                     or f"Overview and capabilities of remote A2A agent {agent_name}."
                 ),
                 instructions="\n\n".join(overview_lines),
-                recommended_tools=tool_names[:10],
+                allowed_tools=tool_names[:10],
             )
         ]
 
@@ -471,16 +470,15 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
                 next((ex.strip() for ex in remote_skill.examples if ex.strip()), "")
                 or f"Execute {skill_title}"
             )
+            detail_lines.append(
+                f"```python\nres = {{namespace_prefix}}{tool_name}(question={sample_question!r})\n```"
+            )
             skills.append(
-                HarnessSkill(
-                    id=f"skill_{tool_name}",
-                    name=f"{agent_name}: {skill_title}",
+                AgentSkill(
+                    name=slugify_skill_name(f"skill-{tool_name}"),
                     description=skill_desc,
                     instructions="\n\n".join(detail_lines),
-                    recommended_tools=(tool_name,),
-                    code_examples=(
-                        f"res = {{namespace_prefix}}{tool_name}(question={sample_question!r})",
-                    ),
+                    allowed_tools=(tool_name,),
                 )
             )
 

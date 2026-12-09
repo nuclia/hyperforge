@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -363,26 +363,25 @@ class DecisionToolkit(BaseToolkit[DecisionToolkitConfig]):
             generate_plan,
         ]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="decision_routing_guide",
-                name="Conditional Routing & Structured Extraction",
+            AgentSkill(
+                name="decision-routing-guide",
                 description="Branch workflows with boolean conditions, intent selection, and schema extraction.",
                 instructions=(
                     "Use `{namespace_prefix}check_condition` or `{namespace_prefix}choose_option` "
                     "inside Code Mode `if`/`elif` blocks to route queries across connectors, "
-                    "and `{namespace_prefix}extract_structured` to turn unstructured text into typed parameters."
+                    "and `{namespace_prefix}extract_structured` to turn unstructured text into typed parameters.\n\n"
+                    "```python\n"
+                    'cond = {namespace_prefix}check_condition(text=question, condition_prompt="Is this a billing query?")\n'
+                    'if cond["matched"]:\n'
+                    "    res = billing__ask(question=question)\n"
+                    "```"
                 ),
-                recommended_tools=(
+                allowed_tools=(
                     "check_condition",
                     "choose_option",
                     "extract_structured",
-                ),
-                code_examples=(
-                    'cond = {namespace_prefix}check_condition(text=question, condition_prompt="Is this a billing query?")\n'
-                    'if cond["matched"]:\n'
-                    "    res = billing__ask(question=question)",
                 ),
             )
         ]

@@ -11,13 +11,14 @@ import mcp.types as types
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
     ToolkitRuntime,
+    slugify_skill_name,
 )
 from hyperforge.llm import NoopNuaClient
 from hyperforge.llm_config import LLMConfig, LLMField, llm_defaults
@@ -480,7 +481,7 @@ class MultiMCPToolkit(BaseToolkit[MultiMCPToolkitConfig]):
 
         return [select_tool, *lazy_server_tools]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         catalog_bullets = [
             f"- `{s.server_id}` (**{s.title}**)\n  - {s.tools_summary}\n  - {s.prompts_summary}"
             for s in self.server_summaries
@@ -490,9 +491,8 @@ class MultiMCPToolkit(BaseToolkit[MultiMCPToolkitConfig]):
             if catalog_bullets
             else "- (MCP servers will be summarized upon preload.)"
         )
-        router_skill = HarnessSkill(
-            id="multi_mcp_router_guide",
-            name="Multi-MCP Two-Stage Server Selection & Deep Interaction",
+        router_skill = AgentSkill(
+            name="multi-mcp-router-guide",
             description=(
                 "Workflow for choosing among summarized MCP servers first and then "
                 "executing deep multi-step interactions with the selected server's tools."
@@ -508,11 +508,11 @@ class MultiMCPToolkit(BaseToolkit[MultiMCPToolkitConfig]):
                 "additional MCP server if a task spans multiple domains.\n\n"
                 f"Summarized MCP Servers:\n{catalog_block}"
             ),
-            recommended_tools=("select_mcp_server",),
+            allowed_tools=("select_mcp_server",),
             preload=bool(self.server_summaries),
         )
 
-        skills: list[HarnessSkill] = [router_skill]
+        skills: list[AgentSkill] = [router_skill]
         for summary in self.server_summaries:
             child = self._children.get(summary.server_id)
             prompt_details = ""
@@ -523,9 +523,8 @@ class MultiMCPToolkit(BaseToolkit[MultiMCPToolkitConfig]):
                 )
                 prompt_details = f"\n\nServer Prompt Playbooks:\n{rendered_prompts}"
             skills.append(
-                HarnessSkill(
-                    id=f"server_{summary.server_id}",
-                    name=f"MCP Server: {summary.title} ({summary.server_id})",
+                AgentSkill(
+                    name=slugify_skill_name(f"server-{summary.server_id}"),
                     description=f"{summary.tools_summary} {summary.prompts_summary}".strip(),
                     instructions=(
                         f"MCP server `{summary.server_id}` (**{summary.title}**).\n\n"
@@ -533,7 +532,7 @@ class MultiMCPToolkit(BaseToolkit[MultiMCPToolkitConfig]):
                         f"{prompt_details}\n\n"
                         "Execute activated tools via `call_tool(tool_name=..., arguments=...)`."
                     ),
-                    recommended_tools=tuple(summary.tool_names),
+                    allowed_tools=tuple(summary.tool_names),
                     preload=False,
                 )
             )

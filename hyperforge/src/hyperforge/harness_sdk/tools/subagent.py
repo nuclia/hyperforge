@@ -13,7 +13,7 @@ from .utils import HarnessTool, ToolCallContext
 
 if TYPE_CHECKING:
     from ..clients import ModelClient, ReasoningEffort
-    from ..skills import HarnessSkill
+    from ..skills import AgentSkill
 
 
 class SubAgentInput(BaseModel):
@@ -33,7 +33,7 @@ def create_subagent_tool(
     description: str,
     system_prompt: str | None = None,
     tools: Iterable[HarnessTool[Any, Any]] = (),
-    skills: Iterable[HarnessSkill] = (),
+    skills: Iterable[AgentSkill] = (),
     model: str | None = None,
     model_client: ModelClient | None = None,
     reasoning_effort: ReasoningEffort | None = None,

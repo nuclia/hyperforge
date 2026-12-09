@@ -18,14 +18,15 @@ import mcp.shared.exceptions as mcp_exceptions
 import mcp.types as types
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
     ToolkitRuntime,
+    slugify_skill_name,
     tool,
 )
 from hyperforge.llm_config import LLMConfig, LLMField, llm_defaults
@@ -712,8 +713,8 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
 
         return built
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
-        skills: list[HarnessSkill] = []
+    async def build_skills(self) -> Sequence[AgentSkill]:
+        skills: list[AgentSkill] = []
         tool_names = tuple(_safe_identifier(t.name) for t in self.tools)
         summary_lines = [
             f"Connected MCP server `{self.config.source}` provides external tools."
@@ -729,14 +730,13 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
             )
         if self.tools or self.server_instructions or self.resources:
             skills.append(
-                HarnessSkill(
-                    id="mcp_connector_guide",
-                    name=f"MCP Connector ({self.config.source})",
+                AgentSkill(
+                    name="mcp-connector-guide",
                     description=(
                         f"Guidance and server instructions for the {self.config.source} MCP connector."
                     ),
                     instructions="\n\n".join(summary_lines),
-                    recommended_tools=tool_names[:10],
+                    allowed_tools=tool_names[:10],
                 )
             )
 
@@ -761,12 +761,11 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
                         f"`{{namespace_prefix}}get_mcp_prompt` with `name={prompt.name!r}`."
                     )
                 skills.append(
-                    HarnessSkill(
-                        id=f"prompt_{_safe_identifier(prompt.name)}",
-                        name=f"MCP Prompt: {prompt.name}",
+                    AgentSkill(
+                        name=slugify_skill_name(f"prompt-{prompt.name}"),
                         description=prompt.description or f"MCP prompt {prompt.name}",
                         instructions=body,
-                        recommended_tools=(
+                        allowed_tools=(
                             ("get_mcp_prompt",)
                             if self.config.expose_prompt_tool
                             else ()

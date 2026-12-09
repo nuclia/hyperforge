@@ -17,6 +17,7 @@ license = "Apache-2.0"
 dependencies = [
     "alembic",
     "pydantic",
+    "pyyaml",
     "nuclia>=4.14.0",
     "nuclia-models>=0.59.0",
     "nucliadb-models>=6.13.1.post6414",
