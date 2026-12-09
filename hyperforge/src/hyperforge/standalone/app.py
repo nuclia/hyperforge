@@ -335,7 +335,6 @@ class StandaloneApplication(FastAPI):
 
     async def _startup(self) -> None:
         s = self._standalone_settings
-
         setup_logging(
             settings=LogSettings(
                 debug=s.debug,
