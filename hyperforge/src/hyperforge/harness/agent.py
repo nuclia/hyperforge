@@ -218,8 +218,12 @@ class HarnessAgent:
         self, toolkit_skills: list[HarnessSkill], memory: QuestionMemory
     ) -> list[HarnessSkill]:
         by_id: dict[str, HarnessSkill] = {}
-        for registered in get_registered_skills():
-            by_id[registered.id] = registered
+        if self.config.enabled_skills:
+            registered_by_id = {s.id: s for s in get_registered_skills()}
+            for skill_id in self.config.enabled_skills:
+                registered = registered_by_id.get(skill_id)
+                if registered is not None:
+                    by_id[registered.id] = registered
         for toolkit_skill in toolkit_skills:
             by_id[toolkit_skill.id] = toolkit_skill
         if self.config.expose_prompts_as_skills:

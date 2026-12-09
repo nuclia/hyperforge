@@ -77,6 +77,7 @@ class WorkflowConfig(BaseModel):
     system_prompt: Optional[str] = None
     toolkits: list[ToolkitConfig] = Field(default_factory=list)
     skills: list[HarnessSkill] = Field(default_factory=list)
+    enabled_skills: list[str] = Field(default_factory=list)
     workflow_code: Optional[str] = None
     feedback_enabled: bool = False
     codemode_enabled: bool = False

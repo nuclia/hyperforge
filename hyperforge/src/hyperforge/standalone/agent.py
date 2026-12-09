@@ -159,6 +159,7 @@ class StaticAgentManager:
             toolkits=workflow.toolkits,
             drivers=agent_config.drivers,
             skills=combined_skills,
+            enabled_skills=list(workflow.enabled_skills),
             prompts=agent_config.prompts,
             system_prompt=(
                 workflow.system_prompt or agent_config.instructions or SYSTEM_PROMPT

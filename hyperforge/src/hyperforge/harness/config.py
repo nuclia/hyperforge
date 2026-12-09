@@ -40,6 +40,7 @@ class HarnessAgentConfig(BaseModel):
     toolkits: list[ToolkitConfig] = Field(default_factory=list)
     drivers: list[DriverConfig] = Field(default_factory=list)
     skills: list[HarnessSkill] = Field(default_factory=list)
+    enabled_skills: list[str] = Field(default_factory=list)
     prompts: list[PromptConfig] = Field(default_factory=list)
     prompt_id: str | None = None
     expose_prompts_as_skills: bool = False

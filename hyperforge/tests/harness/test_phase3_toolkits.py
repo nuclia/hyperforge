@@ -408,3 +408,27 @@ output({"answer": chunk_text, "contexts": res["contexts"]})
             "read_timeout_seconds"
         ],
     )
+
+
+def test_global_skills_are_opt_in_on_harness_agent() -> None:
+    from hyperforge.harness.agent import HarnessAgent
+    from hyperforge.harness.config import HarnessAgentConfig
+
+    load_entry_point_plugins()
+    memory = MagicMock()
+    memory.arguments = {}
+
+    default_agent = HarnessAgent(
+        config=HarnessAgentConfig(model="test-model"),
+        agents=[],
+    )
+    assert default_agent._collect_skills([], memory) == []
+
+    opted_in = HarnessAgent(
+        config=HarnessAgentConfig(
+            model="test-model",
+            enabled_skills=["plan_and_execute"],
+        ),
+        agents=[],
+    )
+    assert [s.id for s in opted_in._collect_skills([], memory)] == ["plan_and_execute"]
