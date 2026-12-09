@@ -15,7 +15,7 @@ parser.add_argument(
     "--package",
     type=str,
     default=".",
-    help="Package directory containing pyproject.toml (e.g. 'hyperforge' or 'agents/http')",
+    help="Package directory containing pyproject.toml (e.g. 'hyperforge' or 'toolkits/http')",
 )
 parser.add_argument(
     "--sem",

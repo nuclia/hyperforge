@@ -6,7 +6,7 @@ on:
             - main
             - dev
         paths:
-            - "agents/a2a/**"
+            - "toolkits/a2a/**"
             - "hyperforge.mk"
             - "uv.lock"
             - ".github/workflows/hyperforge_a2a_workflow.yaml"
@@ -16,7 +16,7 @@ on:
             - main
             - dev
         paths:
-            - "agents/a2a/**"
+            - "toolkits/a2a/**"
             - "hyperforge.mk"
             - "uv.lock"
             - ".github/workflows/hyperforge_a2a_workflow.yaml"
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
     test:
-        name: Test agents/a2a
+        name: Test toolkits/a2a
         runs-on: ubuntu-26.04
 
         steps:
@@ -50,11 +50,11 @@ jobs:
               run: uv sync --group dev
 
             - name: Lint
-              working-directory: agents/a2a
+              working-directory: toolkits/a2a
               run: make lint
 
             - name: Run tests
-              working-directory: agents/a2a
+              working-directory: toolkits/a2a
               run: make test
 
     build_wheels:
@@ -81,12 +81,12 @@ jobs:
               run: |
                   python bump.py --package=${INPUTS_PACKAGE} --build=${{ github.run_number }}
               env:
-                  INPUTS_PACKAGE: agents/a2a
+                  INPUTS_PACKAGE: toolkits/a2a
 
             - name: Build wheels
               run: uv build ./${INPUTS_PACKAGE}
               env:
-                  INPUTS_PACKAGE: agents/a2a
+                  INPUTS_PACKAGE: toolkits/a2a
 
             - name: Publish package to PyPI
               uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

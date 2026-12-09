@@ -3,10 +3,10 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hyperforge_google"
-version = "2.0.0"
+name = "hyperforge_perplexity"
+version = "1.0.0"
 license = "Apache-2.0"
-description = "Google Search Hyperforge agent"
+description = "Perplexity Hyperforge agent"
 authors = [{ name = "Nuclia", email = "nucliadb@nuclia.com" }]
 readme = "README.md"
 classifiers = [
@@ -18,7 +18,11 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 requires-python = ">=3.12, <4"
-dependencies = ["hyperforge", "google-genai"]
+dependencies = [
+    "hyperforge",
+    "httpx",
+    "perplexityai>=0.35.1",
+]
 
 [dependency-groups]
 dev = [
@@ -30,15 +34,15 @@ dev = [
 ]
 
 [project.entry-points."hyperforge.toolkits"]
-google = "hyperforge_google.toolkit:GoogleSearchToolkit"
+perplexity = "hyperforge_perplexity.toolkit:PerplexityToolkit"
 
 [project.entry-points."hyperforge.drivers"]
-google = "hyperforge_google.driver:GoogleDriver"
+perplexity = "hyperforge_perplexity.driver:PerplexityDriver"
 
 [project.urls]
 Homepage = "https://progress.com"
 Repository = "https://github.com/nuclia/hyperforge"
-Changelog = "https://github.com/nuclia/hyperforge/blob/main/agents/google/CHANGELOG.md"
+Changelog = "https://github.com/nuclia/hyperforge/blob/main/toolkits/perplexity/CHANGELOG.md"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

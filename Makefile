@@ -1,12 +1,12 @@
 COMPONENTS := \
 	hyperforge \
-	agents/external \
-	agents/google \
-	agents/http \
-	agents/mcp \
-	agents/a2a \
-	agents/nucliadb \
-	agents/perplexity
+	toolkits/external \
+	toolkits/google \
+	toolkits/http \
+	toolkits/mcp \
+	toolkits/a2a \
+	toolkits/nucliadb \
+	toolkits/perplexity
 
 install:
 	uv sync

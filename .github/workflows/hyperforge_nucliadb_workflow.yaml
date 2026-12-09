@@ -6,7 +6,7 @@ on:
             - main
             - dev
         paths:
-            - "agents/nucliadb/**"
+            - "toolkits/nucliadb/**"
             - "hyperforge.mk"
             - "uv.lock"
             - ".github/workflows/hyperforge_nucliadb_workflow.yaml"
@@ -16,7 +16,7 @@ on:
             - main
             - dev
         paths:
-            - "agents/nucliadb/**"
+            - "toolkits/nucliadb/**"
             - "hyperforge.mk"
             - "uv.lock"
             - ".github/workflows/hyperforge_nucliadb_workflow.yaml"
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
     test:
-        name: Test agents/nucliadb
+        name: Test toolkits/nucliadb
         runs-on: ubuntu-26.04
 
         steps:
@@ -50,11 +50,11 @@ jobs:
               run: uv sync --group dev
 
             - name: Lint
-              working-directory: agents/nucliadb
+              working-directory: toolkits/nucliadb
               run: make lint
 
             - name: Run tests
-              working-directory: agents/nucliadb
+              working-directory: toolkits/nucliadb
               run: make test
               env: # Or as an environment variable
                   NUA_KEY: ${{ secrets.NUA_KEY }}
@@ -82,12 +82,12 @@ jobs:
               run: |
                   python bump.py --package=${INPUTS_PACKAGE} --build=${{ github.run_number }}
               env:
-                  INPUTS_PACKAGE: agents/nucliadb
+                  INPUTS_PACKAGE: toolkits/nucliadb
 
             - name: Build wheels
               run: uv build ./${INPUTS_PACKAGE}
               env:
-                  INPUTS_PACKAGE: agents/nucliadb
+                  INPUTS_PACKAGE: toolkits/nucliadb
 
             - name: Publish package to PyPI
               uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

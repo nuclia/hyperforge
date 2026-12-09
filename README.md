@@ -10,7 +10,7 @@ NucliaDB Agentic API service, and a set of reusable Hyperforge agent packages.
   integration, and the optional web UI source.
 - `nucliadb_agentic_api/`: NucliaDB-facing agentic API with ASK/search endpoints
   and MCP integrations.
-- `agents/`: first-party Hyperforge agent packages that add workflow capabilities
+- `toolkits/`: first-party Hyperforge agent packages that add workflow capabilities
   such as NucliaDB access, HTTP calls, MCP tools, static context, rephrasing,
   summarization, and routing.
 - `hyperforge/frontend/`: Vue UI source bundled by the Hyperforge package when

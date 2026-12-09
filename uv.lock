@@ -1217,7 +1217,7 @@ dev = [
 [[package]]
 name = "hyperforge-a2a"
 version = "2.0.0"
-source = { editable = "agents/a2a" }
+source = { editable = "toolkits/a2a" }
 dependencies = [
     { name = "a2a-sdk", extra = ["grpc"] },
     { name = "hyperforge" },
@@ -1250,7 +1250,7 @@ dev = [
 [[package]]
 name = "hyperforge-external"
 version = "2.0.0"
-source = { editable = "agents/external" }
+source = { editable = "toolkits/external" }
 dependencies = [
     { name = "hyperforge" },
 ]
@@ -1289,7 +1289,7 @@ dev = [
 [[package]]
 name = "hyperforge-google"
 version = "2.0.0"
-source = { editable = "agents/google" }
+source = { editable = "toolkits/google" }
 dependencies = [
     { name = "google-genai" },
     { name = "hyperforge" },
@@ -1322,7 +1322,7 @@ dev = [
 [[package]]
 name = "hyperforge-http"
 version = "2.0.0"
-source = { editable = "agents/http" }
+source = { editable = "toolkits/http" }
 dependencies = [
     { name = "hyperforge" },
 ]
@@ -1357,7 +1357,7 @@ dev = [
 [[package]]
 name = "hyperforge-mcp"
 version = "1.0.0"
-source = { editable = "agents/mcp" }
+source = { editable = "toolkits/mcp" }
 dependencies = [
     { name = "hyperforge" },
 ]
@@ -1392,7 +1392,7 @@ dev = [
 [[package]]
 name = "hyperforge-nucliadb"
 version = "1.0.0"
-source = { editable = "agents/nucliadb" }
+source = { editable = "toolkits/nucliadb" }
 dependencies = [
     { name = "hyperforge" },
     { name = "lingua-language-detector" },
@@ -1425,7 +1425,7 @@ dev = [
 [[package]]
 name = "hyperforge-perplexity"
 version = "1.0.0"
-source = { editable = "agents/perplexity" }
+source = { editable = "toolkits/perplexity" }
 dependencies = [
     { name = "httpx" },
     { name = "hyperforge" },
@@ -1530,13 +1530,13 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "hyperforge", editable = "hyperforge" },
-    { name = "hyperforge-a2a", editable = "agents/a2a" },
-    { name = "hyperforge-external", editable = "agents/external" },
-    { name = "hyperforge-google", editable = "agents/google" },
-    { name = "hyperforge-http", editable = "agents/http" },
-    { name = "hyperforge-mcp", editable = "agents/mcp" },
-    { name = "hyperforge-nucliadb", editable = "agents/nucliadb" },
-    { name = "hyperforge-perplexity", editable = "agents/perplexity" },
+    { name = "hyperforge-a2a", editable = "toolkits/a2a" },
+    { name = "hyperforge-external", editable = "toolkits/external" },
+    { name = "hyperforge-google", editable = "toolkits/google" },
+    { name = "hyperforge-http", editable = "toolkits/http" },
+    { name = "hyperforge-mcp", editable = "toolkits/mcp" },
+    { name = "hyperforge-nucliadb", editable = "toolkits/nucliadb" },
+    { name = "hyperforge-perplexity", editable = "toolkits/perplexity" },
 ]
 
 [package.metadata.requires-dev]

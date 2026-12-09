@@ -266,7 +266,7 @@ export const useWorkflowStore = defineStore('workflow', () => {
 
   /**
    * Add a subagent under an existing node, linked by `linkType`.
-   * For list keys (then/else_/agents/registered_agents) appends to the array.
+   * For list keys (then/else_/toolkits/registered_agents) appends to the array.
    * For single keys (fallback/next_agent) overwrites the existing value.
    * Returns the new child's NodePath.
    */

@@ -17,13 +17,13 @@ dependencies = [
 [tool.uv.workspace]
 members = [
     "hyperforge",
-    "agents/nucliadb",
-    "agents/a2a",
-    "agents/external",
-    "agents/http",
-    "agents/mcp",
-    "agents/google",
-    "agents/perplexity",
+    "toolkits/nucliadb",
+    "toolkits/a2a",
+    "toolkits/external",
+    "toolkits/http",
+    "toolkits/mcp",
+    "toolkits/google",
+    "toolkits/perplexity",
 ]
 
 [tool.uv]
@@ -32,7 +32,7 @@ managed = true
 
 [tool.pytest.ini_options]
 # Load each package's conftest during initialization so its plugins are registered.
-testpaths = ["hyperforge/tests", "agents/*/tests"]
+testpaths = ["hyperforge/tests", "toolkits/*/tests"]
 addopts = "--import-mode=importlib"
 asyncio_mode = "auto"
 

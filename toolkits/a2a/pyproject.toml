@@ -3,10 +3,10 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hyperforge_perplexity"
-version = "1.0.0"
+name = "hyperforge_a2a"
+version = "2.0.0"
 license = "Apache-2.0"
-description = "Perplexity Hyperforge agent"
+description = "A2A client Hyperforge agent (connects to external A2A servers)"
 authors = [{ name = "Nuclia", email = "nucliadb@nuclia.com" }]
 readme = "README.md"
 classifiers = [
@@ -20,8 +20,7 @@ classifiers = [
 requires-python = ">=3.12, <4"
 dependencies = [
     "hyperforge",
-    "httpx",
-    "perplexityai>=0.35.1",
+    "a2a-sdk[grpc]>=1.0,<2",
 ]
 
 [dependency-groups]
@@ -34,15 +33,15 @@ dev = [
 ]
 
 [project.entry-points."hyperforge.toolkits"]
-perplexity = "hyperforge_perplexity.toolkit:PerplexityToolkit"
+a2a = "hyperforge_a2a.toolkit:A2AToolkit"
 
 [project.entry-points."hyperforge.drivers"]
-perplexity = "hyperforge_perplexity.driver:PerplexityDriver"
+a2a = "hyperforge_a2a.driver:A2ADriver"
 
 [project.urls]
 Homepage = "https://progress.com"
 Repository = "https://github.com/nuclia/hyperforge"
-Changelog = "https://github.com/nuclia/hyperforge/blob/main/agents/perplexity/CHANGELOG.md"
+Changelog = "https://github.com/nuclia/hyperforge/blob/main/toolkits/a2a/CHANGELOG.md"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

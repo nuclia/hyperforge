@@ -6,7 +6,7 @@ on:
             - main
             - dev
         paths:
-            - "agents/perplexity/**"
+            - "toolkits/perplexity/**"
             - "hyperforge.mk"
             - "uv.lock"
             - ".github/workflows/hyperforge_perplexity_workflow.yaml"
@@ -16,7 +16,7 @@ on:
             - main
             - dev
         paths:
-            - "agents/perplexity/**"
+            - "toolkits/perplexity/**"
             - "hyperforge.mk"
             - "uv.lock"
             - ".github/workflows/hyperforge_perplexity_workflow.yaml"
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
     test:
-        name: Test agents/perplexity
+        name: Test toolkits/perplexity
         runs-on: ubuntu-26.04
 
         steps:
@@ -50,11 +50,11 @@ jobs:
               run: uv sync --group dev
 
             - name: Lint
-              working-directory: agents/perplexity
+              working-directory: toolkits/perplexity
               run: make lint
 
             - name: Run tests
-              working-directory: agents/perplexity
+              working-directory: toolkits/perplexity
               run: make test
 
     build_wheels:
@@ -81,12 +81,12 @@ jobs:
               run: |
                   python bump.py --package=${INPUTS_PACKAGE} --build=${{ github.run_number }}
               env:
-                  INPUTS_PACKAGE: agents/perplexity
+                  INPUTS_PACKAGE: toolkits/perplexity
 
             - name: Build wheels
               run: uv build ./${INPUTS_PACKAGE}
               env:
-                  INPUTS_PACKAGE: agents/perplexity
+                  INPUTS_PACKAGE: toolkits/perplexity
 
             - name: Publish package to PyPI
               uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
