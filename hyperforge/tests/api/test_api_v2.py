@@ -337,6 +337,45 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
             trace_id TEXT,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE harness_conversations (
+            account TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            tags TEXT NOT NULL DEFAULT '[]',
+            metadata TEXT NOT NULL DEFAULT '{}',
+            created_datetime TIMESTAMP NOT NULL,
+            updated_datetime TIMESTAMP NOT NULL,
+            PRIMARY KEY (account, agent_id, id)
+        );
+        CREATE TABLE harness_events (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            account TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            id TEXT NOT NULL,
+            conversation_id TEXT NOT NULL,
+            turn_id TEXT,
+            harness_agent_id TEXT,
+            parent_agent_id TEXT,
+            parent_call_id TEXT,
+            category TEXT NOT NULL,
+            tags TEXT NOT NULL DEFAULT '[]',
+            metadata TEXT NOT NULL DEFAULT '{}',
+            type TEXT NOT NULL,
+            created_datetime TIMESTAMP NOT NULL,
+            payload TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE TABLE harness_memories (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            account TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            id TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            text TEXT NOT NULL,
+            metadata TEXT NOT NULL DEFAULT '{}',
+            created_datetime TIMESTAMP NOT NULL
+        );
         """
     )
 

@@ -13,11 +13,11 @@ from hyperforge.interaction import AragAnswer, Feedback, OAuthAuthenticateURL
 from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
 from hyperforge.pubsub import UserToAgentInteraction
-from pydantic import ValidationError
-
 from hyperforge_nucliadb.basic_ask_agent import BasicAskAgent
 from hyperforge_nucliadb.sync.agent import SyncAskAgent
 from hyperforge_nucliadb.sync.config import SyncAskAgentConfig
+from pydantic import ValidationError
+
 from hyperforge_nucliadb.sync.config_driver import SyncConnection
 from hyperforge_nucliadb.sync.driver import SyncDriver
 

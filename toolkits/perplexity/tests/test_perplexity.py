@@ -8,10 +8,10 @@ from hyperforge.memory import Context
 from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
 from hyperforge.models import ExternalUsageOperation, MemoryConfig, Rules
+from hyperforge_perplexity.perplexity import PerplexityAgent
 from nuclia.lib.nua import AsyncNuaClient
 
 from hyperforge_perplexity.config import PerplexityAgentConfig
-from hyperforge_perplexity.perplexity import PerplexityAgent
 
 NUA_KEY = os.environ.get(
     "NUA_KEY",

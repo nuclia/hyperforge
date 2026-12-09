@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 if TYPE_CHECKING:
     from .tools import HarnessTool
@@ -58,7 +58,11 @@ class AgentSkill(BaseModel):
     license: str | None = None
     compatibility: str | None = Field(default=None, max_length=MAX_COMPATIBILITY_LENGTH)
     metadata: dict[str, str] = Field(default_factory=dict)
-    allowed_tools: tuple[str, ...] = Field(default=(), alias="allowed-tools")
+    allowed_tools: tuple[str, ...] = Field(
+        default=(),
+        validation_alias=AliasChoices("allowed_tools", "allowed-tools"),
+        serialization_alias="allowed-tools",
+    )
     resources: dict[str, str] = Field(default_factory=dict)
     code_examples: tuple[str, ...] = ()
     preload: bool = False

@@ -1,13 +1,14 @@
 import json
 
-from hyperforge_nucliadb.ask_utils import (
-    spit_by_filter_type,
-)
 from hyperforge_nucliadb.basic_ask_agent import (
     BasicAskAgent,
 )
 from hyperforge_nucliadb.basic_ask_config import (
     BasicAskAgentConfig,
+)
+
+from hyperforge_nucliadb.ask_utils import (
+    spit_by_filter_type,
 )
 
 

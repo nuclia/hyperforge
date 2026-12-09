@@ -509,14 +509,16 @@ output({
             <div v-else class="list-cards">
               <div
                 v-for="(sk, idx) in workflowStore.activeAgent.skills"
-                :key="sk.id"
+                :key="sk.name"
                 class="item-card"
               >
                 <div class="item-card-main">
                   <div class="item-title-row">
-                    <strong>{{ sk.name }}</strong>
-                    <code>{{ sk.id }}</code>
+                    <code>{{ sk.name }}</code>
                     <span v-if="sk.preload" class="tk-lazy-badge">preloaded</span>
+                    <span v-if="sk.allowed_tools?.length" class="meta-kv">
+                      tools: {{ sk.allowed_tools.join(', ') }}
+                    </span>
                   </div>
                   <div class="desc">{{ sk.description }}</div>
                   <pre class="item-preview">{{ sk.instructions }}</pre>
@@ -571,11 +573,10 @@ output({
           <section v-if="schemaStore.registeredSkills.length > 0" class="studio-card">
             <h3 class="card-title">Registered Global Skills</h3>
             <div class="list-cards">
-              <div v-for="gsk in schemaStore.registeredSkills" :key="gsk.id" class="item-card">
+              <div v-for="gsk in schemaStore.registeredSkills" :key="gsk.name" class="item-card">
                 <div class="item-card-main">
                   <div class="item-title-row">
-                    <strong>{{ gsk.name }}</strong>
-                    <code>{{ gsk.id }}</code>
+                    <code>{{ gsk.name }}</code>
                   </div>
                   <div class="desc">{{ gsk.description }}</div>
                 </div>
@@ -697,16 +698,10 @@ output({
     <!-- Skill Editor Modal -->
     <div v-if="skillModalOpen" class="modal-backdrop" @click.self="skillModalOpen = false">
       <div class="modal-card modal-wide">
-        <h3 class="modal-title">{{ editingSkillIndex === null ? 'Add Harness Skill' : 'Edit Harness Skill' }}</h3>
-        <div class="grid-2">
-          <div class="field">
-            <label class="label">Skill ID</label>
-            <input v-model="skillForm.id" class="input" placeholder="triage_playbook" :disabled="editingSkillIndex !== null" />
-          </div>
-          <div class="field">
-            <label class="label">Name</label>
-            <input v-model="skillForm.name" class="input" placeholder="Triage Playbook" />
-          </div>
+        <h3 class="modal-title">{{ editingSkillIndex === null ? 'Add Agent Skill (SKILL.md)' : 'Edit Agent Skill' }}</h3>
+        <div class="field">
+          <label class="label">Skill Name (lowercase hyphenated slug, e.g. <code>triage-playbook</code>)</label>
+          <input v-model="skillForm.name" class="input mono" placeholder="triage-playbook" :disabled="editingSkillIndex !== null" />
         </div>
         <div class="field">
           <label class="label">Description</label>
@@ -722,7 +717,7 @@ output({
         </label>
         <div class="modal-actions">
           <button class="btn-secondary" @click="skillModalOpen = false">Cancel</button>
-          <button class="btn-primary" :disabled="!skillForm.id.trim() || !skillForm.name.trim()" @click="saveSkillModal">
+          <button class="btn-primary" :disabled="!skillForm.name.trim() || !skillForm.description.trim()" @click="saveSkillModal">
             Save Skill
           </button>
         </div>
@@ -1148,7 +1143,6 @@ async function onDeleteWorkflow(wfId: string) {
 const skillModalOpen = ref(false)
 const editingSkillIndex = ref<number | null>(null)
 const skillForm = reactive<HarnessSkill>({
-  id: '',
   name: '',
   description: '',
   instructions: '',
@@ -1162,7 +1156,6 @@ function openSkillEditor(idx: number | null) {
     Object.assign(skillForm, JSON.parse(JSON.stringify(existing)))
   } else {
     Object.assign(skillForm, {
-      id: '',
       name: '',
       description: '',
       instructions: '',
@@ -1174,9 +1167,13 @@ function openSkillEditor(idx: number | null) {
 
 async function saveSkillModal() {
   try {
+    const slug = skillForm.name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
     const payload: HarnessSkill = {
-      id: skillForm.id.trim(),
-      name: skillForm.name.trim(),
+      name: slug || 'skill',
       description: skillForm.description.trim(),
       instructions: skillForm.instructions,
       preload: Boolean(skillForm.preload),
@@ -1195,7 +1192,7 @@ async function saveSkillModal() {
 async function cloneGlobalSkill(gsk: HarnessSkill) {
   await workflowStore.addAgentSkill({
     ...gsk,
-    id: `${gsk.id}_custom`,
+    name: `${gsk.name}-custom`,
   })
 }
 

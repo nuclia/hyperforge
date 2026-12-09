@@ -521,7 +521,7 @@ export const useWorkflowStore = defineStore('workflow', () => {
     const prev = activeAgent.value.skills[index]
     if (!prev) return
     if (resolvedMode.value === 'rest_v2') {
-      await patchSkillV2(activeAgentId.value, prev.id, skill)
+      await patchSkillV2(activeAgentId.value, prev.name, skill)
       activeAgent.value.skills[index] = { ...skill }
       return
     }
@@ -534,7 +534,7 @@ export const useWorkflowStore = defineStore('workflow', () => {
     const prev = activeAgent.value.skills[index]
     if (!prev) return
     if (resolvedMode.value === 'rest_v2') {
-      await deleteSkillV2(activeAgentId.value, prev.id)
+      await deleteSkillV2(activeAgentId.value, prev.name)
       activeAgent.value.skills.splice(index, 1)
       return
     }
