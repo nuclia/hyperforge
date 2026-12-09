@@ -92,9 +92,7 @@ async def test_arag_driver(
     assert resp.status_code == 200
 
     # Check that config is encrypted in the DB
-    db_object = test_db.execute(
-        text("SELECT * FROM harness_agent_drivers")
-    ).fetchone()
+    db_object = test_db.execute(text("SELECT * FROM harness_agent_drivers")).fetchone()
     for k, v in config.items():
         if k in encrypted_fields:
             if isinstance(v, str):
@@ -148,9 +146,7 @@ async def test_arag_driver(
     assert resp.status_code == 200
 
     # Check that config is encrypted in the DB after update
-    db_object = test_db.execute(
-        text("SELECT * FROM harness_agent_drivers")
-    ).fetchone()
+    db_object = test_db.execute(text("SELECT * FROM harness_agent_drivers")).fetchone()
     for k, v in update_config.items():
         if k in encrypted_fields:
             if isinstance(v, str):

@@ -23,7 +23,6 @@ from hyperforge.feature_flag import Features, has_feature
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from hyperforge.agent import Agent, AgentConfig
     from hyperforge.driver import Driver, DriverConfig
     from hyperforge.harness_sdk.skills import AgentSkill
     from hyperforge.harness_sdk.toolkits import (
@@ -45,15 +44,6 @@ ENTRYPOINT_GROUPS = (
 @dataclass
 class BaseRegistry:
     id: str
-
-
-@dataclass
-class AgentRegistry(BaseRegistry):
-    agent_type: str
-    title: str
-    description: str
-    config_schema: Type["AgentConfig"]
-    klass: Optional[Type["Agent"]] = None
 
 
 @dataclass
@@ -96,14 +86,12 @@ _registered_configuration_handlers = {}
 
 @dataclass
 class Registry:
-    agents: Dict[str, AgentRegistry] = field(default_factory=dict)
     drivers: Dict[str, DriverRegistry] = field(default_factory=dict)
     toolkits: Dict[str, ToolkitRegistry] = field(default_factory=dict)
     skills: Dict[str, SkillRegistry] = field(default_factory=dict)
     migrations: Dict[str, MigrationRegistry] = field(default_factory=dict)
 
     def clear(self):
-        self.agents.clear()
         self.drivers.clear()
         self.toolkits.clear()
         self.skills.clear()
@@ -183,11 +171,6 @@ class _base_decorator(Generic[T]):
         return klass
 
 
-class agent(_base_decorator[AgentRegistry]):
-    configuration_type = "agent"
-    config_klass = AgentRegistry
-
-
 class driver(_base_decorator[DriverRegistry]):
     configuration_type = "driver"
     config_klass = DriverRegistry
@@ -257,24 +240,6 @@ def load_all_configurations(
             logger.error("Can not find %s module" % registration.klass)
             raise
     return configurations
-
-
-def load_agent(
-    registration: AgentRegistry,
-    klass: ResolvableType,
-    _context: Registry = GLOBAL_REGISTRY,
-) -> Any:
-    agent_id = registration.id
-    registration.klass = resolve_dotted_name(klass)
-    if agent_id is None:
-        raise Exception("Agent configuration must have an 'id' field")
-    if agent_id in _context.agents:
-        return
-
-    _context.agents[agent_id] = registration
-
-
-register_configuration_handler("agent", load_agent)
 
 
 def load_driver(

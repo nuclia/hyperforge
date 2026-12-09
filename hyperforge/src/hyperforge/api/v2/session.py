@@ -140,7 +140,9 @@ async def get_sessions(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     page: Annotated[int, Query(description="Requested page number (0-based)")] = 0,
-    size: Annotated[int, Query(description="Page size")] = DEFAULT_RESOURCE_LIST_PAGE_SIZE,
+    size: Annotated[
+        int, Query(description="Page size")
+    ] = DEFAULT_RESOURCE_LIST_PAGE_SIZE,
 ) -> ResourceList:
     app: HTTPApplication = request.app
     ndb: NucliaDBAsync = app.arag_reader

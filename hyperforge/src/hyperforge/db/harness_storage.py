@@ -138,9 +138,7 @@ class PostgresHarnessStorage:
             updated_datetime=row["updated_datetime"],
         )
 
-    async def list_conversations(
-        self, *, limit: int = 50
-    ) -> list[HarnessConversation]:
+    async def list_conversations(self, *, limit: int = 50) -> list[HarnessConversation]:
         statement = (
             harness_conversations.select()
             .where(

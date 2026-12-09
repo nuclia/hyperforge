@@ -92,7 +92,6 @@ class HarnessAgentConfig(BaseModel):
         return (
             len(self.drivers) == 0
             and len(self.toolkits) == 0
-            and len(self.agents) == 0
             and len(self.skills) == 0
             and self.procedural_guidance is None
             and not (self.workflow_code and self.workflow_code.strip())

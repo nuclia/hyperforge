@@ -18,7 +18,6 @@ from hyperforge.procedural.guidance import (
     ProcedureStep,
 )
 
-from .agents import published_agent_to_tools
 from .audit import HarnessAuditObserver, HarnessAuditProtocol
 from .cache import (
     CachedDecision,
@@ -611,13 +610,6 @@ class AgentHarness:
             else HarnessMessage.model_validate(message)
             for message in messages
         )
-
-    @staticmethod
-    def to_tools(
-        agent: Any, *, namespace: str | None = None, manager: Any = None
-    ) -> list[HarnessTool[Any, Any]]:
-        """Expose a legacy agent's published functions as harness tools."""
-        return published_agent_to_tools(agent, namespace=namespace, manager=manager)
 
     def iter_tools(
         self, *, include_inactive: bool = False, include_core: bool = True

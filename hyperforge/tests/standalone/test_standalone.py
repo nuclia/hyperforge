@@ -95,7 +95,9 @@ def _free_port() -> int:
 class _MockHarnessRunner:
     """Callable mock agent that echoes the question back as its answer."""
 
-    async def __call__(self, memory: QuestionMemory, manager: Optional[Manager]) -> None:
+    async def __call__(
+        self, memory: QuestionMemory, manager: Optional[Manager]
+    ) -> None:
         question = memory.original_question
         answer_text = f"The answer to '{question}' is 42."
         await memory.add_step(

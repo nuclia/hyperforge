@@ -24,7 +24,9 @@ pytestmark = [
 
 
 class _MockSessionHarnessAgent:
-    async def __call__(self, memory: QuestionMemory, manager: Optional[Manager]) -> None:
+    async def __call__(
+        self, memory: QuestionMemory, manager: Optional[Manager]
+    ) -> None:
         question = memory.original_question
         if question and question.startswith("Answer:"):
             response = question.split("Answer:")[1].strip()

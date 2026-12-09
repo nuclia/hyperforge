@@ -37,9 +37,7 @@ def _answer_obj_to_content(
         contents.append(TextContent(type="text", text=answer.answer))
 
     if answer.citations and answer.citations.metadata:
-        citations_json = json.dumps(
-            pydantic_core.to_jsonable_python(answer.citations)
-        )
+        citations_json = json.dumps(pydantic_core.to_jsonable_python(answer.citations))
         contents.append(
             EmbeddedResource(
                 type="resource",

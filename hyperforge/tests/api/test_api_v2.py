@@ -438,7 +438,9 @@ async def test_v2_schema_only_exposes_drivers_toolkits_and_skills_and_v1_is_404(
         "/api/v2/agent/agent-1/workflow/default/postprocess",
     ):
         r = await client.get(legacy_path, headers=HEADERS)
-        assert r.status_code == 404, f"Expected 404 for {legacy_path}, got {r.status_code}"
+        assert r.status_code == 404, (
+            f"Expected 404 for {legacy_path}, got {r.status_code}"
+        )
 
 
 async def test_v2_agents_rules_drivers_and_skills_crud(v2_test_env):
@@ -511,7 +513,9 @@ async def test_v2_agents_rules_drivers_and_skills_crud(v2_test_env):
         f"/api/v2/agent/agent-1/driver/{drv_id}", headers=HEADERS
     )
     assert del_drv.status_code == 200
-    assert (await client.get("/api/v2/agent/agent-1/drivers", headers=HEADERS)).json() == []
+    assert (
+        await client.get("/api/v2/agent/agent-1/drivers", headers=HEADERS)
+    ).json() == []
 
     # Skills
     sk_post = await client.post(
@@ -549,7 +553,9 @@ async def test_v2_agents_rules_drivers_and_skills_crud(v2_test_env):
     assert (
         await client.delete("/api/v2/agent/agent-1/skills/triage-sop", headers=HEADERS)
     ).status_code == 200
-    assert (await client.get("/api/v2/agent/agent-1/skills", headers=HEADERS)).json() == []
+    assert (
+        await client.get("/api/v2/agent/agent-1/skills", headers=HEADERS)
+    ).json() == []
 
 
 async def test_v2_harness_workflows_loop_and_code_modes_and_validation(v2_test_env):
@@ -1130,7 +1136,9 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
     )
     async with (
         app.router.lifespan_context(app),
-        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as sclient,
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as sclient,
     ):
         # Serve built frontend SPA index.html at /
         index_resp = await sclient.get("/")
