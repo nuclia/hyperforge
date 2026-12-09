@@ -26,9 +26,9 @@ from hyperforge.engine import get_state
 from hyperforge.harness import HarnessAgentConfig
 from hyperforge.harness_sdk import (
     AgentHarness,
+    AgentSkill,
     BaseToolkit,
     HarnessEventType,
-    AgentSkill,
     HarnessTool,
     NucliaModelClient,
     OpenAIChatCompletionsClient,
@@ -154,12 +154,17 @@ class OpsToolkit(BaseToolkit[OpsToolkitConfig]):
                     "1. Call `{namespace_prefix}lookup_service_slo` to check the service's tier and on-call.\n"
                     "2. Call `{namespace_prefix}calculate_replicas` to compute replicas with headroom.\n"
                     "3. Summarize both the SLO targets and the replica recommendation clearly.\n\n"
-                    "```python\n"
-                    "slo = {namespace_prefix}lookup_service_slo(service='payments-api')\n"
-                    "cap = {namespace_prefix}calculate_replicas(peak_rps=950, rps_per_replica=120, headroom_ratio=1.35)\n"
-                    "output({'slo': slo, 'capacity': cap})\n"
-                    "```"
+                    "In Code Mode, see `references/code-mode.md` for a usage example."
                 ),
+                resources={
+                    "references/code-mode.md": (
+                        "```python\n"
+                        "slo = {namespace_prefix}lookup_service_slo(service='payments-api')\n"
+                        "cap = {namespace_prefix}calculate_replicas(peak_rps=950, rps_per_replica=120, headroom_ratio=1.35)\n"
+                        "output({'slo': slo, 'capacity': cap})\n"
+                        "```\n"
+                    ),
+                },
                 allowed_tools=("lookup_service_slo", "calculate_replicas"),
             )
         ]

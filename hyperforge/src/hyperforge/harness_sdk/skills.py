@@ -12,7 +12,9 @@ if TYPE_CHECKING:
     from .tools import HarnessTool
 
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+_FRONTMATTER_RE = re.compile(
+    r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
+)
 _RESOURCE_DIRS = ("references", "assets")
 MAX_SKILL_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
@@ -52,7 +54,7 @@ class AgentSkill(BaseModel):
 
     name: str = Field(min_length=1, max_length=MAX_SKILL_NAME_LENGTH)
     description: str = Field(min_length=1, max_length=MAX_DESCRIPTION_LENGTH)
-    instructions: str = Field(min_length=1)
+    instructions: str = ""
     license: str | None = None
     compatibility: str | None = Field(default=None, max_length=MAX_COMPATIBILITY_LENGTH)
     metadata: dict[str, str] = Field(default_factory=dict)
@@ -70,7 +72,7 @@ class AgentSkill(BaseModel):
             )
         return value
 
-    @field_validator("description", "instructions")
+    @field_validator("description")
     @classmethod
     def validate_nonblank_text(cls, value: str) -> str:
         if not value.strip():
@@ -105,7 +107,9 @@ class AgentSkill(BaseModel):
         elif isinstance(value, (list, tuple, set)):
             raw_items = list(value)
         else:
-            raise ValueError("allowed_tools must be a space-separated string or sequence of tool names")
+            raise ValueError(
+                "allowed_tools must be a space-separated string or sequence of tool names"
+            )
         cleaned: list[str] = []
         for item in raw_items:
             text = str(item).strip()
@@ -121,11 +125,15 @@ class AgentSkill(BaseModel):
         if value is None:
             return {}
         if not isinstance(value, Mapping):
-            raise ValueError("Skill resources must be a mapping of relative path to content")
+            raise ValueError(
+                "Skill resources must be a mapping of relative path to content"
+            )
         normalized: dict[str, str] = {}
         for raw_path, content in value.items():
             if not isinstance(content, str):
-                raise ValueError(f"Skill resource {raw_path!r} content must be a string")
+                raise ValueError(
+                    f"Skill resource {raw_path!r} content must be a string"
+                )
             normalized[_normalize_resource_path(str(raw_path))] = content
         return normalized
 
@@ -141,13 +149,13 @@ class AgentSkill(BaseModel):
         """Parse a standard `SKILL.md` document (YAML frontmatter + Markdown body)."""
         match = _FRONTMATTER_RE.match(content)
         if not match:
-            raise ValueError("SKILL.md must start with YAML frontmatter delimited by '---'")
+            raise ValueError(
+                "SKILL.md must start with YAML frontmatter delimited by '---'"
+            )
         raw_frontmatter = yaml.safe_load(match.group(1))
         if not isinstance(raw_frontmatter, Mapping):
             raise ValueError("SKILL.md YAML frontmatter must be a mapping")
         body = content[match.end() :].strip()
-        if not body:
-            raise ValueError("SKILL.md body instructions must not be blank")
 
         payload: dict[str, Any] = {
             "name": raw_frontmatter.get("name"),
@@ -176,7 +184,9 @@ class AgentSkill(BaseModel):
         return skill
 
     @classmethod
-    def from_directory(cls, skill_dir: str | Path, *, preload: bool = False) -> AgentSkill:
+    def from_directory(
+        cls, skill_dir: str | Path, *, preload: bool = False
+    ) -> AgentSkill:
         """Load a skill directory containing `SKILL.md` and optional `references/` / `assets/`."""
         root = Path(skill_dir)
         skill_file = root / "SKILL.md"
@@ -224,7 +234,8 @@ class AgentSkill(BaseModel):
             allow_unicode=True,
             width=120,
         ).strip()
-        return f"---\n{yaml_block}\n---\n\n{self.instructions.strip()}\n"
+        body = self.instructions.strip()
+        return f"---\n{yaml_block}\n---\n" + (f"\n{body}\n" if body else "")
 
 
 def load_skills_from_directory(

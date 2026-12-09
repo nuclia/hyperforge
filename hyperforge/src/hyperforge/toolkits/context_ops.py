@@ -126,9 +126,7 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                     missing_query=value.question,
                 )
 
-            parsed_contexts = [
-                Context.model_validate(raw) for raw in value.contexts
-            ]
+            parsed_contexts = [Context.model_validate(raw) for raw in value.contexts]
             source_complete = all(
                 ctx.summary.strip() and ctx.citations is not None
                 for ctx in parsed_contexts
@@ -313,12 +311,17 @@ class ContextOpsToolkit(BaseToolkit[ContextOpsToolkitConfig]):
                     "keep only cited chunks and detect `missing_query` for fallback sources. "
                     "When chaining a second source that depends on facts discovered in the "
                     "first source, call `{namespace_prefix}rephrase_for_next` with the prior summaries.\n\n"
-                    "```python\n"
-                    "checked = {namespace_prefix}validate_contexts(question=question, contexts=raw_contexts)\n"
-                    'if checked["missing_query"]:\n'
-                    '    extra = fallback__search(question=checked["missing_query"])\n'
-                    "```"
+                    "In Code Mode, see `references/code-mode.md` for a usage example."
                 ),
+                resources={
+                    "references/code-mode.md": (
+                        "```python\n"
+                        "checked = {namespace_prefix}validate_contexts(question=question, contexts=raw_contexts)\n"
+                        'if checked["missing_query"]:\n'
+                        '    extra = fallback__search(question=checked["missing_query"])\n'
+                        "```\n"
+                    ),
+                },
                 allowed_tools=("validate_contexts", "rephrase_for_next"),
             )
         ]

@@ -417,8 +417,7 @@ class AgentHarness:
         if len(self._skills) != len(self._config.skills):
             raise ValueError("Skill names must be unique")
         has_loadable_skills = any(
-            not skill.preload or bool(skill.resources)
-            for skill in self._config.skills
+            not skill.preload or bool(skill.resources) for skill in self._config.skills
         )
         self._install_core_tools(
             self._config.feedback_enabled,
@@ -578,7 +577,7 @@ class AgentHarness:
                         if isinstance(name, str) and name in lazy_tool_names
                     )
             elif event.type == HarnessEventType.SKILLS_LOADED:
-                names = event.payload.get("names") or event.payload.get("ids") or []
+                names = event.payload.get("names", [])
                 if isinstance(names, list):
                     self._loaded_skills.update(
                         skill_name

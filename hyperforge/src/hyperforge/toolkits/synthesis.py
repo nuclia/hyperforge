@@ -456,11 +456,16 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
                     "In Code Mode workflows, call `{namespace_prefix}synthesize_answer` "
                     "to produce a final answer with `citations=True`, and forward `answer`, "
                     "`citations`, and `is_answered` into `output({...})`.\n\n"
-                    "```python\n"
-                    "synth = {namespace_prefix}synthesize_answer(question=question, contexts=contexts, citations=True)\n"
-                    'output({"answer": synth["answer"], "citations": synth["citations"], "contexts": contexts})\n'
-                    "```"
+                    "In Code Mode, see `references/code-mode.md` for a usage example."
                 ),
+                resources={
+                    "references/code-mode.md": (
+                        "```python\n"
+                        "synth = {namespace_prefix}synthesize_answer(question=question, contexts=contexts, citations=True)\n"
+                        'output({"answer": synth["answer"], "citations": synth["citations"], "contexts": contexts})\n'
+                        "```\n"
+                    ),
+                },
                 allowed_tools=("synthesize_answer", "generate_text"),
             )
         ]

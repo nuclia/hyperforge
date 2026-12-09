@@ -8,10 +8,10 @@ from uuid import uuid4
 
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    AgentSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -635,11 +635,16 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
                     "labelset and label names—never guess label names.\n"
                     "4. Use `{namespace_prefix}catalog_search` with `/l/...` or `/icon/application/pdf` "
                     "filters when enumerating documents by metadata.\n\n"
-                    "```python\n"
-                    "batches = parallel([call({namespace_prefix}ask, question=q) for q in queries])\n"
-                    'contexts = [c for b in batches for c in b["contexts"]]\n'
-                    "```"
+                    "In Code Mode, see `references/code-mode.md` for a usage example."
                 ),
+                resources={
+                    "references/code-mode.md": (
+                        "```python\n"
+                        "batches = parallel([call({namespace_prefix}ask, question=q) for q in queries])\n"
+                        'contexts = [c for b in batches for c in b["contexts"]]\n'
+                        "```\n"
+                    ),
+                },
                 allowed_tools=(
                     "ask",
                     "ask_by_title",

@@ -471,7 +471,7 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
                 or f"Execute {skill_title}"
             )
             detail_lines.append(
-                f"```python\nres = {{namespace_prefix}}{tool_name}(question={sample_question!r})\n```"
+                "In Code Mode, see `references/code-mode.md` for a usage example."
             )
             skills.append(
                 AgentSkill(
@@ -479,6 +479,12 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
                     description=skill_desc,
                     instructions="\n\n".join(detail_lines),
                     allowed_tools=(tool_name,),
+                    resources={
+                        "references/code-mode.md": (
+                            f"```python\nres = {{namespace_prefix}}{tool_name}"
+                            f"(question={sample_question!r})\n```\n"
+                        ),
+                    },
                 )
             )
 

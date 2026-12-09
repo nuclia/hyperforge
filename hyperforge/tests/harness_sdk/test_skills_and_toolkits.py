@@ -94,8 +94,12 @@ def test_agent_skill_markdown_and_directory_loading(tmp_path: Any) -> None:
         "Use `extract_text` first, then consult `references/FORMS.md`.\n",
         encoding="utf-8",
     )
-    (skill_dir / "references" / "FORMS.md").write_text("# Form guide\n", encoding="utf-8")
-    (skill_dir / "assets" / "template.json").write_text('{"ok": true}\n', encoding="utf-8")
+    (skill_dir / "references" / "FORMS.md").write_text(
+        "# Form guide\n", encoding="utf-8"
+    )
+    (skill_dir / "assets" / "template.json").write_text(
+        '{"ok": true}\n', encoding="utf-8"
+    )
     (skill_dir / "scripts" / "ignore.py").write_text("print('hi')\n", encoding="utf-8")
 
     loaded = load_skills_from_directory(tmp_path)
@@ -110,6 +114,12 @@ def test_agent_skill_markdown_and_directory_loading(tmp_path: Any) -> None:
 
     reparsed = AgentSkill.from_markdown(skill.to_markdown(), resources=skill.resources)
     assert reparsed == skill
+
+    minimal = AgentSkill.from_markdown(
+        "---\nname: skill-name\ndescription: Does a thing.\n---\n"
+    )
+    assert minimal.instructions == ""
+    assert AgentSkill.from_markdown(minimal.to_markdown()) == minimal
 
 
 def test_load_skill_tool_only_exposed_when_catalog_skills_exist() -> None:

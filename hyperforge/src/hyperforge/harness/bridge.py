@@ -168,14 +168,14 @@ class HarnessEventBridge:
             return
 
         if event_type == HarnessEventType.SKILLS_LOADED and is_root:
-            ids = event.payload.get("ids", [])
-            if isinstance(ids, list) and ids:
+            names = event.payload.get("names", [])
+            if isinstance(names, list) and names:
                 await self.memory.add_step(
                     step_module="harness",
                     step_title="Skills loaded",
                     step_agent_path="/harness/skills",
                     timeit=0.0,
-                    step_value=", ".join(str(item) for item in ids),
+                    step_value=", ".join(str(item) for item in names),
                 )
             return
 
