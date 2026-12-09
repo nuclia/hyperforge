@@ -1029,3 +1029,155 @@ async def test_v2_openapi_schema_extraction(tmp_path: Path, monkeypatch):
     }.issubset(paths)
     for removed in ("preprocess", "context", "generation", "postprocess"):
         assert f"/agent/{{agent_id}}/workflow/{{workflow_id}}/{removed}" not in paths
+
+
+async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_env):
+    """Verify v2 Studio endpoints: workflow code validation, Harness memories/events, and runtime session inspection."""
+    client, _, _, _ = v2_test_env
+
+    # 1) RestrictedPython & AST code validation
+    valid_resp = await client.post(
+        "/api/v2/workflows/validate-code",
+        headers=HEADERS,
+        json={
+            "code": (
+                "batches = parallel([call(kb__ask, question=question)])\n"
+                "emit_step('Done', value='ok')\n"
+                "output({'answer': 'ok', 'is_answered': True})\n"
+            )
+        },
+    )
+    assert valid_resp.status_code == 200
+    vbody = valid_resp.json()
+    assert vbody["valid"] is True
+    assert vbody["uses_parallel"] is True
+    assert vbody["uses_output"] is True
+    assert vbody["uses_emit_step"] is True
+    assert "kb__ask" in vbody["calls"]
+
+    invalid_resp = await client.post(
+        "/api/v2/workflows/validate-code",
+        headers=HEADERS,
+        json={"code": "import os\noutput({'answer': 'bad'})"},
+    )
+    assert invalid_resp.status_code == 200
+    assert invalid_resp.json()["valid"] is False
+    assert "import" in (invalid_resp.json()["error"] or "").lower()
+
+    # 2) Harness long-term memory CRUD on PostgresHarnessStorage-backed v2 API
+    mem_create = await client.post(
+        "/api/v2/agent/agent-1/harness/memories",
+        headers=HEADERS,
+        json={
+            "scope": "global",
+            "text": "Fiscal year starts April 1.",
+            "metadata": {"source": "studio"},
+        },
+    )
+    assert mem_create.status_code == 200
+    mem_id = mem_create.json()["id"]
+
+    mem_list = await client.get(
+        "/api/v2/agent/agent-1/harness/memories?scope=global&query=Fiscal",
+        headers=HEADERS,
+    )
+    assert mem_list.status_code == 200
+    assert [m["id"] for m in mem_list.json()] == [mem_id]
+
+    assert (
+        await client.delete(
+            f"/api/v2/agent/agent-1/harness/memories/{mem_id}", headers=HEADERS
+        )
+    ).status_code == 200
+    assert (
+        await client.get("/api/v2/agent/agent-1/harness/memories", headers=HEADERS)
+    ).json() == []
+
+    # 3) Standalone named-session interaction populates runtime sessions, Harness events, and procedural graph
+    GLOBAL_REGISTRY.clear()
+    load_entry_point_plugins()
+    standalone_cfg = StandaloneConfig.validate_python(
+        {
+            "studio-agent": {
+                "title": "Studio Demo",
+                "workflows": {
+                    "default": {
+                        "name": "Default",
+                        "execution_mode": "code",
+                        "toolkits": [
+                            {
+                                "toolkit": "static",
+                                "namespace": "docs",
+                                "context": "Studio trace context chunk",
+                            }
+                        ],
+                        "workflow_code": (
+                            "res = docs__get_static_context()\n"
+                            "output({'answer': '42 from studio', 'contexts': res['contexts'], 'is_answered': True})\n"
+                        ),
+                    }
+                },
+            }
+        }
+    )
+    app = StandaloneApplication(
+        standalone_cfg,
+        StandaloneSettings(agents_config=Path(os.devnull), external_nua_api_key=None),
+    )
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as sclient,
+    ):
+        # Serve built frontend SPA index.html at /
+        index_resp = await sclient.get("/")
+        assert index_resp.status_code == 200
+        assert "Hyperforge v2 Studio" in index_resp.text
+
+        # Initialize procedural graph skeleton via v2 endpoint on StandaloneApplication
+        pg_init = await sclient.put(
+            "/api/v2/agent/studio-agent/workflow/default/procedural-graph",
+            json={"skeleton": True, "promote": True},
+        )
+        assert pg_init.status_code == 200
+
+        # Run a named session turn
+        async with sclient.stream(
+            "POST",
+            "/api/v2/agent/studio-agent/session/sess-studio-1",
+            json={"question": "Test trace"},
+        ) as run_resp:
+            assert run_resp.status_code == 200
+            _ = [line async for line in run_resp.aiter_lines() if line.strip()]
+
+        # Inspect runtime session memory
+        rt_resp = await sclient.get("/api/v2/agent/studio-agent/runtime/sessions")
+        assert rt_resp.status_code == 200
+        rt_sessions = rt_resp.json()
+        assert len(rt_sessions) == 1
+        assert rt_sessions[0]["session_id"] == "sess-studio-1"
+        assert rt_sessions[0]["interactions"][0]["final_answer"] == "42 from studio"
+        assert (
+            rt_sessions[0]["interactions"][0]["contexts"][0]["chunks"][0]["text"]
+            == "Studio trace context chunk"
+        )
+
+        # Inspect persisted Harness conversation & events
+        convs = (
+            await sclient.get("/api/v2/agent/studio-agent/harness/conversations")
+        ).json()
+        assert [c["id"] for c in convs] == ["sess-studio-1"]
+        events = (
+            await sclient.get(
+                "/api/v2/agent/studio-agent/harness/conversations/sess-studio-1/events"
+            )
+        ).json()
+        assert any(ev["type"] == "turn.completed" for ev in events)
+
+        # Inspect recorded audit episode
+        episodes = (
+            await sclient.get(
+                "/api/v2/agent/studio-agent/workflow/default/audit/episodes"
+            )
+        ).json()
+        assert len(episodes) >= 1
+        assert episodes[0]["episode"]["query"] == "Test trace"

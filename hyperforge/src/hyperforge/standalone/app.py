@@ -275,10 +275,12 @@ class StandaloneApplication(FastAPI):
         self._standalone_settings = settings
         self.mcp_sessions: MCPSessionStore | None = None
 
-        # Only the interaction and MCP routes — no management endpoints.
+        # Interaction, MCP, procedural graph, audit, and memory inspection routes.
         self.include_router(v2.interaction.router)
         self.include_router(v2.mcp_interaction.router)
         self.include_router(v2_oauth.router)
+        self.include_router(v2.procedural.router)
+        self.include_router(v2.memory.router)
         self.include_router(router)
         if settings.ui_admin_password is not None:
             self.include_router(ui_router)
@@ -370,6 +372,8 @@ class StandaloneApplication(FastAPI):
         # Agent manager backed by the JSON config — no PostgreSQL.
         agent_manager_class = resolve_dotted_name(s.agent_manager_class)
         self.agent_manager: Any = agent_manager_class(self._agents_cfg)
+        if hasattr(self.agent_manager, "initialize"):
+            await self.agent_manager.initialize()
         if isinstance(self.broker, RedisBroker):
             self.mcp_sessions = MCPSessionStore(self.broker.client)
         else:

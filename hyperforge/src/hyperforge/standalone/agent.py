@@ -15,6 +15,7 @@ from hyperforge.harness_sdk import (
     SYSTEM_PROMPT,
     HarnessSkill,
     InMemoryAuditStore,
+    InMemoryHarnessStorage,
     ToolkitConfig,
 )
 from hyperforge.llm_config import llm_defaults
@@ -22,6 +23,7 @@ from hyperforge.models import MemoryConfig, Rules
 from hyperforge.procedural import GuidanceRuntimeSettings, InMemoryProceduralGraphStore
 from hyperforge.prompts import PromptConfig
 from hyperforge.standalone.config import StandAloneAgentConfig
+from hyperforge.standalone.const import STANDALONE_ACCOUNT
 from hyperforge.workflows import HarnessAgentRecord, WorkflowData
 
 _EPOCH = datetime.datetime.now()
@@ -36,17 +38,31 @@ class StaticAgentManager:
         self._oauth_credentials: dict[tuple[str, str, str, str, str], str] = {}
         self.procedural_store = InMemoryProceduralGraphStore()
         self.audit_store = InMemoryAuditStore()
+        self._harness_storages: dict[tuple[str, str], InMemoryHarnessStorage] = {}
+
+    def get_harness_storage(
+        self, account: str, agent_id: str
+    ) -> InMemoryHarnessStorage:
+        key = (account, agent_id)
+        storage = self._harness_storages.get(key)
+        if storage is None:
+            storage = InMemoryHarnessStorage()
+            self._harness_storages[key] = storage
+        return storage
 
     async def initialize(self) -> None:
+        await self.sync_procedural_from_config()
+
+    async def sync_procedural_from_config(self) -> None:
         for agent_id, agent_cfg in self._config.items():
             for wf_id, wf_cfg in agent_cfg.workflows.items():
                 if wf_cfg.procedural_guidance is not None:
                     existing = await self.procedural_store.get_binding(
-                        "standalone", agent_id, wf_id
+                        STANDALONE_ACCOUNT, agent_id, wf_id
                     )
                     if existing is None:
                         await self.procedural_store.upsert_settings(
-                            "standalone",
+                            STANDALONE_ACCOUNT,
                             agent_id,
                             wf_id,
                             guidance_settings=GuidanceRuntimeSettings.from_guidance_config(
@@ -54,7 +70,7 @@ class StaticAgentManager:
                             ),
                         )
                         await self.procedural_store.create_version(
-                            "standalone",
+                            STANDALONE_ACCOUNT,
                             agent_id,
                             wf_id,
                             wf_cfg.procedural_guidance.graph,

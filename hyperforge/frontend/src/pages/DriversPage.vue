@@ -2,18 +2,29 @@
   <div class="drivers-page">
     <div class="page-header">
       <div class="page-header-left">
-        <h1 class="page-title">Sources</h1>
-        <span class="page-subtitle">Drivers shared across all agents</span>
+        <h1 class="page-title">Drivers & Data Connectors</h1>
+        <span class="page-subtitle">
+          Configured external backends (NucliaDB, Sync OAuth, MCP HTTP/Stdio, A2A, Google, Perplexity) referenced by workflow toolkits
+        </span>
       </div>
-      <button class="btn-primary" @click="openAdd">+ Add driver</button>
+      <div class="header-actions">
+        <button class="btn-primary" @click="openAdd">+ Add Driver</button>
+      </div>
+    </div>
+
+    <div v-if="actionError" class="error-banner">
+      <span>⚠ {{ actionError }}</span>
+      <button class="banner-dismiss" @click="actionError = null">✕</button>
     </div>
 
     <!-- Empty state -->
     <div v-if="workflowStore.allDrivers.length === 0" class="empty-state">
       <div class="empty-icon">⛁</div>
       <p>No drivers configured yet.</p>
-      <p class="empty-hint">Drivers provide data sources (search engines, databases, APIs) that agents can query.</p>
-      <button class="btn-primary" @click="openAdd">Add your first driver</button>
+      <p class="empty-hint">
+        Add a Knowledge Box, MCP server, A2A endpoint, or web search provider, then bind its identifier in a workflow Toolkit.
+      </p>
+      <button class="btn-primary" @click="openAdd">+ Add First Driver</button>
     </div>
 
     <!-- Drivers table -->
@@ -25,6 +36,7 @@
             <th>Identifier</th>
             <th>Provider</th>
             <th>Agent</th>
+            <th>Used By Toolkits</th>
             <th class="th-actions"></th>
           </tr>
         </thead>
@@ -41,9 +53,24 @@
               <span class="provider-badge">{{ d.provider }}</span>
             </td>
             <td class="td-agent"><code>{{ d.agentId }}</code></td>
+            <td class="td-usages">
+              <span
+                v-for="usage in usagesForDriver(d.agentId, d.identifier)"
+                :key="usage"
+                class="usage-chip"
+              >
+                {{ usage }}
+              </span>
+              <span
+                v-if="usagesForDriver(d.agentId, d.identifier).length === 0"
+                class="unused-hint"
+              >
+                unbound
+              </span>
+            </td>
             <td class="td-actions" @click.stop>
-              <button class="btn-edit" @click="openEdit(d)" title="Edit">✎</button>
-              <button class="btn-delete" @click="confirmDelete(d)" title="Delete">✕</button>
+              <button class="btn-edit" title="Edit" @click="openEdit(d)">✎</button>
+              <button class="btn-delete" title="Delete" @click="confirmDelete(d)">✕</button>
             </td>
           </tr>
         </tbody>
@@ -68,7 +95,9 @@
           (<code>{{ deleteTarget.identifier }}</code>) from agent
           <code>{{ deleteTarget.agentId }}</code>?
         </p>
-        <p class="modal-warn">Any agent config referencing this identifier will break.</p>
+        <p class="modal-warn">
+          Any workflow toolkit referencing <code>{{ deleteTarget.identifier }}</code> will fail until rebound.
+        </p>
         <div class="modal-actions">
           <button class="btn-ghost" @click="deleteTarget = null">Cancel</button>
           <button class="btn-danger" @click="doDelete">Remove</button>
@@ -86,288 +115,177 @@ import DriverEditPanel from '@/components/drivers/DriverEditPanel.vue'
 
 const workflowStore = useWorkflowStore()
 
-// ── Panel state ────────────────────────────────────────────────────────────
 const panelOpen = ref(false)
 const editingDriver = ref<DriverConfig | null>(null)
 const editingAgentId = ref<string>('')
+const actionError = ref<string | null>(null)
 
 function openAdd() {
   editingDriver.value = null
-  editingAgentId.value = workflowStore.activeAgentId ?? workflowStore.agentIds[0] ?? ''
+  editingAgentId.value = workflowStore.activeAgentId || workflowStore.agentIds[0] || 'default'
   panelOpen.value = true
 }
 
 function openEdit(d: DriverConfig & { agentId: string }) {
-  editingDriver.value = { ...d }
+  editingDriver.value = JSON.parse(JSON.stringify(d))
   editingAgentId.value = d.agentId
   panelOpen.value = true
 }
 
-function onSave(payload: { agentId: string; driver: DriverConfig; isNew: boolean }) {
-  if (payload.isNew) {
-    workflowStore.addDriver(payload.agentId, payload.driver)
-  } else {
-    workflowStore.updateDriver(payload.agentId, payload.driver.identifier, payload.driver)
+async function onSave(payload: { agentId: string; driver: DriverConfig; isNew: boolean }) {
+  actionError.value = null
+  try {
+    if (payload.isNew) {
+      await workflowStore.addDriver(payload.agentId, payload.driver)
+    } else {
+      await workflowStore.updateDriver(
+        payload.agentId,
+        payload.driver.identifier,
+        payload.driver,
+      )
+    }
+    if (workflowStore.resolvedMode === 'standalone') {
+      await workflowStore.save()
+    }
+    panelOpen.value = false
+  } catch (e: unknown) {
+    actionError.value = e instanceof Error ? e.message : String(e)
   }
-  panelOpen.value = false
-  workflowStore.save()
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────
+function usagesForDriver(agentId: string, identifier: string): string[] {
+  const agent = workflowStore.config[agentId]
+  if (!agent) return []
+  const refs: string[] = []
+  for (const [wfId, wf] of Object.entries(agent.workflows ?? {})) {
+    for (const tk of wf.toolkits ?? []) {
+      const src = tk.source
+      const srcs = Array.isArray(tk.sources) ? tk.sources : []
+      if (src === identifier || srcs.includes(identifier)) {
+        refs.push(`${wfId}/${tk.namespace || tk.toolkit}`)
+      }
+    }
+  }
+  return refs
+}
+
 const deleteTarget = ref<(DriverConfig & { agentId: string }) | null>(null)
 
 function confirmDelete(d: DriverConfig & { agentId: string }) {
   deleteTarget.value = d
 }
 
-function doDelete() {
+async function doDelete() {
   if (!deleteTarget.value) return
-  workflowStore.removeDriver(deleteTarget.value.agentId, deleteTarget.value.identifier)
-  deleteTarget.value = null
-  workflowStore.save()
+  actionError.value = null
+  try {
+    await workflowStore.removeDriver(
+      deleteTarget.value.agentId,
+      deleteTarget.value.identifier,
+    )
+    if (workflowStore.resolvedMode === 'standalone') {
+      await workflowStore.save()
+    }
+    deleteTarget.value = null
+  } catch (e: unknown) {
+    actionError.value = e instanceof Error ? e.message : String(e)
+  }
 }
 </script>
 
 <style scoped>
 .drivers-page {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
-  padding: 28px 32px;
-  gap: 24px;
-  background: #13131f;
-  position: relative;
+  display: flex; flex-direction: column; height: 100%;
+  overflow: hidden; padding: 24px 28px; gap: 20px; background: #11111d;
 }
-
 .page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0;
 }
+.page-header-left { display: flex; flex-direction: column; gap: 3px; }
+.page-title { margin: 0; font-size: 20px; font-weight: 700; color: #ededf8; }
+.page-subtitle { font-size: 12px; color: #787896; }
+.header-actions { display: flex; gap: 8px; }
 
-.page-header-left {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.error-banner {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; background: rgba(255, 85, 85, 0.12);
+  border: 1px solid rgba(255, 85, 85, 0.35); border-radius: 8px;
+  color: #ff8e8e; font-size: 12px;
 }
-
-.page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: #e0e0e0;
-}
-
-.page-subtitle {
-  font-size: 13px;
-  color: #666;
-}
+.banner-dismiss { background: none; border: none; color: #ff8e8e; cursor: pointer; }
 
 .btn-primary {
-  background: #7c5cfc;
-  border: none;
-  color: #fff;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s;
+  background: #7c5cfc; border: none; color: #fff; padding: 8px 16px;
+  border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .btn-primary:hover { background: #6a4de8; }
 
-/* Empty state */
 .empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  gap: 12px;
-  color: #555;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex: 1; gap: 12px; color: #666680;
 }
+.empty-icon { font-size: 48px; opacity: 0.4; }
+.empty-state p { margin: 0; font-size: 14px; text-align: center; }
+.empty-hint { color: #52526b; font-size: 12px !important; max-width: 420px; }
 
-.empty-icon { font-size: 56px; opacity: 0.4; }
-
-.empty-state p {
-  margin: 0;
-  font-size: 14px;
-  text-align: center;
-}
-
-.empty-hint { color: #444; font-size: 12px !important; max-width: 380px; }
-
-/* Table */
 .table-wrap {
-  flex: 1;
-  overflow-y: auto;
-  border: 1px solid #1e1e30;
-  border-radius: 10px;
+  flex: 1; overflow-y: auto; border: 1px solid #222238; border-radius: 10px;
 }
-
-.drivers-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
+.drivers-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .drivers-table th {
-  text-align: left;
-  padding: 10px 14px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #666;
-  background: #0e0e1c;
-  border-bottom: 1px solid #1e1e30;
-  position: sticky;
-  top: 0;
+  text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em; color: #787896;
+  background: #0d0d18; border-bottom: 1px solid #222238; position: sticky; top: 0;
 }
-
-.th-actions { width: 72px; }
-
+.th-actions { width: 80px; }
 .driver-row {
-  cursor: pointer;
-  border-bottom: 1px solid #1a1a2e;
-  transition: background 0.1s;
+  cursor: pointer; border-bottom: 1px solid #1a1a2c; transition: background 0.1s;
 }
-.driver-row:hover { background: #1a1a2e; }
-.driver-row:last-child { border-bottom: none; }
-
-.drivers-table td {
-  padding: 10px 14px;
-  color: #ccc;
-  vertical-align: middle;
+.driver-row:hover { background: #18182a; }
+.drivers-table td { padding: 10px 14px; color: #cfcfe2; vertical-align: middle; }
+.td-name { font-weight: 600; color: #ededf8; }
+.td-identifier code, .td-agent code {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 12px;
+  background: #1d1d32; padding: 2px 6px; border-radius: 4px; color: #b4b4d0;
 }
-
-.td-name { font-weight: 600; color: #e0e0e0; }
-
-.td-identifier code,
-.td-agent code {
-  font-family: monospace;
-  font-size: 12px;
-  background: #1e1e30;
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: #aaa;
-}
-
 .provider-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 99px;
-  background: #1e2a3a;
-  color: #5b9bd5;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: lowercase;
+  display: inline-block; padding: 2px 9px; border-radius: 99px;
+  background: #1b283c; color: #6cb0f5; font-size: 11px; font-weight: 600;
 }
-
-.td-actions {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  justify-content: flex-end;
+.td-usages { display: flex; flex-wrap: wrap; gap: 4px; }
+.usage-chip {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 11px;
+  background: rgba(124, 92, 252, 0.14); color: #b29eff;
+  padding: 2px 7px; border-radius: 99px;
 }
+.unused-hint { font-size: 11px; color: #52526b; font-style: italic; }
 
+.td-actions { display: flex; gap: 4px; justify-content: flex-end; }
 .btn-edit, .btn-delete {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 4px;
-  font-size: 14px;
-  transition: background 0.1s, color 0.1s;
-  line-height: 1;
+  background: none; border: none; cursor: pointer; padding: 4px 7px;
+  border-radius: 4px; font-size: 14px; color: #787896;
 }
+.btn-edit:hover { background: #252540; color: #fff; }
+.btn-delete:hover { background: rgba(255, 85, 85, 0.15); color: #ff6666; }
 
-.btn-edit { color: #666; }
-.btn-edit:hover { background: #252540; color: #bbb; }
-
-.btn-delete { color: #555; }
-.btn-delete:hover { background: rgba(255, 85, 85, 0.15); color: #ff5555; }
-
-/* Delete modal */
 .modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 200;
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62);
+  display: flex; align-items: center; justify-content: center; z-index: 200;
 }
-
 .modal {
-  background: #1a1a2e;
-  border: 1px solid #2a2a40;
-  border-radius: 12px;
-  padding: 24px;
-  width: 400px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  background: #18182c; border: 1px solid #2b2b46; border-radius: 12px;
+  padding: 24px; width: 420px; display: flex; flex-direction: column; gap: 12px;
 }
-
-.modal-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: #e0e0e0;
-}
-
-.modal-body {
-  margin: 0;
-  font-size: 13px;
-  color: #aaa;
-  line-height: 1.5;
-}
-
-.modal-body code, .modal-warn code {
-  font-family: monospace;
-  background: #252535;
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.modal-warn {
-  margin: 0;
-  font-size: 12px;
-  color: #ff9800;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  margin-top: 8px;
-}
-
+.modal-title { margin: 0; font-size: 16px; font-weight: 700; color: #ededf8; }
+.modal-body { margin: 0; font-size: 13px; color: #b4b4cc; line-height: 1.5; }
+.modal-warn { margin: 0; font-size: 12px; color: #f5a623; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
 .btn-ghost {
-  background: none;
-  border: 1px solid #333;
-  color: #aaa;
-  padding: 7px 14px;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: border-color 0.15s;
+  background: none; border: 1px solid #32324e; color: #b4b4cc;
+  padding: 7px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
 }
-.btn-ghost:hover { border-color: #666; }
-
 .btn-danger {
-  background: transparent;
-  border: 1px solid #ff5555;
-  color: #ff5555;
-  padding: 7px 14px;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s;
+  background: transparent; border: 1px solid #ff5555; color: #ff5555;
+  padding: 7px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
 }
-.btn-danger:hover { background: rgba(255, 85, 85, 0.12); }
 </style>

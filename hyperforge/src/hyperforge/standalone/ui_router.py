@@ -87,6 +87,8 @@ async def put_config(request: Request) -> dict[str, Any]:
 
     agent_manager = request.app.agent_manager
     agent_manager._config = new_config
+    if hasattr(agent_manager, "sync_procedural_from_config"):
+        await agent_manager.sync_procedural_from_config()
 
     settings = request.app._standalone_settings
     config_path = settings.agents_config
@@ -129,8 +131,17 @@ def _collect_model_defaults() -> list[str]:
         get_driver_agent_schemas,
         get_toolkit_schemas,
     )
+    from hyperforge.llm_config import llm_defaults
 
     seen: set[str] = set(_BASELINE_MODELS)
+    for model_id in (
+        llm_defaults.default,
+        llm_defaults.smart,
+        llm_defaults.fast,
+        llm_defaults.reasoning,
+    ):
+        if model_id:
+            seen.add(model_id)
 
     all_schemas = [
         *get_driver_agent_schemas().values(),

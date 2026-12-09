@@ -50,7 +50,7 @@
     <!-- Warning when no drivers exist -->
     <div v-if="availableDrivers.length === 0" class="no-drivers-warn">
       No drivers configured.
-      <RouterLink to="/sources" class="warn-link">Add one in Sources →</RouterLink>
+      <RouterLink to="/drivers" class="warn-link">Add one in Drivers →</RouterLink>
     </div>
   </div>
 </template>

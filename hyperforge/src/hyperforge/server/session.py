@@ -25,6 +25,7 @@ from hyperforge.db.agents import AgentManager
 from hyperforge.db.harness_storage import PostgresHarnessStorage
 from hyperforge.engine import State, get_state
 from hyperforge.errors import actionable_exception_group, exception_detail
+from hyperforge.harness_sdk import HarnessStorageProtocol
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -168,16 +169,18 @@ class SessionManager:
                 workflow_id=message.workflow_id,
             )
 
-            harness_storage = (
-                PostgresHarnessStorage(
-                    self.agent_manager.database,
-                    account=message.account,
-                    agent_id=message.agent_id,
-                )
-                if isinstance(self.agent_manager, AgentManager)
-                and message.session != "ephemeral"
-                else None
-            )
+            harness_storage: HarnessStorageProtocol | None = None
+            if message.session != "ephemeral":
+                if isinstance(self.agent_manager, AgentManager):
+                    harness_storage = PostgresHarnessStorage(
+                        self.agent_manager.database,
+                        account=message.account,
+                        agent_id=message.agent_id,
+                    )
+                elif hasattr(self.agent_manager, "get_harness_storage"):
+                    harness_storage = self.agent_manager.get_harness_storage(
+                        message.account, message.agent_id
+                    )
 
             audit_sink = getattr(self.agent_manager, "audit_store", None)
 
