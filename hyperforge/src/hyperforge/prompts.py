@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from hyperforge import PROMPT_ENVIRONMENT
 
 if TYPE_CHECKING:
-    from hyperforge.harness_sdk.skills import HarnessSkill
+    from hyperforge.harness_sdk.skills import AgentSkill
 
 
 class PromptArgument(BaseModel):
@@ -63,19 +63,18 @@ def prompt_config_to_skill(
     *,
     arguments: Mapping[str, Any] | None = None,
     preload: bool = False,
-) -> "HarnessSkill":
-    """Convert a stored `PromptConfig` into a `HarnessSkill`."""
-    from hyperforge.harness_sdk.skills import HarnessSkill
+) -> "AgentSkill":
+    """Convert a stored `PromptConfig` into an `AgentSkill`."""
+    from hyperforge.harness_sdk.skills import AgentSkill, slugify_skill_name
 
     instructions = (
         render_prompt_config(prompt_config, arguments)
         if arguments is not None
         else prompt_config.prompt
     )
-    skill_id = prompt_config.prompt_id or prompt_config.name
-    return HarnessSkill(
-        id=skill_id,
-        name=prompt_config.name,
+    skill_name = slugify_skill_name(prompt_config.prompt_id or prompt_config.name)
+    return AgentSkill(
+        name=skill_name,
         description=prompt_config.description or prompt_config.name,
         instructions=instructions,
         preload=preload,

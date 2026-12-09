@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from hyperforge.agent import Agent, AgentConfig
     from hyperforge.driver import Driver, DriverConfig
-    from hyperforge.harness_sdk.skills import HarnessSkill
+    from hyperforge.harness_sdk.skills import AgentSkill
     from hyperforge.harness_sdk.toolkits import (
         BaseToolkit,
         ToolkitConfig,
@@ -74,7 +74,7 @@ class ToolkitRegistry(BaseRegistry):
 
 @dataclass
 class SkillRegistry(BaseRegistry):
-    skill: Optional["HarnessSkill"] = None
+    skill: Optional["AgentSkill"] = None
 
 
 @dataclass
@@ -317,7 +317,7 @@ def load_skill_registration(
     target: Any,
     _context: Registry = GLOBAL_REGISTRY,
 ) -> Any:
-    from hyperforge.harness_sdk.skills import HarnessSkill
+    from hyperforge.harness_sdk.skills import AgentSkill
 
     skill_id = registration.id
     if skill_id is None:
@@ -325,16 +325,16 @@ def load_skill_registration(
     if skill_id in _context.skills:
         return
     resolved = resolve_dotted_name(target)
-    if isinstance(resolved, HarnessSkill):
+    if isinstance(resolved, AgentSkill):
         registration.skill = resolved
     elif callable(resolved):
         built = resolved()
-        if not isinstance(built, HarnessSkill):
-            raise TypeError(f"Skill factory for {skill_id!r} must return HarnessSkill")
+        if not isinstance(built, AgentSkill):
+            raise TypeError(f"Skill factory for {skill_id!r} must return AgentSkill")
         registration.skill = built
     else:
         raise TypeError(
-            f"Skill registration {skill_id!r} must be a HarnessSkill or callable"
+            f"Skill registration {skill_id!r} must be an AgentSkill or callable"
         )
     _context.skills[skill_id] = registration
 
@@ -375,7 +375,7 @@ def load_entry_point_plugins(
     include_builtins: bool = True,
 ) -> None:
     """Discover built-in and external drivers, toolkits, skills, and migrations."""
-    from hyperforge.harness_sdk.skills import HarnessSkill
+    from hyperforge.harness_sdk.skills import AgentSkill
 
     if include_builtins:
         load_builtin_toolkits(_context=_context)
@@ -389,12 +389,12 @@ def load_entry_point_plugins(
                 if group == "hyperforge.skills" and ep.name not in _context.skills:
                     skill_obj = (
                         loaded
-                        if isinstance(loaded, HarnessSkill)
+                        if isinstance(loaded, AgentSkill)
                         else loaded()
                         if callable(loaded)
                         else None
                     )
-                    if isinstance(skill_obj, HarnessSkill):
+                    if isinstance(skill_obj, AgentSkill):
                         _context.skills[ep.name] = SkillRegistry(
                             id=ep.name, skill=skill_obj
                         )
@@ -608,7 +608,7 @@ def get_toolkit_schemas(
     }
 
 
-def get_registered_skills(_context: Registry = GLOBAL_REGISTRY) -> List["HarnessSkill"]:
+def get_registered_skills(_context: Registry = GLOBAL_REGISTRY) -> List["AgentSkill"]:
     return [
         entry.skill for entry in _context.skills.values() if entry.skill is not None
     ]

@@ -10,7 +10,7 @@ from hyperforge.api.models import SkillID, StashRoles, ToolkitID
 from hyperforge.configure import validate_toolkit
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
-from hyperforge.harness_sdk import HarnessSkill, ToolkitConfig
+from hyperforge.harness_sdk import AgentSkill, ToolkitConfig
 from hyperforge.models import Rules
 from hyperforge.workflows import (
     WorkflowData,
@@ -395,7 +395,7 @@ async def delete_workflow_toolkit(
 async def add_agent_skill(
     request: Request,
     agent_id: str,
-    item: HarnessSkill,
+    item: AgentSkill,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -420,7 +420,7 @@ async def get_agent_skills(
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> List[HarnessSkill]:
+) -> List[AgentSkill]:
     agent_manager: AgentManager = request.app.agent_manager
     return await agent_manager.get_skills(account=x_stf_account, agent_id=agent_id)
 
@@ -436,7 +436,7 @@ async def patch_agent_skill(
     request: Request,
     agent_id: str,
     skill_id: str,
-    item: HarnessSkill,
+    item: AgentSkill,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],

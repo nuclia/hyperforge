@@ -8,10 +8,10 @@ from uuid import uuid4
 
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -257,11 +257,10 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
 
         return [perplexity_answer, perplexity_search]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="perplexity_search_guide",
-                name="Perplexity Web Search & Synthesis Guide",
+            AgentSkill(
+                name="perplexity-search-guide",
                 description="Choosing between raw web snippet search and grounded sonar-pro answers.",
                 instructions=(
                     "Prefer `{namespace_prefix}perplexity_search` when you want raw page "
@@ -269,7 +268,7 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                     "Use `{namespace_prefix}perplexity_answer` when you want Perplexity `sonar-pro` "
                     "to synthesize a multi-page web answer directly."
                 ),
-                recommended_tools=("perplexity_search", "perplexity_answer"),
+                allowed_tools=("perplexity_search", "perplexity_answer"),
             )
         ]
 

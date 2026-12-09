@@ -8,10 +8,10 @@ from hyperforge.harness.bridge import HarnessEventBridge
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
     AgentHarness,
+    AgentSkill,
     BaseToolkit,
     HarnessAuditProtocol,
     HarnessMessage,
-    HarnessSkill,
     HarnessStorageProtocol,
     NucliaChatCompletionsClient,
     NucliaModelClient,
@@ -192,13 +192,13 @@ class HarnessAgent:
             )
 
     def _collect_skills(
-        self, toolkit_skills: list[HarnessSkill], memory: QuestionMemory
-    ) -> list[HarnessSkill]:
-        by_id: dict[str, HarnessSkill] = {}
+        self, toolkit_skills: list[AgentSkill], memory: QuestionMemory
+    ) -> list[AgentSkill]:
+        by_name: dict[str, AgentSkill] = {}
         for registered in get_registered_skills():
-            by_id[registered.id] = registered
+            by_name[registered.name] = registered
         for toolkit_skill in toolkit_skills:
-            by_id[toolkit_skill.id] = toolkit_skill
+            by_name[toolkit_skill.name] = toolkit_skill
         if self.config.expose_prompts_as_skills:
             for prompt in self.config.prompts:
                 if prompt.prompt_id and prompt.prompt_id == self.config.prompt_id:
@@ -210,10 +210,10 @@ class HarnessAgent:
                     arguments=memory.arguments or None,
                     preload=False,
                 )
-                by_id[converted.id] = converted
+                by_name[converted.name] = converted
         for explicit in self.config.skills:
-            by_id[explicit.id] = explicit
-        return list(by_id.values())
+            by_name[explicit.name] = explicit
+        return list(by_name.values())
 
     def _build_system_prompt(self, memory: QuestionMemory) -> str:
         system_prompt = self.config.system_prompt

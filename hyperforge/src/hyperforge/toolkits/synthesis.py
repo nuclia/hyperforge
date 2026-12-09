@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -447,22 +447,21 @@ class SynthesisToolkit(BaseToolkit[SynthesisToolkitConfig]):
 
         return [synthesize_answer, generate_text, passthrough_contexts]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="synthesis_guide",
-                name="Grounded Synthesis & Citations",
+            AgentSkill(
+                name="synthesis-guide",
                 description="Synthesize multi-source contexts with verified footnote citations.",
                 instructions=(
                     "In Code Mode workflows, call `{namespace_prefix}synthesize_answer` "
                     "to produce a final answer with `citations=True`, and forward `answer`, "
                     "`citations`, and `is_answered` into `output({...})`."
                 ),
-                recommended_tools=("synthesize_answer", "generate_text"),
                 code_examples=(
                     "synth = {namespace_prefix}synthesize_answer(question=question, contexts=contexts, citations=True)\n"
                     'output({"answer": synth["answer"], "citations": synth["citations"], "contexts": contexts})',
                 ),
+                allowed_tools=("synthesize_answer", "generate_text"),
             )
         ]
 

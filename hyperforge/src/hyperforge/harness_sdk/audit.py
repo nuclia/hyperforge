@@ -840,14 +840,14 @@ class HarnessAuditObserver:
             return
 
         if etype == HarnessEventType.SKILLS_LOADED:
-            ids = [str(x) for x in (payload.get("ids") or [])]
+            names = [str(x) for x in (payload.get("names") or [])]
             await self._emit_decision(
                 decision_id=event.id,
                 decision_type="skill_load",
                 active_node=self._current_node,
                 action_name="load_skill",
-                action_arguments={"ids": ids},
-                observation_summary=", ".join(ids),
+                action_arguments={"names": names},
+                observation_summary=", ".join(names),
                 step_reward=0.0,
             )
             return

@@ -66,11 +66,14 @@ from .models import (
     HarnessToolCall,
 )
 from .skills import (
-    HarnessSkill,
+    AgentSkill,
     format_loaded_skill_payload,
     format_skill_instructions,
+    format_skill_resource_payload,
+    load_skills_from_directory,
     namespace_skill,
     render_skills_system_prompt,
+    slugify_skill_name,
 )
 from .storage import HarnessStorageProtocol, InMemoryHarnessStorage
 from .toolkits import (
@@ -153,7 +156,7 @@ __all__ = [
     "HarnessInboxItem",
     "HarnessMemory",
     "HarnessMessage",
-    "HarnessSkill",
+    "AgentSkill",
     "HarnessStorageProtocol",
     "HarnessTool",
     "HarnessToolCall",
@@ -188,10 +191,13 @@ __all__ = [
     "format_context",
     "format_loaded_skill_payload",
     "format_skill_instructions",
+    "format_skill_resource_payload",
+    "load_skills_from_directory",
     "make_context",
     "namespace_skill",
     "parse_workflow_output",
     "register_context",
+    "slugify_skill_name",
     "render_skills_system_prompt",
     "tool",
     "published_agent_to_tools",

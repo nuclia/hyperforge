@@ -9,10 +9,10 @@ from pydantic import BaseModel
 from hyperforge.codemode import RestrictedPythonTask, WorkerExecutionRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
+    AgentSkill,
     BaseToolkit,
     CodeModeDispatch,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     HarnessToolCall,
     InMemoryHarnessStorage,
@@ -23,6 +23,7 @@ from hyperforge.harness_sdk import (
     assemble_toolkits,
     create_codemode_tool,
     create_subagent_tool,
+    load_skills_from_directory,
     namespace_skill,
     tool,
 )
@@ -52,27 +53,75 @@ class StaticModel:
 
 
 def test_namespace_skill_preserves_json_braces_and_scopes_tools() -> None:
-    raw = HarnessSkill(
-        id="nucliadb_guide",
-        name="NucliaDB Guide",
+    raw = AgentSkill(
+        name="nucliadb-guide",
         description="Search {namespace} documents.",
         instructions=(
             'Call `{namespace_prefix}search` with JSON like {"filters": ["/l/topic/ai"]} '
             "on connector `{namespace}`."
         ),
-        recommended_tools=("search", "external__ping"),
-        code_examples=(
-            'res = {namespace_prefix}search(query="test")\noutput({"ok": res})',
-        ),
+        allowed_tools=("search", "external__ping"),
+        resources={
+            "references/examples.md": 'res = {namespace_prefix}search(query="test")',
+        },
+        code_examples=('res = {namespace_prefix}search(query="test")',),
     )
 
     scoped = namespace_skill(raw, "docs")
 
-    assert scoped.id == "docs__nucliadb_guide"
-    assert scoped.recommended_tools == ("docs__search", "external__ping")
+    assert scoped.name == "docs-nucliadb-guide"
+    assert scoped.allowed_tools == ("docs__search", "external__ping")
     assert "`docs__search`" in scoped.instructions
     assert '{"filters": ["/l/topic/ai"]}' in scoped.instructions
-    assert 'docs__search(query="test")' in scoped.code_examples[0]
+    assert 'docs__search(query="test")' in scoped.resources["references/examples.md"]
+    assert scoped.code_examples == ('res = docs__search(query="test")',)
+
+
+def test_agent_skill_markdown_and_directory_loading(tmp_path: Any) -> None:
+    skill_dir = tmp_path / "pdf-processing"
+    (skill_dir / "references").mkdir(parents=True)
+    (skill_dir / "assets").mkdir(parents=True)
+    (skill_dir / "scripts").mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: pdf-processing\n"
+        "description: Extract PDF text and fill forms.\n"
+        "license: Apache-2.0\n"
+        "compatibility: Requires Python 3.12+\n"
+        "metadata:\n"
+        "  author: example-org\n"
+        "  version: '1.0'\n"
+        "allowed-tools: extract_text fill_form\n"
+        "---\n\n"
+        "Use `extract_text` first, then consult `references/FORMS.md`.\n",
+        encoding="utf-8",
+    )
+    (skill_dir / "references" / "FORMS.md").write_text(
+        "# Form guide\n", encoding="utf-8"
+    )
+    (skill_dir / "assets" / "template.json").write_text(
+        '{"ok": true}\n', encoding="utf-8"
+    )
+    (skill_dir / "scripts" / "ignore.py").write_text("print('hi')\n", encoding="utf-8")
+
+    loaded = load_skills_from_directory(tmp_path)
+    assert len(loaded) == 1
+    skill = loaded[0]
+    assert skill.name == "pdf-processing"
+    assert skill.license == "Apache-2.0"
+    assert skill.compatibility == "Requires Python 3.12+"
+    assert skill.metadata == {"author": "example-org", "version": "1.0"}
+    assert skill.allowed_tools == ("extract_text", "fill_form")
+    assert sorted(skill.resources) == ["assets/template.json", "references/FORMS.md"]
+
+    reparsed = AgentSkill.from_markdown(skill.to_markdown(), resources=skill.resources)
+    assert reparsed == skill
+
+    minimal = AgentSkill.from_markdown(
+        "---\nname: skill-name\ndescription: Does a thing.\n---\n"
+    )
+    assert minimal.instructions == ""
+    assert AgentSkill.from_markdown(minimal.to_markdown()) == minimal
 
 
 def test_load_skill_tool_only_exposed_when_catalog_skills_exist() -> None:
@@ -83,9 +132,8 @@ def test_load_skill_tool_only_exposed_when_catalog_skills_exist() -> None:
         model="m",
         model_client=StaticModel(),
         skills=[
-            HarnessSkill(
-                id="rules",
-                name="Rules",
+            AgentSkill(
+                name="rules",
                 description="Always-on rules",
                 instructions="Follow policy.",
                 preload=True,
@@ -99,9 +147,8 @@ def test_load_skill_tool_only_exposed_when_catalog_skills_exist() -> None:
         model="m",
         model_client=StaticModel(),
         skills=[
-            HarnessSkill(
-                id="guide",
-                name="Guide",
+            AgentSkill(
+                name="guide",
                 description="On-demand guide",
                 instructions="Detailed steps.",
                 preload=False,
@@ -113,19 +160,19 @@ def test_load_skill_tool_only_exposed_when_catalog_skills_exist() -> None:
 
 
 @pytest.mark.asyncio
-async def test_load_skill_activates_lazy_recommended_tools_and_persists_across_reload() -> (
+async def test_load_skill_activates_lazy_allowed_tools_reads_resources_and_persists() -> (
     None
 ):
     @tool(description="Lazy search tool", lazy_load=True)
     async def docs__search(_context: ToolCallContext, value: QueryInput) -> QueryOutput:
         return QueryOutput(items=[f"hit:{value.query}"])
 
-    skill = HarnessSkill(
-        id="docs__guide",
-        name="Docs Guide",
+    skill = AgentSkill(
+        name="docs-guide",
         description="Use when searching docs.",
-        instructions="Always filter carefully.",
-        recommended_tools=("docs__search",),
+        instructions="Always filter carefully. See references/filters.md.",
+        allowed_tools=("docs__search",),
+        resources={"references/filters.md": "Use exact label filters."},
         code_examples=('output(docs__search(query="hi"))',),
         preload=False,
     )
@@ -138,7 +185,21 @@ async def test_load_skill_activates_lazy_recommended_tools_and_persists_across_r
                         HarnessToolCall(
                             id="c1",
                             name="load_skill",
-                            arguments={"skill_id": "docs__guide"},
+                            arguments={"name": "docs-guide"},
+                        )
+                    ]
+                )
+            ],
+            [
+                ModelDelta(
+                    tool_calls=[
+                        HarnessToolCall(
+                            id="c1b",
+                            name="load_skill",
+                            arguments={
+                                "name": "docs-guide",
+                                "resource_path": "references/filters.md",
+                            },
                         )
                     ]
                 )
@@ -173,9 +234,27 @@ async def test_load_skill_activates_lazy_recommended_tools_and_persists_across_r
     events = [event async for event in harness.run("Search rag")]
 
     assert events[-1].payload["text"] == "Found hit:rag"
-    assert harness.is_skill_loaded("docs__guide")
+    assert harness.is_skill_loaded("docs-guide")
     assert harness.is_tool_active("docs__search")
     assert any(event.type == HarnessEventType.SKILLS_LOADED for event in events)
+    load_events = [
+        event
+        for event in events
+        if event.type == HarnessEventType.TOOL_COMPLETED
+        and event.payload.get("call_id") == "c1"
+    ]
+    assert load_events[0].payload["result"]["value"]["code_examples"] == [
+        'output(docs__search(query="hi"))'
+    ]
+    resource_events = [
+        event
+        for event in events
+        if event.type == HarnessEventType.TOOL_COMPLETED
+        and event.payload.get("call_id") == "c1b"
+    ]
+    assert resource_events[0].payload["result"]["value"]["content"] == (
+        "Use exact label filters."
+    )
 
     resumed = AgentHarness(
         model="m",
@@ -186,7 +265,7 @@ async def test_load_skill_activates_lazy_recommended_tools_and_persists_across_r
         storage=storage,
     )
     await resumed.load(create=False)
-    assert resumed.is_skill_loaded("docs__guide")
+    assert resumed.is_skill_loaded("docs-guide")
     assert resumed.is_tool_active("docs__search")
 
 
@@ -215,14 +294,13 @@ async def test_toolkit_ingests_namespaced_tools_and_skills() -> None:
 
             return [lookup]
 
-        async def build_skills(self) -> Sequence[HarnessSkill]:
+        async def build_skills(self) -> Sequence[AgentSkill]:
             return [
-                HarnessSkill(
-                    id="playbook",
-                    name="Demo Playbook",
+                AgentSkill(
+                    name="playbook",
                     description="How to query {namespace}",
                     instructions="Prefer `{namespace_prefix}lookup`.",
-                    recommended_tools=("lookup",),
+                    allowed_tools=("lookup",),
                 )
             ]
 
@@ -232,8 +310,8 @@ async def test_toolkit_ingests_namespaced_tools_and_skills() -> None:
     assert tk.preloaded is True
     assert [item.name for item in tools] == ["crm__lookup"]
     assert tools[0].lazy_load is True
-    assert [item.id for item in skills] == ["crm__playbook"]
-    assert skills[0].recommended_tools == ("crm__lookup",)
+    assert [item.name for item in skills] == ["crm-playbook"]
+    assert skills[0].allowed_tools == ("crm__lookup",)
     assert "`crm__lookup`" in skills[0].instructions
 
     tk_no_skills = DemoToolkit(DemoToolkitConfig(namespace="erp", ingest_skills=False))

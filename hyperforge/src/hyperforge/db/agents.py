@@ -38,7 +38,7 @@ from hyperforge.harness.config import (
     HarnessAgentExportV2,
     _export_union_adapter,
 )
-from hyperforge.harness_sdk import SYSTEM_PROMPT, HarnessSkill, ToolkitConfig
+from hyperforge.harness_sdk import SYSTEM_PROMPT, AgentSkill, ToolkitConfig
 from hyperforge.llm_config import llm_defaults
 from hyperforge.models import MemoryConfig, NucliaDBMemoryConfig, Rules
 from hyperforge.procedural import GuidanceRuntimeSettings
@@ -164,7 +164,7 @@ agent_skills = sa.Table(
     sa.Column("name", sa.String, nullable=False),
     sa.Column("description", sa.String, nullable=False),
     sa.Column("instructions", sa.Text, nullable=False),
-    sa.Column("recommended_tools", JSONB, nullable=False, default=list),
+    sa.Column("allowed_tools", JSONB, nullable=False, default=list),
     sa.Column("code_examples", JSONB, nullable=False, default=list),
     sa.Column("preload", sa.Boolean, nullable=False, default=False),
     sa.Column("meta", JSONB, nullable=True),
@@ -877,19 +877,24 @@ class AgentManager:
     # Agent Skills CRUD
     # ------------------------------------------------------------------
 
-    async def add_skill(
-        self, *, account: str, agent_id: str, skill: HarnessSkill
-    ) -> str:
+    async def add_skill(self, *, account: str, agent_id: str, skill: AgentSkill) -> str:
+        meta_payload = {
+            "license": skill.license,
+            "compatibility": skill.compatibility,
+            "metadata": dict(skill.metadata),
+            "resources": dict(skill.resources),
+        }
         stmt = agent_skills.insert().values(
             account=account,
             agent_id=agent_id,
-            skill_id=skill.id,
+            skill_id=skill.name,
             name=skill.name,
             description=skill.description,
             instructions=skill.instructions,
-            recommended_tools=list(skill.recommended_tools),
+            allowed_tools=list(skill.allowed_tools),
             code_examples=list(skill.code_examples),
             preload=skill.preload,
+            meta=meta_payload,
         )
         res = await self.database.execute(stmt)
         return str(res)
@@ -900,8 +905,14 @@ class AgentManager:
         account: str,
         agent_id: str,
         skill_id: str,
-        skill: HarnessSkill,
+        skill: AgentSkill,
     ) -> None:
+        meta_payload = {
+            "license": skill.license,
+            "compatibility": skill.compatibility,
+            "metadata": dict(skill.metadata),
+            "resources": dict(skill.resources),
+        }
         stmt = (
             agent_skills.update()
             .where(
@@ -910,13 +921,14 @@ class AgentManager:
                 agent_skills.c.skill_id == skill_id,
             )
             .values(
-                skill_id=skill.id,
+                skill_id=skill.name,
                 name=skill.name,
                 description=skill.description,
                 instructions=skill.instructions,
-                recommended_tools=list(skill.recommended_tools),
+                allowed_tools=list(skill.allowed_tools),
                 code_examples=list(skill.code_examples),
                 preload=skill.preload,
+                meta=meta_payload,
             )
         )
         await self.database.execute(stmt)
@@ -929,7 +941,9 @@ class AgentManager:
         )
         await self.database.execute(stmt)
 
-    async def get_skills(self, account: str, agent_id: str) -> List[HarnessSkill]:
+    async def get_skills(self, account: str, agent_id: str) -> List[AgentSkill]:
+        from hyperforge.harness_sdk.skills import slugify_skill_name
+
         stmt = (
             agent_skills.select()
             .where(
@@ -939,18 +953,25 @@ class AgentManager:
             .order_by(agent_skills.c.created.asc())
         )
         rows = await self.database.fetch_all(stmt)
-        return [
-            HarnessSkill(
-                id=row["skill_id"],
-                name=row["name"],
-                description=row["description"],
-                instructions=row["instructions"],
-                recommended_tools=tuple(_decode_json_col(row["recommended_tools"], [])),
-                code_examples=tuple(_decode_json_col(row["code_examples"], [])),
-                preload=bool(row["preload"]),
+        result: list[AgentSkill] = []
+        for row in rows:
+            raw_meta = _decode_json_col(row["meta"], {})
+            meta_dict = raw_meta if isinstance(raw_meta, dict) else {}
+            result.append(
+                AgentSkill(
+                    name=slugify_skill_name(str(row["skill_id"] or row["name"])),
+                    description=row["description"],
+                    instructions=row["instructions"],
+                    license=meta_dict.get("license"),
+                    compatibility=meta_dict.get("compatibility"),
+                    metadata=meta_dict.get("metadata") or {},
+                    allowed_tools=tuple(_decode_json_col(row["allowed_tools"], [])),
+                    resources=meta_dict.get("resources") or {},
+                    code_examples=tuple(_decode_json_col(row["code_examples"], [])),
+                    preload=bool(row["preload"]),
+                )
             )
-            for row in rows
-        ]
+        return result
 
     # ------------------------------------------------------------------
     # Unified Runtime Config Loading
@@ -1038,11 +1059,15 @@ class AgentManager:
 
         harness_settings = dict(_decode_json_col(workflow_row["harness_config"], {}))
         enabled_skill_ids = set(harness_settings.pop("enabled_skills", []) or [])
-        skills_by_id: dict[str, HarnessSkill] = {s.id: s for s in stored_skills}
+        skills_by_name: dict[str, AgentSkill] = {s.name: s for s in stored_skills}
         for sid in enabled_skill_ids:
             reg_entry = GLOBAL_REGISTRY.skills.get(sid)
-            if reg_entry and reg_entry.skill is not None and sid not in skills_by_id:
-                skills_by_id[sid] = reg_entry.skill
+            if (
+                reg_entry
+                and reg_entry.skill is not None
+                and reg_entry.skill.name not in skills_by_name
+            ):
+                skills_by_name[reg_entry.skill.name] = reg_entry.skill
 
         execution_mode = workflow_row["execution_mode"] or "loop"
         model_id = str(harness_settings.pop("model", "") or "")
@@ -1078,7 +1103,7 @@ class AgentManager:
                 "workflow_code": workflow_row["workflow_code"],
                 "toolkits": toolkits,
                 "drivers": drivers,
-                "skills": list(skills_by_id.values()),
+                "skills": list(skills_by_name.values()),
                 "prompts": prompts,
                 "system_prompt": system_prompt,
                 "rules": merged_rules,

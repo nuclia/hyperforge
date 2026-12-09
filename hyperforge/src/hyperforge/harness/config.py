@@ -17,8 +17,8 @@ from hyperforge.configure import (
 from hyperforge.driver import DriverConfig
 from hyperforge.harness_sdk import (
     SYSTEM_PROMPT,
+    AgentSkill,
     CodeModeLimits,
-    HarnessSkill,
     ReasoningEffort,
     ToolkitConfig,
     UsageLimits,
@@ -36,7 +36,7 @@ class HarnessAgentConfig(BaseModel):
     workflow_code: str | None = None
     toolkits: list[ToolkitConfig] = Field(default_factory=list)
     drivers: list[DriverConfig] = Field(default_factory=list)
-    skills: list[HarnessSkill] = Field(default_factory=list)
+    skills: list[AgentSkill] = Field(default_factory=list)
     prompts: list[PromptConfig] = Field(default_factory=list)
     prompt_id: str | None = None
     expose_prompts_as_skills: bool = False
@@ -103,7 +103,7 @@ class HarnessAgentExportV2(BaseModel):
     version: Literal["2"] = Field(default="2")
     agent_config: HarnessAgentConfig | None = None
     agent_config_workflows: dict[str, HarnessAgentConfig] = Field(default_factory=dict)
-    skills: list[HarnessSkill] = Field(default_factory=list)
+    skills: list[AgentSkill] = Field(default_factory=list)
     prompts: list[PromptConfig] = Field(default_factory=list)
     timestamp: str = Field(
         default_factory=lambda: datetime.datetime.now(datetime.UTC).isoformat(

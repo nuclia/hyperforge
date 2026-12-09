@@ -8,10 +8,10 @@ from uuid import uuid4
 
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessContextType,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -617,11 +617,10 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
             get_images,
         ]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="nucliadb_search_guide",
-                name="NucliaDB Knowledge Box Retrieval Guide",
+            AgentSkill(
+                name="nucliadb-search-guide",
                 description=(
                     "Best practices for querying NucliaDB Knowledge Boxes, label filtering, "
                     "title lookups, and catalog search."
@@ -637,15 +636,15 @@ class NucliaDBToolkit(BaseToolkit[NucliaDBToolkitConfig]):
                     "4. Use `{namespace_prefix}catalog_search` with `/l/...` or `/icon/application/pdf` "
                     "filters when enumerating documents by metadata."
                 ),
-                recommended_tools=(
+                code_examples=(
+                    "batches = parallel([call({namespace_prefix}ask, question=q) for q in queries])\n"
+                    'contexts = [c for b in batches for c in b["contexts"]]',
+                ),
+                allowed_tools=(
                     "ask",
                     "ask_by_title",
                     "list_labels",
                     "catalog_search",
-                ),
-                code_examples=(
-                    "batches = parallel([call({namespace_prefix}ask, question=q) for q in queries])\n"
-                    'contexts = [c for b in batches for c in b["contexts"]]',
                 ),
             )
         ]
@@ -787,19 +786,18 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
             )
         )
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         base = list(await super().build_skills())
         base.append(
-            HarnessSkill(
-                id="nucliadb_sync_guide",
-                name="NucliaDB Sync ACL & OAuth Guide",
+            AgentSkill(
+                name="nucliadb-sync-guide",
                 description="Handling per-user OAuth authorization on synced NucliaDB resources.",
                 instructions=(
                     "Connector `{namespace}` enforces per-user OAuth ACL checks on synced "
                     "external documents. If zero authorized resources match after authentication, "
                     "inform the user that no accessible documents matched their permissions."
                 ),
-                recommended_tools=("ask", "find"),
+                allowed_tools=("ask", "find"),
             )
         )
         return base

@@ -13,7 +13,7 @@ from hyperforge.db import exceptions
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
     SYSTEM_PROMPT,
-    HarnessSkill,
+    AgentSkill,
     InMemoryAuditStore,
     InMemoryHarnessStorage,
     ToolkitConfig,
@@ -206,7 +206,7 @@ class StaticAgentManager:
         cfg = self._build_harness_config(self._get_agent(agent_id), workflow_id)
         return list(cfg.toolkits)
 
-    async def get_skills(self, account: str, agent_id: str) -> List[HarnessSkill]:
+    async def get_skills(self, account: str, agent_id: str) -> List[AgentSkill]:
         return list(self._get_agent(agent_id).skills)
 
     async def get_workflow(

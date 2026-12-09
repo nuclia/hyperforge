@@ -20,7 +20,7 @@ from hyperforge.configure import (
     get_toolkit_config_klass,
 )
 from hyperforge.driver import DriverConfig
-from hyperforge.harness_sdk import HarnessSkill, ToolkitConfig, UsageLimits
+from hyperforge.harness_sdk import AgentSkill, ToolkitConfig, UsageLimits
 from hyperforge.models import Rules
 from hyperforge.procedural import ProceduralGuidanceConfig
 from hyperforge.prompts import PromptConfig
@@ -76,7 +76,7 @@ class WorkflowConfig(BaseModel):
     model: Optional[str] = None
     system_prompt: Optional[str] = None
     toolkits: list[ToolkitConfig] = Field(default_factory=list)
-    skills: list[HarnessSkill] = Field(default_factory=list)
+    skills: list[AgentSkill] = Field(default_factory=list)
     workflow_code: Optional[str] = None
     feedback_enabled: bool = False
     codemode_enabled: bool = False
@@ -141,7 +141,7 @@ class StandAloneAgentConfig(BaseModel):
     rules: Rules = Field(default_factory=Rules)
     workflows: dict[str, WorkflowConfig] = Field(default_factory=dict)
     prompts: list[PromptConfig] = Field(default_factory=list)
-    skills: list[HarnessSkill] = Field(default_factory=list)
+    skills: list[AgentSkill] = Field(default_factory=list)
     mcp_auth: Optional[StandaloneMCPAuthConfig] = None
 
     @field_validator("drivers", mode="before")

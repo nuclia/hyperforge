@@ -106,7 +106,7 @@ async def test_all_builtin_and_connector_toolkits_register_with_bundled_skills()
         "external",
     }
     assert expected_toolkits.issubset(reg.toolkits.keys())
-    assert {"plan_and_execute", "citation_grounded_answer"}.issubset(reg.skills.keys())
+    assert {"plan-and-execute", "citation-grounded-answer"}.issubset(reg.skills.keys())
 
     # Complex connectors bundle skills; single-tool HTTP/Google connectors omit redundant skills
     skillful_connectors = [
@@ -121,7 +121,8 @@ async def test_all_builtin_and_connector_toolkits_register_with_bundled_skills()
     for instance in skillful_connectors:
         skills = await instance.get_skills()
         assert skills, f"{type(instance).__name__} should bundle skills"
-        assert all(s.id.startswith(f"{instance.namespace}__") for s in skills)
+        ns_prefix = (instance.namespace or "").replace("_", "-")
+        assert all(s.name.startswith(f"{ns_prefix}-") for s in skills)
 
     lightweight_connectors = [
         GoogleSearchToolkit(GoogleSearchToolkitConfig(namespace="gweb")),
@@ -376,10 +377,10 @@ async def test_mcp_toolkit_separates_tools_and_ingests_dynamic_skills_in_codemod
         assert "jira__search_issues" in tool_names
         assert "jira__get_mcp_prompt" in tool_names
 
-        skill_ids = {s.id for s in skills}
-        assert "jira__mcp_connector_guide" in skill_ids
-        assert "jira__prompt_triage_bug" in skill_ids
-        connector_skill = next(s for s in skills if s.id == "jira__mcp_connector_guide")
+        skill_names = {s.name for s in skills}
+        assert "jira-mcp-connector-guide" in skill_names
+        assert "jira-prompt-triage-bug" in skill_names
+        connector_skill = next(s for s in skills if s.name == "jira-mcp-connector-guide")
         assert "Always filter issues by project key." in connector_skill.instructions
 
         # Execute the MCP tool directly inside Code Mode with zero inner LLM loop!

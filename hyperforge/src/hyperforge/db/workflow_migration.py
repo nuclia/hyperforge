@@ -827,7 +827,7 @@ def transpile_stages_to_harness(
                 feedback_enabled = bool(ctx.get("enable_user_feedback", False))
                 max_turns = int(ctx.get("max_iterations") or 5) * 2
                 if ctx.get("planning_mode") == "plan_execute":
-                    enabled_skills.append("plan_and_execute")
+                    enabled_skills.append("plan-and-execute")
                 if ctx.get("extra_prompt"):
                     prompt_parts.append(str(ctx["extra_prompt"]))
                 for reg in ctx.get("registered_agents") or []:
@@ -868,7 +868,7 @@ def transpile_stages_to_harness(
             if gen.get("prompt"):
                 prompt_parts.append(str(gen["prompt"]))
             if gen.get("citations"):
-                enabled_skills.append("citation_grounded_answer")
+                enabled_skills.append("citation-grounded-answer")
 
         harness_cfg: dict[str, Any] = {
             "model": model_id,

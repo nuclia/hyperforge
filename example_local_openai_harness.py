@@ -26,9 +26,9 @@ from hyperforge.engine import get_state
 from hyperforge.harness import HarnessAgentConfig
 from hyperforge.harness_sdk import (
     AgentHarness,
+    AgentSkill,
     BaseToolkit,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     NucliaModelClient,
     OpenAIChatCompletionsClient,
@@ -52,7 +52,7 @@ from hyperforge_http import HTTPToolkit, HTTPToolkitConfig
 from pydantic import BaseModel, Field
 
 # ============================================================================
-# 1. Custom Toolkit Example (`BaseToolkit` + `@tool` + `HarnessSkill`)
+# 1. Custom Toolkit Example (`BaseToolkit` + `@tool` + `AgentSkill`)
 # ============================================================================
 
 
@@ -145,23 +145,22 @@ class OpsToolkit(BaseToolkit[OpsToolkitConfig]):
 
         return [lookup_service_slo, calculate_replicas]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="capacity_planning_guide",
-                name="Service SLO & Capacity Planning Playbook",
+            AgentSkill(
+                name="capacity-planning-guide",
                 description="How to check service SLOs and size replica counts for traffic spikes.",
                 instructions=(
                     "1. Call `{namespace_prefix}lookup_service_slo` to check the service's tier and on-call.\n"
                     "2. Call `{namespace_prefix}calculate_replicas` to compute replicas with headroom.\n"
                     "3. Summarize both the SLO targets and the replica recommendation clearly."
                 ),
-                recommended_tools=("lookup_service_slo", "calculate_replicas"),
                 code_examples=(
                     "slo = {namespace_prefix}lookup_service_slo(service='payments-api')\n"
                     "cap = {namespace_prefix}calculate_replicas(peak_rps=950, rps_per_replica=120, headroom_ratio=1.35)\n"
                     "output({'slo': slo, 'capacity': cap})",
                 ),
+                allowed_tools=("lookup_service_slo", "calculate_replicas"),
             )
         ]
 

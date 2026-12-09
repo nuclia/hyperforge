@@ -26,7 +26,7 @@ from hyperforge.harness_sdk import (
     HarnessEvent,
     HarnessEventType,
     HarnessMemory,
-    HarnessSkill,
+    AgentSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -78,14 +78,13 @@ class ExternalConnectorToolkit(BaseToolkit[ExternalToolkitConfig]):
 
         return [fetch_docs]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="connector_skill",
-                name="External Connector Guide",
+            AgentSkill(
+                name="connector-skill",
                 description="Guidance for querying {namespace}.",
                 instructions="Use `{namespace_prefix}fetch_docs` for factual lookups.",
-                recommended_tools=("fetch_docs",),
+                allowed_tools=("fetch_docs",),
                 preload=True,
             )
         ]
@@ -105,11 +104,10 @@ def test_entry_point_plugin_expansion_registers_toolkits_skills_and_migrations(
     class _RegisteredToolkit(ExternalConnectorToolkit):
         pass
 
-    @skill(id="global_triage")
-    def _build_skill() -> HarnessSkill:
-        return HarnessSkill(
-            id="global_triage",
-            name="Global Triage",
+    @skill(id="global-triage")
+    def _build_skill() -> AgentSkill:
+        return AgentSkill(
+            name="global-triage",
             description="Triage requests",
             instructions="Classify before acting.",
         )
@@ -120,12 +118,11 @@ def test_entry_point_plugin_expansion_registers_toolkits_skills_and_migrations(
 
     load_all_configurations(__name__, _context=local_registry)
     assert "ext_connector" in local_registry.toolkits
-    assert "global_triage" in local_registry.skills
+    assert "global-triage" in local_registry.skills
     assert "ext_legacy" in local_registry.migrations
 
-    ep_skill = HarnessSkill(
-        id="ep_skill",
-        name="Entry Point Skill",
+    ep_skill = AgentSkill(
+        name="ep-skill",
         description="Loaded from entry_points",
         instructions="Follow entry point rules.",
     )
@@ -184,7 +181,7 @@ def test_prompt_config_rendering_and_skill_conversion() -> None:
     converted = prompt_config_to_skill(
         jinja_prompt, arguments={"tenant": "Acme", "topic": "RAG"}, preload=True
     )
-    assert converted.id == "p-1"
+    assert converted.name == "p-1"
     assert converted.preload is True
     assert converted.instructions == "Assist tenant Acme with RAG."
 

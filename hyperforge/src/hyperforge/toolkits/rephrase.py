@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessEventType,
-    HarnessSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -266,11 +266,10 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
 
         return [rephrase_query, split_query]
 
-    async def build_skills(self) -> Sequence[HarnessSkill]:
+    async def build_skills(self) -> Sequence[AgentSkill]:
         return [
-            HarnessSkill(
-                id="query_decomposition_guide",
-                name="Query Rephrasing & Decomposition",
+            AgentSkill(
+                name="query-decomposition-guide",
                 description="When and how to clarify or split complex user questions before retrieval.",
                 instructions=(
                     "Use `{namespace_prefix}rephrase_query` when follow-up questions rely on "
@@ -278,11 +277,11 @@ class RephraseToolkit(BaseToolkit[RephraseToolkitConfig]):
                     "when a question compares multiple entities or combines independent sub-questions, "
                     "then retrieve evidence for each returned sub-question concurrently."
                 ),
-                recommended_tools=("rephrase_query", "split_query"),
                 code_examples=(
                     "prep = {namespace_prefix}split_query(question=question)\n"
                     'queries = prep["questions"]',
                 ),
+                allowed_tools=("rephrase_query", "split_query"),
             )
         ]
 

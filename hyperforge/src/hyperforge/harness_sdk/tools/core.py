@@ -61,7 +61,8 @@ class CallToolInput(BaseModel):
 
 
 class LoadSkillInput(BaseModel):
-    skill_id: str
+    name: str
+    resource_path: str | None = None
 
 
 class DictOutput(BaseModel):
@@ -148,13 +149,16 @@ async def call_tool(context: ToolCallContext, input_value: CallToolInput) -> Dic
 
 @tool(
     description=(
-        "Load detailed instructions and activate recommended tools for an available skill."
+        "Load a skill's instructions and activate its allowed lazy tools, "
+        "or read a bundled reference/asset file by providing `resource_path`."
     )
 )
 async def load_skill(
     context: ToolCallContext, input_value: LoadSkillInput
 ) -> DictOutput:
-    payload = await context.harness.load_skill(input_value.skill_id)
+    payload = await context.harness.load_skill(
+        input_value.name, resource_path=input_value.resource_path
+    )
     return DictOutput(value=payload)
 
 

@@ -196,7 +196,7 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             name TEXT NOT NULL,
             description TEXT NOT NULL,
             instructions TEXT NOT NULL,
-            recommended_tools TEXT NOT NULL DEFAULT '[]',
+            allowed_tools TEXT NOT NULL DEFAULT '[]',
             code_examples TEXT NOT NULL DEFAULT '[]',
             preload BOOLEAN NOT NULL DEFAULT 0,
             meta TEXT,
@@ -321,7 +321,7 @@ class TestWorkflowTranspiler:
         assert hc["model"] == "claude-sonnet-4"
         assert hc["feedback_enabled"] is True
         assert hc["usage_limits"] == {"max_turns": 8}
-        assert hc["enabled_skills"] == ["plan_and_execute", "citation_grounded_answer"]
+        assert hc["enabled_skills"] == ["plan-and-execute", "citation-grounded-answer"]
         assert "You are an enterprise assistant." in hc["system_prompt"]
         assert "Prefer concise SQL queries." in hc["system_prompt"]
         assert len(compiled["toolkits"]) == 3
@@ -788,7 +788,7 @@ class TestAlembicAndDatabaseMigration:
             assert wf_loop is not None
             assert wf_loop[0] == "loop"
             assert wf_loop[2] is None
-            assert "plan_and_execute" in json.loads(wf_loop[1])["enabled_skills"]
+            assert "plan-and-execute" in json.loads(wf_loop[1])["enabled_skills"]
 
             tk_rows = conn.execute(
                 text(
@@ -876,8 +876,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
             "/api/v2/agent/agent-1/skills",
             headers=headers,
             json={
-                "id": "domain_sop",
-                "name": "Domain SOP",
+                "name": "domain-sop",
                 "description": "Standard operating procedure",
                 "instructions": "Follow SOP step by step.",
                 "preload": True,
@@ -887,7 +886,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
 
         skills_resp = await client.get("/api/v2/agent/agent-1/skills", headers=headers)
         assert skills_resp.status_code == 200
-        assert [s["id"] for s in skills_resp.json()] == ["domain_sop"]
+        assert [s["name"] for s in skills_resp.json()] == ["domain-sop"]
 
         # Add toolkit via REST endpoint
         tk_resp = await client.post(
@@ -932,7 +931,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         assert isinstance(cfg, HarnessAgentConfig)
         assert cfg.execution_mode == "code"
         assert len(cfg.toolkits) == 1
-        assert any(s.id == "domain_sop" for s in cfg.skills)
+        assert any(s.name == "domain-sop" for s in cfg.skills)
 
         # Legacy 4-stage endpoints are removed in v2 (404)
         await manager.add_workflow(
@@ -987,7 +986,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     imported_v2 = await manager.get_agent_config("acc", "agent-imported-v2")
     assert imported_v2.execution_mode == "code"
     assert any(t.namespace == "kb_static" for t in imported_v2.toolkits)
-    assert any(s.id == "domain_sop" for s in imported_v2.skills)
+    assert any(s.name == "domain-sop" for s in imported_v2.skills)
     assert len(imported_v2.prompts) == 1
 
     # PostgresHarnessStorage round-trip on SQLite adapter

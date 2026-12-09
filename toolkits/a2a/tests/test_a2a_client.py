@@ -630,10 +630,10 @@ async def test_a2a_toolkit_executes_stream_steps_and_nested_feedback():
         "sales_partner__inventory_forecast",
     ]
     skills = await tk.get_skills()
-    assert [s.id for s in skills] == [
-        "sales_partner__a2a_connector_guide",
-        "sales_partner__skill_regional_sales",
-        "sales_partner__skill_inventory_forecast",
+    assert [s.name for s in skills] == [
+        "sales-partner-a2a-connector-guide",
+        "sales-partner-skill-regional-sales",
+        "sales-partner-skill-inventory-forecast",
     ]
 
     tool_obj = tools[0]
