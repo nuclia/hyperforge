@@ -164,8 +164,7 @@ agent_skills = sa.Table(
     sa.Column("name", sa.String, nullable=False),
     sa.Column("description", sa.String, nullable=False),
     sa.Column("instructions", sa.Text, nullable=False),
-    sa.Column("recommended_tools", JSONB, nullable=False, default=list),
-    sa.Column("code_examples", JSONB, nullable=False, default=list),
+    sa.Column("allowed_tools", JSONB, nullable=False, default=list),
     sa.Column("preload", sa.Boolean, nullable=False, default=False),
     sa.Column("meta", JSONB, nullable=True),
     sa.Column("created", sa.DateTime, default=sa.func.now()),
@@ -893,8 +892,7 @@ class AgentManager:
             name=skill.name,
             description=skill.description,
             instructions=skill.instructions,
-            recommended_tools=list(skill.allowed_tools),
-            code_examples=[],
+            allowed_tools=list(skill.allowed_tools),
             preload=skill.preload,
             meta=meta_payload,
         )
@@ -927,8 +925,7 @@ class AgentManager:
                 name=skill.name,
                 description=skill.description,
                 instructions=skill.instructions,
-                recommended_tools=list(skill.allowed_tools),
-                code_examples=[],
+                allowed_tools=list(skill.allowed_tools),
                 preload=skill.preload,
                 meta=meta_payload,
             )
@@ -967,7 +964,7 @@ class AgentManager:
                     license=meta_dict.get("license"),
                     compatibility=meta_dict.get("compatibility"),
                     metadata=meta_dict.get("metadata") or {},
-                    allowed_tools=tuple(_decode_json_col(row["recommended_tools"], [])),
+                    allowed_tools=tuple(_decode_json_col(row["allowed_tools"], [])),
                     resources=meta_dict.get("resources") or {},
                     preload=bool(row["preload"]),
                 )
