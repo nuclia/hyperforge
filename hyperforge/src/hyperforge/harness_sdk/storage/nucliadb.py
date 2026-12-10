@@ -5,7 +5,6 @@ import re
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from lru import LRU
 from nuclia.lib.kb import AsyncNucliaDBClient
 from nuclia.sdk.memory import AsyncNucliaMemory, Entry
 from nucliadb_models.conversation import (
@@ -41,7 +40,6 @@ CONVERSATION_KIND = "conversation"
 MEMORY_KIND = "memory"
 _SAFE_ID = re.compile(r"^[a-zA-Z0-9:_-]+$")
 _CATALOG_PAGE_SIZE = 200
-_CONVERSATION_CACHE_SIZE = 1024
 
 
 def _safe_id(value: str) -> str:
@@ -81,9 +79,9 @@ class NucliaDBHarnessStorage:
         # otherwise recall is a substring match over the scope's entries.
         self.semantic_recall = semantic_recall
         self.memory = AsyncNucliaMemory()
-        # Last known record per conversation, so `append_event` can bump
-        # `updated_datetime` without reading the resource back every time.
-        self._conversations: LRU = LRU(_CONVERSATION_CACHE_SIZE)
+        # Instances are per session, so this holds the few conversations it
+        # writes; `append_event` bumps `updated_datetime` without a read-back.
+        self._conversations: dict[str, HarnessConversation] = {}
 
     def _labelled(self, kind: str) -> UserMetadata:
         return UserMetadata(
