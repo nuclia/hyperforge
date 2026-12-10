@@ -235,6 +235,11 @@ async def test_codemode_propagates_tool_validation_errors() -> None:
             "total = 0\nfor i in range(1, 101):\n    total += i * i\noutput(total)",
             338350,
         ),
+        ("output(datetime.date(1976, 7, 4).strftime('%A'))", "Sunday"),
+        (
+            "output(datetime.datetime.strptime('2020-01-02', '%Y-%m-%d').day)",
+            2,
+        ),
     ],
 )
 async def test_codemode_supports_common_aggregation_patterns(
@@ -248,6 +253,29 @@ async def test_codemode_supports_common_aggregation_patterns(
     )
 
     assert result.value == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("output(", "Generated code execution failed: Line 1: SyntaxError"),
+        ("output(1 / 0)", r"Generated code execution failed \(ZeroDivisionError\)"),
+        ("import os", r"Generated code execution failed \(ImportError\)"),
+        (
+            "raise SyntaxError('leak')",
+            r"Generated code execution failed \(SyntaxError\)$",
+        ),
+    ],
+)
+async def test_codemode_reports_error_kind(code: str, expected: str) -> None:
+    harness = AgentHarness(model="test", model_client=UnusedModel())
+
+    with pytest.raises(RuntimeError, match=expected):
+        await codemode.execute(
+            ToolCallContext(harness=harness, name=codemode.name),
+            CodemodeInput(code=code).model_dump(),
+        )
 
 
 @pytest.mark.asyncio
