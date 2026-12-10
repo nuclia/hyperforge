@@ -27,7 +27,7 @@ function wsUrl(agentId: string, workflowId: string, sessionId: string): string {
   const host = window.location.host
   return (
     `${proto}://${host}/api/v2/agent/${encodeURIComponent(agentId)}` +
-    `/workflow/${encodeURIComponent(workflowId)}` +
+    (workflowId === 'default' ? '' : `/workflow/${encodeURIComponent(workflowId)}`) +
     `/session/${encodeURIComponent(sessionId)}/ws?keep_open=true`
   )
 }

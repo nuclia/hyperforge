@@ -930,7 +930,7 @@ async def test_v2_interaction_ndjson_websocket_and_mcp_end_to_end():
         {
             "demo": {
                 "title": "Demo v2 Agent",
-                "instructions": "Answer concisely.",
+                "system_prompt": "Answer concisely.",
                 "prompts": [
                     PromptConfig(
                         name="greet",
@@ -938,25 +938,23 @@ async def test_v2_interaction_ndjson_websocket_and_mcp_end_to_end():
                         prompt="Say hello to {person}",
                     ).model_dump()
                 ],
-                "workflows": {
-                    "default": {
-                        "name": "default_code",
-                        "description": "Deterministic static workflow",
-                        "execution_mode": "code",
-                        "toolkits": [
-                            {
-                                "toolkit": "static",
-                                "namespace": "docs",
-                                "context": "Hyperforge v2 live!",
-                            }
-                        ],
-                        "workflow_code": (
-                            "res = docs__get_static_context()\n"
-                            "txt = res['contexts'][0]['chunks'][0]['text']\n"
-                            "output({'answer': txt, 'contexts': res['contexts']})\n"
-                        ),
-                    }
+                "mcp": {
+                    "tool_name": "default_code",
+                    "description": "Deterministic static response",
                 },
+                "execution_mode": "code",
+                "toolkits": [
+                    {
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "context": "Hyperforge v2 live!",
+                    }
+                ],
+                "code": (
+                    "res = docs__get_static_context()\n"
+                    "txt = res['contexts'][0]['chunks'][0]['text']\n"
+                    "output({'answer': txt, 'contexts': res['contexts']})\n"
+                ),
             }
         }
     )
@@ -1150,23 +1148,18 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
         {
             "studio-agent": {
                 "title": "Studio Demo",
-                "workflows": {
-                    "default": {
-                        "name": "Default",
-                        "execution_mode": "code",
-                        "toolkits": [
-                            {
-                                "toolkit": "static",
-                                "namespace": "docs",
-                                "context": "Studio trace context chunk",
-                            }
-                        ],
-                        "workflow_code": (
-                            "res = docs__get_static_context()\n"
-                            "output({'answer': '42 from studio', 'contexts': res['contexts'], 'is_answered': True})\n"
-                        ),
+                "execution_mode": "code",
+                "toolkits": [
+                    {
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "context": "Studio trace context chunk",
                     }
-                },
+                ],
+                "code": (
+                    "res = docs__get_static_context()\n"
+                    "output({'answer': '42 from studio', 'contexts': res['contexts'], 'is_answered': True})\n"
+                ),
             }
         }
     )

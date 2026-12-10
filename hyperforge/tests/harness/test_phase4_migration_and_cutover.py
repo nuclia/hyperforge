@@ -45,7 +45,7 @@ from hyperforge.harness_sdk import (
 from hyperforge.models import MemoryConfig, Rules
 from hyperforge.prompts import PromptConfig
 from hyperforge.standalone.agent import StaticAgentManager
-from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
+from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.workflows import WorkflowInput
 
 # ---------------------------------------------------------------------------
@@ -1060,13 +1060,12 @@ async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy(
     GLOBAL_REGISTRY.clear()
     load_entry_point_plugins()
 
-    # 1) StaticAgentManager supports native Harness Code & Loop workflows
-    sa_cfg = StandAloneAgentConfig(
-        title="Unified Agent",
-        instructions="Follow instructions.",
-        workflows={
-            "native_code": WorkflowConfig(
-                name="Native Code",
+    # 1) StaticAgentManager supports native Harness Code & Loop agents.
+    static_mgr = StaticAgentManager(
+        {
+            "native_code": StandaloneAgentConfig(
+                title="Native Code",
+                system_prompt="Follow instructions.",
                 execution_mode="code",
                 toolkits=[
                     {
@@ -1075,14 +1074,14 @@ async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy(
                         "context": "Native Harness context payload",
                     }
                 ],
-                workflow_code=(
+                code=(
                     "res = docs__get_static_context()\n"
                     "text = res['contexts'][0]['chunks'][0]['text']\n"
                     "output({'answer': 'Answer: ' + text, 'contexts': res['contexts']})\n"
                 ),
             ),
-            "native_loop": WorkflowConfig(
-                name="Native Loop",
+            "native_loop": StandaloneAgentConfig(
+                title="Native Loop",
                 execution_mode="loop",
                 model="chatgpt-4.1",
                 toolkits=[
@@ -1093,17 +1092,12 @@ async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy(
                     }
                 ],
             ),
-        },
+        }
     )
-    static_mgr = StaticAgentManager({"my_agent": sa_cfg})
-    native_resolved = await static_mgr.get_agent_config(
-        "standalone", "my_agent", workflow_id="native_code"
-    )
+    native_resolved = await static_mgr.get_agent_config("standalone", "native_code")
     assert native_resolved.execution_mode == "code"
 
-    loop_resolved = await static_mgr.get_agent_config(
-        "standalone", "my_agent", workflow_id="native_loop"
-    )
+    loop_resolved = await static_mgr.get_agent_config("standalone", "native_loop")
     assert loop_resolved.execution_mode == "loop"
     assert loop_resolved.model == "chatgpt-4.1"
 

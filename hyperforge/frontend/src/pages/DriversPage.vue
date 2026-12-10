@@ -157,12 +157,15 @@ function usagesForDriver(agentId: string, identifier: string): string[] {
   const agent = workflowStore.config[agentId]
   if (!agent) return []
   const refs: string[] = []
-  for (const [wfId, wf] of Object.entries(agent.workflows ?? {})) {
-    for (const tk of wf.toolkits ?? []) {
+  const toolkitsByRun = agent.flatConfig
+    ? [[agentId, agent.flatConfig.toolkits] as const]
+    : Object.entries(agent.workflows).map(([id, config]) => [id, config.toolkits] as const)
+  for (const [id, toolkits] of toolkitsByRun) {
+    for (const tk of toolkits) {
       const src = tk.source
       const srcs = Array.isArray(tk.sources) ? tk.sources : []
       if (src === identifier || srcs.includes(identifier)) {
-        refs.push(`${wfId}/${tk.namespace || tk.toolkit}`)
+        refs.push(`${id}/${tk.namespace || tk.toolkit}`)
       }
     }
   }

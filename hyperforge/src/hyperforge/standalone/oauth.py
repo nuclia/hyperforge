@@ -10,8 +10,7 @@ from cryptography.hazmat.primitives.hashes import SHA256, SHA384, SHA512
 from starlette.authentication import AuthenticationError
 
 from hyperforge.standalone.config import (
-    FlatAgentConfig,
-    StandAloneAgentConfig,
+    StandaloneAgentConfig,
     StandaloneMCPAuthConfig,
 )
 from hyperforge.standalone.settings import StandaloneSettings
@@ -81,13 +80,10 @@ def get_enabled_mcp_auth(
     agents_cfg: dict[str, Any], agent_id: str
 ) -> StandaloneMCPAuthConfig | None:
     agent_config = agents_cfg.get(agent_id)
-    if isinstance(agent_config, FlatAgentConfig):
-        auth_config = agent_config.mcp.auth if agent_config.mcp is not None else None
-    elif isinstance(agent_config, StandAloneAgentConfig):
-        auth_config = agent_config.mcp_auth
-    else:
+    if not isinstance(agent_config, StandaloneAgentConfig) or agent_config.mcp is None:
         return None
 
+    auth_config = agent_config.mcp.auth
     if auth_config is None or not auth_config.enabled:
         return None
     return auth_config

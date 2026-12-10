@@ -99,10 +99,11 @@ An agent is exposed as one MCP tool when it has an `mcp` block with a
 `tool_name`. The block can also set `description`, `input_schema` (a JSON Schema
 object), and `auth`. Toolkit tools run inside the harness. Agents without an
 `mcp` block are still available through the normal agent interaction endpoints.
-Existing `workflows` configs continue to expose their configured workflows as
-MCP tools. A legacy agent must omit `workflows` and `instructions` when moving
-to the flat format; use `system_prompt` for the effective prompt and copy any
-existing `mcp_auth` settings into `mcp.auth` to preserve authentication.
+Standalone no longer accepts `workflows`, `instructions`, or `mcp_auth` at the
+agent level. Move the execution settings onto the agent, use `system_prompt`
+for the effective prompt, and move any existing `mcp_auth` settings into
+`mcp.auth`. Convert separately callable entries to separate agents.
+Use the agent-scoped session endpoint to run the agent.
 
 API and standalone applications expose their configured MCP limits through the
 typed `mcp_settings` property, without falling back to session-server settings.

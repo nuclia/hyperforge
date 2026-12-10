@@ -602,7 +602,7 @@ export async function* streamChatNdjson(
 ): AsyncGenerator<AragAnswer> {
   const url =
     `/api/v2/agent/${encodeURIComponent(agentId)}` +
-    `/workflow/${encodeURIComponent(workflowId)}` +
+    (workflowId === 'default' ? '' : `/workflow/${encodeURIComponent(workflowId)}`) +
     `/session/${encodeURIComponent(sessionId)}`
 
   const res = await fetch(url, {

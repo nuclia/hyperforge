@@ -43,7 +43,7 @@ pytestmark = pytest.mark.asyncio
 AGENT_ID = "test-agent"
 
 # Minimal agent config — no drivers, no real LLM calls needed since we mock get_state.
-# The "ask" workflow is exposed as an MCP tool so we can test list_tools / call_tool.
+# The agent opts in to MCP as the "ask" tool.
 
 
 @pytest.fixture
@@ -52,25 +52,20 @@ def local_agents_config(load_agents):
         {
             AGENT_ID: {
                 "title": "Test Agent",
-                "instructions": "A test agent.",
-                "workflows": {
-                    "default": {
-                        "name": "Default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    },
-                    "ask": {
-                        "name": "ask",
-                        "description": "Ask a question and get an answer.",
-                        "parameters": {
+                "system_prompt": "A test agent.",
+                "model": "chatgpt-4.1",
+                "mcp": {
+                    "tool_name": "ask",
+                    "description": "Ask a question and get an answer.",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {
                             "question": {
                                 "type": "string",
                                 "description": "The question to ask.",
                             }
                         },
                         "required": ["question"],
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
                     },
                 },
             }
@@ -314,7 +309,7 @@ async def test_standalone_health(standalone_client: AsyncClient):
 
 
 async def test_standalone_mcp_list_tools(standalone_http: str):
-    """MCP list_tools returns the workflows defined in the agent config."""
+    """MCP list_tools returns the single agent export."""
     mcp_url = f"http://{standalone_http}/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
 
     http_client = httpx.AsyncClient(timeout=30)
@@ -334,8 +329,7 @@ async def test_standalone_mcp_list_tools(standalone_http: str):
             result = await session.list_tools()
 
     tool_names = [t.name for t in result.tools]
-    assert "ask" in tool_names
-    assert "Default" in tool_names
+    assert tool_names == ["ask"]
 
     ask_tool = next(t for t in result.tools if t.name == "ask")
     assert ask_tool.description == "Ask a question and get an answer."
@@ -398,6 +392,7 @@ async def test_flat_agent_runs_as_one_opt_in_mcp_tool(load_agents, tmp_path):
     )
     settings = StandaloneSettings(
         agents_config=tmp_path / "agents.json",
+        static_folder=str(tmp_path / "static"),
         ui_admin_password=SecretStr("local-admin"),
     )
     app = StandaloneApplication(agents, settings)
@@ -434,6 +429,11 @@ async def test_flat_agent_runs_as_one_opt_in_mcp_tool(load_agents, tmp_path):
             response = await client.post(private_url, json={"question": "Hello"})
             assert response.status_code == 200
             assert "Hello local" in response.text
+            response = await client.post(
+                f"{base_url}/private/workflow/default/session/ephemeral",
+                json={"question": "Hello"},
+            )
+            assert response.status_code == 404
 
         async with AsyncClient(auth=("admin", "local-admin")) as client:
             config_url = f"http://127.0.0.1:{port}/api/v2/ui/config"
@@ -441,6 +441,10 @@ async def test_flat_agent_runs_as_one_opt_in_mcp_tool(load_agents, tmp_path):
             response.raise_for_status()
             config = response.json()
             assert config["public"]["code"] == code
+            response = await client.put(
+                config_url, json={"legacy": {"workflows": {"default": {}}}}
+            )
+            assert response.status_code == 422
             config["public"]["mcp"] = None
             response = await client.put(config_url, json=config)
             response.raise_for_status()

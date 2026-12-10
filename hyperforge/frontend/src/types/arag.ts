@@ -103,7 +103,6 @@ export interface AgentConfig {
   workflows: Record<string, WorkflowConfig>
   prompts: PromptConfig[]
   skills: HarnessSkill[]
-  mcp_auth?: Record<string, unknown> | null
   flatConfig?: FlatStandaloneAgentConfig
   mcpExportEnabled?: boolean
 }
@@ -118,7 +117,7 @@ export interface FlatStandaloneAgentConfig
   mcp?: { tool_name: string; description?: string | null; input_schema?: JsonSchema | null; auth?: Record<string, unknown> | null } | null
 }
 
-export type StandaloneConfigFile = Record<string, AgentConfig | FlatStandaloneAgentConfig>
+export type StandaloneConfigFile = Record<string, FlatStandaloneAgentConfig>
 
 // ── Schema registry (/api/v2/ui/schema & /api/v2/agent/{id}/schema) ───────
 

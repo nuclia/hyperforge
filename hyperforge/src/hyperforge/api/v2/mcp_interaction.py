@@ -50,8 +50,9 @@ from hyperforge.db.agents import AgentManager
 from hyperforge.interaction import AnswerOperation, Provider
 from hyperforge.prompts import PromptConfig
 from hyperforge.pubsub import UserToAgentInteraction
-from hyperforge.standalone.config import FlatAgentConfig
+from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.standalone.oauth import force_https_metadata, get_enabled_mcp_auth
+from hyperforge.standalone.settings import StandaloneSettings
 from hyperforge.workflows import WorkflowData, default_workflow_parameters
 
 if TYPE_CHECKING:
@@ -86,13 +87,14 @@ async def list_tools(workflows: list[WorkflowData]) -> list[Tool]:
     ]
 
 
-def get_flat_mcp_tool(app: "MCPApplication", agent_id: str) -> Tool | None:
-    agent = app._agents_cfg.get(agent_id)
-    if not isinstance(agent, FlatAgentConfig):
+def get_standalone_mcp_tool(app: "MCPApplication", agent_id: str) -> Tool | None:
+    if not isinstance(app.mcp_settings, StandaloneSettings):
         return None
-    export = agent.mcp
-    if export is None:
+
+    agent = app._agents_cfg.get(agent_id)
+    if not isinstance(agent, StandaloneAgentConfig) or agent.mcp is None:
         raise HTTPException(status_code=404, detail="MCP is not enabled for this agent")
+    export = agent.mcp
     return Tool(
         name=export.tool_name,
         description=export.description
@@ -350,9 +352,15 @@ async def _create_mcp_server(
     runtime_settings = app.mcp_settings
 
     agent_manager: AgentManager = request.app.agent_manager
-    exported_tool = get_flat_mcp_tool(app, agent_id)
+    exported_tool = get_standalone_mcp_tool(app, agent_id)
+
+    async def load_hosted_workflows() -> list[WorkflowData]:
+        if exported_tool is not None:
+            return []
+        return await agent_manager.workflows_list(account=account, agent_id=agent_id)
+
     workflows, agent_config, prompts = await asyncio.gather(
-        agent_manager.workflows_list(account=account, agent_id=agent_id),
+        load_hosted_workflows(),
         agent_manager.get_agent_config_basic(account=account, agent_id=agent_id),
         agent_manager.get_prompts(account=account, agent_id=agent_id),
     )
@@ -490,7 +498,7 @@ async def mcp_interaction_protected_resource_metadata(
     See https://datatracker.ietf.org/doc/html/rfc9728 for details on the OAuth-protected resource metadata format and discovery process.
     """
     app: "HTTPApplication" = request.app
-    get_flat_mcp_tool(app, agent_id)
+    get_standalone_mcp_tool(app, agent_id)
     mcp_url = request.url_for(
         "interaction_mcp_handler", agent_id=agent_id, session=session
     )
@@ -536,7 +544,7 @@ async def interaction_mcp_handler(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     app: HTTPApplication = request.app
-    get_flat_mcp_tool(app, agent_id)
+    get_standalone_mcp_tool(app, agent_id)
     if request.method in {"GET", "DELETE"} and not request.headers.get(
         "mcp-session-id"
     ):
