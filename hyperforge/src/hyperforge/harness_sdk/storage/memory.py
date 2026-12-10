@@ -88,5 +88,7 @@ class InMemoryHarnessStorage:
         ]
         return [memory.model_copy(deep=True) for memory in values[-max(1, limit) :]]
 
-    async def forget(self, memory_id: str) -> None:
-        self.memories.pop(memory_id, None)
+    async def forget(self, memory_id: str, *, scope: str) -> None:
+        memory = self.memories.get(memory_id)
+        if memory is not None and memory.scope == scope:
+            del self.memories[memory_id]

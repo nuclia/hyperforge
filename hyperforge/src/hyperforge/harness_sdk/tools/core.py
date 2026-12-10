@@ -23,6 +23,7 @@ class RecallInput(BaseModel):
 
 class ForgetInput(BaseModel):
     id: str
+    scope: str = "user_project"
 
 
 class SpawnAgentInput(BaseModel):
@@ -192,7 +193,7 @@ async def recall(context: ToolCallContext, input_value: RecallInput) -> ListOutp
 @tool()
 async def forget(context: ToolCallContext, input_value: ForgetInput) -> DictOutput:
     harness = context.harness
-    await harness.storage.forget(input_value.id)
+    await harness.storage.forget(input_value.id, scope=input_value.scope)
     await harness.emit(HarnessEventType.MEMORY_FORGOTTEN, {"id": input_value.id})
     return DictOutput(value={"id": input_value.id})
 

@@ -254,13 +254,14 @@ async def delete_harness_memory(
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+    scope: Annotated[str, Query(min_length=1)],
 ) -> dict[str, str]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
     storage = _resolve_harness_storage(request, x_stf_account, agent_id)
     if storage is None:
         raise HTTPException(status_code=501, detail="Harness storage not available")
-    await storage.forget(memory_id)
+    await storage.forget(memory_id, scope=scope)
     return {"status": "deleted", "id": memory_id}
 
 

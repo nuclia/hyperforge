@@ -122,6 +122,6 @@ async def test_memories_roundtrip(storage: NucliaDBHarnessStorage) -> None:
     other_namespace = NucliaDBHarnessStorage(storage.db, namespace="other")
     assert await other_namespace.list_memories() == []
 
-    await storage.forget(likes.id)
-    await storage.forget("missing")
+    await storage.forget(likes.id, scope="user_project")
+    await storage.forget("missing", scope="user_project")
     assert await storage.recall(scope="user_project", query="") == [tooling]

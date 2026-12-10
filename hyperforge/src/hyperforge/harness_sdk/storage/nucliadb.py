@@ -274,13 +274,10 @@ class NucliaDBHarnessStorage:
         values.sort(key=lambda item: item.created_datetime)
         return values[-max(1, limit) :]
 
-    async def forget(self, memory_id: str) -> None:
-        # The protocol only gives us the id, so fan out over every scope.
-        # Forgetting a missing entry is a no-op.
-        for session in await self._memory_sessions():
-            await self.memory.forget_entry(
-                session_id=session, entry_id=memory_id, ndb=self.db
-            )
+    async def forget(self, memory_id: str, *, scope: str) -> None:
+        await self.memory.forget_entry(
+            session_id=self._memory_session(scope), entry_id=memory_id, ndb=self.db
+        )
 
     async def _memory_sessions(self) -> list[str]:
         sessions: list[str] = []

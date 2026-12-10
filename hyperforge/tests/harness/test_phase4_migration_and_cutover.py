@@ -1043,7 +1043,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     )
     recalled = await storage.recall(scope="/agent", query="Python")
     assert len(recalled) == 1
-    await storage.forget("m1")
+    await storage.forget("m1", scope="/agent")
     assert await storage.recall(scope="/agent", query="Python") == []
 
     await db.disconnect()

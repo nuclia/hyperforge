@@ -177,7 +177,7 @@
             </div>
             <div class="mem-text">{{ m.text }}</div>
           </div>
-          <button class="del-btn" title="Forget memory" @click="onDeleteMemory(m.id)">✕</button>
+          <button class="del-btn" title="Forget memory" @click="onDeleteMemory(m.id, m.scope)">✕</button>
         </div>
       </section>
     </div>
@@ -413,10 +413,10 @@ async function onAddMemory() {
   }
 }
 
-async function onDeleteMemory(memoryId: string) {
+async function onDeleteMemory(memoryId: string, scope: string) {
   if (!workflowStore.activeAgentId) return
   try {
-    await deleteHarnessMemory(workflowStore.activeAgentId, memoryId)
+    await deleteHarnessMemory(workflowStore.activeAgentId, memoryId, scope)
     await loadMemories()
   } catch (e: unknown) {
     banner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }

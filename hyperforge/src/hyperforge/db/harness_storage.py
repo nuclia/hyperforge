@@ -325,11 +325,12 @@ class PostgresHarnessStorage:
             for row in reversed(rows)
         ]
 
-    async def forget(self, memory_id: str) -> None:
+    async def forget(self, memory_id: str, *, scope: str) -> None:
         statement = harness_memories.delete().where(
             harness_memories.c.account == self.account,
             harness_memories.c.agent_id == self.agent_id,
             harness_memories.c.id == memory_id,
+            harness_memories.c.scope == scope,
         )
         await self.database.execute(statement)
 

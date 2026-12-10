@@ -387,5 +387,5 @@ async def test_postgres_harness_storage_enforces_tenant_scope_and_roundtrips() -
     await storage_a.remember(mem)
     assert len(await storage_a.recall(scope="user", query="tables")) == 1
     assert await storage_b.recall(scope="user", query="tables") == []
-    await storage_a.forget("m-1")
+    await storage_a.forget("m-1", scope="user")
     assert await storage_a.recall(scope="user", query="tables") == []

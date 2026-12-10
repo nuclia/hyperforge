@@ -571,9 +571,11 @@ export async function createHarnessMemory(
 export async function deleteHarnessMemory(
   agentId: string,
   memoryId: string,
+  scope: string,
 ): Promise<void> {
+  const qs = new URLSearchParams({ scope }).toString()
   await apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/harness/memories/${encodeURIComponent(memoryId)}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/harness/memories/${encodeURIComponent(memoryId)}?${qs}`,
     { method: 'DELETE' },
   )
 }
