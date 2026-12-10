@@ -26,7 +26,7 @@ from hyperforge.api.models import StashRoles
 from hyperforge.api.v2.router import router as v2_router
 from hyperforge.configure import GLOBAL_REGISTRY, load_entry_point_plugins
 from hyperforge.db.agents import AgentManager
-from hyperforge.db.harness_storage import PostgresHarnessStorage
+from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarnessStorage
 from hyperforge.db.settings import DataManagerSettings
 from hyperforge.db.workflow_migration import (
     migrate_database_workflows_to_harness,
@@ -1038,13 +1038,14 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     loaded_events = [item async for item in storage.iter_events("conv-1")]
     assert len(loaded_events) == 1
     assert loaded_events[0].id == "ev-1"
-    await storage.remember(
+    memory = PostgresHarnessMemory(db, account="acc", agent_id="agent-1")  # type: ignore[arg-type]
+    await memory.remember(
         HarnessMemory(id="m1", scope="/agent", text="User likes Python")
     )
-    recalled = await storage.recall(scope="/agent", query="Python")
+    recalled = await memory.recall(scope="/agent", query="Python")
     assert len(recalled) == 1
-    await storage.forget("m1")
-    assert await storage.recall(scope="/agent", query="Python") == []
+    await memory.forget("m1", scope="/agent")
+    assert await memory.recall(scope="/agent", query="Python") == []
 
     await db.disconnect()
 

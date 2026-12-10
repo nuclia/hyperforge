@@ -1135,7 +1135,8 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
 
     assert (
         await client.delete(
-            f"/api/v2/agent/agent-1/harness/memories/{mem_id}", headers=HEADERS
+            f"/api/v2/agent/agent-1/harness/memories/{mem_id}?scope=global",
+            headers=HEADERS,
         )
     ).status_code == 200
     assert (

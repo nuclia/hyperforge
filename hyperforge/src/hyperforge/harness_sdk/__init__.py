@@ -49,6 +49,11 @@ from .harness import (
     LLMCallError,
     create_agent,
 )
+from .memory import (
+    HarnessMemoryProtocol,
+    InMemoryHarnessMemory,
+    NucliaDBHarnessMemory,
+)
 from .models import (
     HarnessContextReference,
     HarnessContextType,
@@ -70,7 +75,11 @@ from .skills import (
     render_skills_system_prompt,
     slugify_skill_name,
 )
-from .storage import HarnessStorageProtocol, InMemoryHarnessStorage
+from .storage import (
+    HarnessStorageProtocol,
+    InMemoryHarnessStorage,
+    NucliaDBHarnessStorage,
+)
 from .toolkits import (
     BaseToolkit,
     ToolkitConfig,
@@ -152,13 +161,17 @@ __all__ = [
     "HarnessMemory",
     "HarnessMessage",
     "AgentSkill",
+    "HarnessMemoryProtocol",
     "HarnessStorageProtocol",
     "HarnessTool",
     "HarnessToolCall",
     "HarnessUsage",
     "aggregate_external_usage",
     "InMemoryDecisionCacheStorage",
+    "InMemoryHarnessMemory",
     "InMemoryHarnessStorage",
+    "NucliaDBHarnessMemory",
+    "NucliaDBHarnessStorage",
     "LLMCallError",
     "ModelClient",
     "ModelDelta",

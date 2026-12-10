@@ -240,6 +240,25 @@ class PostgresHarnessStorage:
                 payload=_decode_json_column(row["payload"], {}),
             )
 
+
+class PostgresHarnessMemory:
+    """Durable, tenant-scoped `HarnessMemoryProtocol` backed by PostgreSQL."""
+
+    def __init__(
+        self,
+        database: databases.Database,
+        *,
+        account: str,
+        agent_id: str,
+    ) -> None:
+        if not account.strip():
+            raise ValueError("account must not be blank")
+        if not agent_id.strip():
+            raise ValueError("agent_id must not be blank")
+        self.database = database
+        self.account = account
+        self.agent_id = agent_id
+
     async def remember(self, memory: HarnessMemory) -> None:
         statement = harness_memories.insert().values(
             account=self.account,
@@ -257,7 +276,7 @@ class PostgresHarnessStorage:
         *,
         scope: str,
         query: str,
-        limit: int = 20,
+        limit: int = 4,
     ) -> list[HarnessMemory]:
         effective_limit = max(1, limit)
         needle = query.strip()
@@ -325,16 +344,18 @@ class PostgresHarnessStorage:
             for row in reversed(rows)
         ]
 
-    async def forget(self, memory_id: str) -> None:
+    async def forget(self, memory_id: str, *, scope: str) -> None:
         statement = harness_memories.delete().where(
             harness_memories.c.account == self.account,
             harness_memories.c.agent_id == self.agent_id,
             harness_memories.c.id == memory_id,
+            harness_memories.c.scope == scope,
         )
         await self.database.execute(statement)
 
 
 __all__ = [
+    "PostgresHarnessMemory",
     "PostgresHarnessStorage",
     "harness_conversations",
     "harness_events",
