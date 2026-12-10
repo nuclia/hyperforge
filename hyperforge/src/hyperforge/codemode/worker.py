@@ -52,6 +52,41 @@ BLOCKED_EXCEPTIONS = {
     "SystemExit",
 }
 REDACTED_EXECUTION_ERROR = "Generated code execution failed"
+# Approved modules import these lazily from C code (e.g. date.strftime -> time),
+# which resolves __import__ through the sandbox builtins. Generated code cannot
+# reference __import__ directly because RestrictedPython rejects dunder names.
+INTERNAL_IMPORTS = frozenset({"time", "_strptime"})
+
+
+class _OutputDeliveryFailed(RuntimeError):
+    pass
+
+
+def internal_import(
+    name: str,
+    globals: Any = None,
+    locals: Any = None,
+    fromlist: Any = (),
+    level: int = 0,
+) -> Any:
+    if level != 0 or name not in INTERNAL_IMPORTS:
+        raise ImportError(f"Import of {name!r} is unavailable")
+    return __import__(name, globals, locals, fromlist, level)
+
+
+def redacted_error(exc: BaseException, *, compiling: bool = False) -> str:
+    """Describe a generated-code failure without exposing runtime data.
+
+    Compile errors only reflect the submitted source, so their message is kept.
+    Runtime messages may contain tool results and are reduced to the builtin type.
+    """
+    if compiling and isinstance(exc, SyntaxError):
+        detail = exc.msg if isinstance(exc.msg, str) else "; ".join(exc.msg)
+        return f"{REDACTED_EXECUTION_ERROR}: {detail}"
+    exc_type = type(exc)
+    if exc_type.__module__ == "builtins":
+        return f"{REDACTED_EXECUTION_ERROR} ({exc_type.__name__})"
+    return REDACTED_EXECUTION_ERROR
 
 
 def guarded_module_attribute(obj: Any, name: str) -> Any:
@@ -168,6 +203,7 @@ class PythonAgentWorker:
         self._output_attempted = False
         self._output_send_failed = False
         self._callable_names.clear()
+        compiling = False
         try:
             _harden_process(max_memory_bytes)
             for agent, functions in function_names.items():
@@ -180,7 +216,9 @@ class PythonAgentWorker:
                         self._callable_names[id(stub)] = function
                         self.functions_agent_id[function] = [agent]
 
+            compiling = True
             byte_code = compile_restricted(code, filename="<inline code>", mode="exec")
+            compiling = False
             harness_globals: Dict[str, Any] = {}
             if self._harness_functions:
                 existing_ctx = global_vars.get("workflow_context")
@@ -217,6 +255,7 @@ class PythonAgentWorker:
                         "reversed": reversed,
                         "iter": iter,
                         "next": next,
+                        "__import__": internal_import,
                         **{value.__name__: value for value in SAFE_BUILTIN_TYPES},
                     },
                     "_getitem_": lambda obj, index: obj[index],
@@ -242,9 +281,11 @@ class PythonAgentWorker:
                 global_vars["pdb"] = __import__("pdb")
             exec(byte_code, global_vars, local_vars)
             if self._output_attempted and self._output_send_failed:
-                raise RuntimeError(REDACTED_EXECUTION_ERROR)
+                raise _OutputDeliveryFailed(REDACTED_EXECUTION_ERROR)
         except BaseException as exc:
-            error = REDACTED_EXECUTION_ERROR if redact_errors else str(exc)
+            error = (
+                redacted_error(exc, compiling=compiling) if redact_errors else str(exc)
+            )
             task = RestrictedPythonTask(
                 function="_error",
                 agent="_controller",
