@@ -97,9 +97,9 @@ configurations retain their IDs and settings. For code execution, the request
 and response field is `code`.
 
 `POST /api/v2/agent/{agent_id}/session/{session}` runs the `default`
-configuration. Add `/configurations/{config_id}` before `/session` to run a
-named one. The hosted MCP endpoint exposes the agent's saved configurations;
-existing tool names are stable.
+configuration. Pass `?config_id=...` on the agent-scoped HTTP or WebSocket
+session URL to run a named one. The hosted MCP endpoint exposes the agent's
+saved configurations; existing tool names are stable.
 
 For an existing hosted database, apply the schema migration before starting
 the updated services. It renames configuration tables and identifiers in

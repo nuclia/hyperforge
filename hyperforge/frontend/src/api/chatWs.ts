@@ -25,10 +25,11 @@ export interface ChatSocket {
 function wsUrl(agentId: string, configurationId: string, sessionId: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
   const host = window.location.host
+  const query = new URLSearchParams({ keep_open: 'true' })
+  if (configurationId !== 'default') query.set('config_id', configurationId)
   return (
     `${proto}://${host}/api/v2/agent/${encodeURIComponent(agentId)}` +
-    (configurationId === 'default' ? '' : `/configurations/${encodeURIComponent(configurationId)}`) +
-    `/session/${encodeURIComponent(sessionId)}/ws?keep_open=true`
+    `/session/${encodeURIComponent(sessionId)}/ws?${query}`
   )
 }
 

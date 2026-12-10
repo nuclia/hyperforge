@@ -1076,6 +1076,13 @@ async def test_v2_openapi_schema_extraction(tmp_path: Path, monkeypatch):
         "/agent/{agent_id}/configurations/{config_id}/procedural-graph",
         "/agent/{agent_id}/configurations/{config_id}/audit/episodes",
     }.issubset(paths)
+    assert "/agent/{agent_id}/configurations/{config_id}/session/{session}" not in paths
+    assert any(
+        parameter["name"] == "config_id" and parameter["in"] == "query"
+        for parameter in doc["paths"]["/agent/{agent_id}/session/{session}"]["post"][
+            "parameters"
+        ]
+    )
     assert not any("/workflow" in path for path in paths)
     assert "WorkflowData" not in doc["components"]["schemas"]
     assert "config_id" in {
