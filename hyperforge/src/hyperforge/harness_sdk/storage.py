@@ -64,9 +64,7 @@ class InMemoryHarnessStorage:
         conversation = self.conversations.get(conversation_id)
         return conversation.model_copy(deep=True) if conversation is not None else None
 
-    async def list_conversations(
-        self, *, limit: int = 50
-    ) -> list[HarnessConversation]:
+    async def list_conversations(self, *, limit: int = 50) -> list[HarnessConversation]:
         ordered = sorted(
             self.conversations.values(),
             key=lambda item: item.updated_datetime,

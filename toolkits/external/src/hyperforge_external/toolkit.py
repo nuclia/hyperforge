@@ -11,9 +11,9 @@ import httpx
 from hyperforge import PROMPT_ENVIRONMENT
 from hyperforge.configure import toolkit
 from hyperforge.harness_sdk import (
+    AgentSkill,
     BaseToolkit,
     HarnessEventType,
-    AgentSkill,
     HarnessTool,
     ToolCallContext,
     ToolkitConfig,
@@ -251,9 +251,7 @@ class WebhookToolkit(BaseToolkit[WebhookToolkitConfig]):
         ) -> WebhookOutput:
             ctx_text = value.context
             if not ctx_text and value.contexts:
-                parsed_ctxs = [
-                    Context.model_validate(raw) for raw in value.contexts
-                ]
+                parsed_ctxs = [Context.model_validate(raw) for raw in value.contexts]
                 ctx_text = "\n\n".join(c.context_markdown() for c in parsed_ctxs)
             if cfg.call_schema:
                 manager = resolve_manager(call_context)

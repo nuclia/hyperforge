@@ -2,7 +2,6 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from hyperforge.models import Context, Source
-
 from hyperforge_nucliadb.basic_ask_agent import BasicAskAgent
 from hyperforge_nucliadb.basic_ask_config import BasicAskAgentConfig
 

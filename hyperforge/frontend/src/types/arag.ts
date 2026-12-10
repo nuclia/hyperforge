@@ -28,12 +28,14 @@ export interface ToolkitConfig {
 }
 
 export interface HarnessSkill {
-  id: string
   name: string
   description: string
   instructions: string
-  tags?: string[]
-  recommended_tools?: string[]
+  license?: string | null
+  compatibility?: string | null
+  metadata?: Record<string, string>
+  allowed_tools?: string[]
+  resources?: Record<string, string>
   code_examples?: string[]
   preload?: boolean
 }

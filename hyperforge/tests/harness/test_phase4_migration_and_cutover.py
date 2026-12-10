@@ -516,11 +516,25 @@ class TestAlembicAndDatabaseMigration:
         )
         alembic.command.upgrade(cfg_head, "d7f31b8e4c21:e9a4c2f7b103", sql=True)
         head_up_sql = capsys.readouterr().out
-        assert "ALTER TABLE retrieval_agent_config RENAME TO harness_agents" in head_up_sql
-        assert "ALTER TABLE retrieval_agent_workflow RENAME TO harness_workflows" in head_up_sql
-        assert "ALTER TABLE retrieval_agents_drivers RENAME TO harness_agent_drivers" in head_up_sql
-        assert "ALTER TABLE retrieval_agent_prompts RENAME TO harness_agent_prompts" in head_up_sql
-        assert "ALTER TABLE harness_workflows DROP COLUMN legacy_stages_snapshot" in head_up_sql
+        assert (
+            "ALTER TABLE retrieval_agent_config RENAME TO harness_agents" in head_up_sql
+        )
+        assert (
+            "ALTER TABLE retrieval_agent_workflow RENAME TO harness_workflows"
+            in head_up_sql
+        )
+        assert (
+            "ALTER TABLE retrieval_agents_drivers RENAME TO harness_agent_drivers"
+            in head_up_sql
+        )
+        assert (
+            "ALTER TABLE retrieval_agent_prompts RENAME TO harness_agent_prompts"
+            in head_up_sql
+        )
+        assert (
+            "ALTER TABLE harness_workflows DROP COLUMN legacy_stages_snapshot"
+            in head_up_sql
+        )
 
         cfg_head_down = alembic.config.Config(str(ini_path))
         cfg_head_down.set_main_option(
@@ -528,9 +542,18 @@ class TestAlembicAndDatabaseMigration:
         )
         alembic.command.downgrade(cfg_head_down, "e9a4c2f7b103:d7f31b8e4c21", sql=True)
         head_down_sql = capsys.readouterr().out
-        assert "ALTER TABLE harness_workflows ADD COLUMN legacy_stages_snapshot JSONB" in head_down_sql
-        assert "ALTER TABLE harness_agents RENAME TO retrieval_agent_config" in head_down_sql
-        assert "ALTER TABLE harness_workflows RENAME TO retrieval_agent_workflow" in head_down_sql
+        assert (
+            "ALTER TABLE harness_workflows ADD COLUMN legacy_stages_snapshot JSONB"
+            in head_down_sql
+        )
+        assert (
+            "ALTER TABLE harness_agents RENAME TO retrieval_agent_config"
+            in head_down_sql
+        )
+        assert (
+            "ALTER TABLE harness_workflows RENAME TO retrieval_agent_workflow"
+            in head_down_sql
+        )
 
     def test_alembic_e9a4c2f7b103_live_sqlite_rename_roundtrip(self):
         import importlib
@@ -607,7 +630,9 @@ class TestAlembicAndDatabaseMigration:
 
             wf_cols = {
                 row[1]
-                for row in conn.execute(text("PRAGMA table_info(harness_workflows)")).fetchall()
+                for row in conn.execute(
+                    text("PRAGMA table_info(harness_workflows)")
+                ).fetchall()
             }
             assert "legacy_stages_snapshot" not in wf_cols
             assert "execution_mode" in wf_cols
@@ -615,15 +640,21 @@ class TestAlembicAndDatabaseMigration:
                 conn.execute(text("SELECT COUNT(*) FROM harness_agents")).scalar() == 1
             )
             assert (
-                conn.execute(text("SELECT COUNT(*) FROM harness_agent_drivers")).scalar()
+                conn.execute(
+                    text("SELECT COUNT(*) FROM harness_agent_drivers")
+                ).scalar()
                 == 1
             )
             assert (
-                conn.execute(text("SELECT COUNT(*) FROM harness_agent_prompts")).scalar()
+                conn.execute(
+                    text("SELECT COUNT(*) FROM harness_agent_prompts")
+                ).scalar()
                 == 1
             )
             assert (
-                conn.execute(text("SELECT COUNT(*) FROM agent_workflow_toolkits")).scalar()
+                conn.execute(
+                    text("SELECT COUNT(*) FROM agent_workflow_toolkits")
+                ).scalar()
                 == 1
             )
 

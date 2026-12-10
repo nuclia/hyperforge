@@ -50,7 +50,8 @@ def agents_config(load_agents):
                 "workflows": {
                     "default": {
                         "name": "default",
-                        "execution_mode": "loop", "model": "chatgpt-4.1",
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     }
                 },
             },
@@ -59,7 +60,8 @@ def agents_config(load_agents):
                 "workflows": {
                     "default": {
                         "name": "default",
-                        "execution_mode": "loop", "model": "chatgpt-4.1",
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     }
                 },
             },
@@ -73,7 +75,8 @@ def agents_config(load_agents):
                 "workflows": {
                     "default": {
                         "name": "default",
-                        "execution_mode": "loop", "model": "chatgpt-4.1",
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     }
                 },
             },
@@ -199,7 +202,8 @@ async def test_enabled_mcp_auth_requires_authorization_server(load_agents):
                     "workflows": {
                         "default": {
                             "name": "default",
-                            "execution_mode": "loop", "model": "chatgpt-4.1",
+                            "execution_mode": "loop",
+                            "model": "chatgpt-4.1",
                         }
                     },
                 }
@@ -219,7 +223,8 @@ async def test_enabled_mcp_auth_requires_jwks_url(load_agents):
                     "workflows": {
                         "default": {
                             "name": "default",
-                            "execution_mode": "loop", "model": "chatgpt-4.1",
+                            "execution_mode": "loop",
+                            "model": "chatgpt-4.1",
                         }
                     },
                 }
@@ -417,7 +422,8 @@ async def test_protected_resource_metadata_root_without_auth_has_no_hydra_fallba
                 "workflows": {
                     "default": {
                         "name": "default",
-                        "execution_mode": "loop", "model": "chatgpt-4.1",
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     }
                 },
             },

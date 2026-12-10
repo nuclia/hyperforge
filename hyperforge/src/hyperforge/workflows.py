@@ -70,9 +70,10 @@ class WorkflowInput(BaseModel):
                 )
             validate_workflow_code(self.workflow_code)
         else:
-            if "model" in self.harness_config and not str(
-                self.harness_config.get("model") or ""
-            ).strip():
+            if (
+                "model" in self.harness_config
+                and not str(self.harness_config.get("model") or "").strip()
+            ):
                 raise ValueError(
                     "harness_config.model must not be empty when execution_mode is 'loop'"
                 )
@@ -128,9 +129,10 @@ class WorkflowHarnessUpdate(BaseModel):
                 )
             validate_workflow_code(self.workflow_code)
         else:
-            if "model" in self.harness_config and not str(
-                self.harness_config.get("model") or ""
-            ).strip():
+            if (
+                "model" in self.harness_config
+                and not str(self.harness_config.get("model") or "").strip()
+            ):
                 raise ValueError(
                     "harness_config.model must not be empty when execution_mode is 'loop'"
                 )
