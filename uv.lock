@@ -1178,7 +1178,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.30.0,<2" },
     { name = "mmh3" },
     { name = "mrflagly", specifier = ">=0.2.11" },
-    { name = "nuclia", specifier = ">=4.14.0" },
+    { name = "nuclia", specifier = ">=4.16.0" },
     { name = "nuclia-models", specifier = ">=0.59.0" },
     { name = "nucliadb-models", specifier = ">=6.13.1.post6414" },
     { name = "nucliadb-sdk", specifier = ">=6.13.1.post6414" },
@@ -2071,7 +2071,7 @@ wheels = [
 
 [[package]]
 name = "nuclia"
-version = "4.14.0"
+version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -2092,37 +2092,37 @@ dependencies = [
     { name = "tqdm" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/30/daf550a3362adc0268b32f02d358b867fe3afebb00f0c0c097d2dd720525/nuclia-4.14.0.tar.gz", hash = "sha256:7c25a4fb8232805a0ca615403d6c51fef79d263be6b8b070684f1e16e013ffda", size = 388582, upload-time = "2026-08-10T07:32:12.963Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5b/1c/4b09ee5fd8c45d954376184d23d68c7a05231ecb07e5ebdfa95c776bafef/nuclia-4.16.0.tar.gz", hash = "sha256:23d79e1b3483ad97ec7ca5f25d1b4ef63d927462d2924a86d0ad185fc841e318", size = 373989, upload-time = "2026-12-10T13:45:17.571Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ee/22/f52337d44423cc38b2c2c8c7122ce31d06473ae65233e7e410b2a541e110/nuclia-4.14.0-py3-none-any.whl", hash = "sha256:45ed012297cfd1d1496cac60b45aaa3582686273f6ea590b8be647455f92b765", size = 148568, upload-time = "2026-08-10T07:32:11.584Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/3a/a13e2b3198d7fbcc330cba4aa00eb2651585c763942c49743a3b1e63b55d/nuclia-4.16.0-py3-none-any.whl", hash = "sha256:10280dc669337a951f57f74d1c3d8aa956859b6fe33bffa7928ed4d31680d1e5", size = 165608, upload-time = "2026-12-10T13:45:16.138Z" },
 ]
 
 [[package]]
 name = "nuclia-models"
-version = "0.62.0"
+version = "0.68.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic", extra = ["email"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/de/91/7ede9ea267a15941dbd038d94517c0cbdf4b4f65bc5c52a6ae7c960cf182/nuclia_models-0.62.0.tar.gz", hash = "sha256:664ab2ba3850532a5ff61dc30584fbd7c3f4b30420a070bce225756ba684b88a", size = 28437, upload-time = "2026-07-09T08:37:31.83Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/aa/d213768cf056ff72c01bbb4e4b3f7b4799b3b488aac79770fd5785f23942/nuclia_models-0.68.0.tar.gz", hash = "sha256:c7af203b1186bddb15b49a7ece3cb8f721947dd2cd6f280d97e7a3467c302825", size = 31378, upload-time = "2026-11-10T14:51:08.366Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/30/d5/cb77ac6a9ece79591981ec4dfa4e8449343ab151f3ef372b5fe8df5adfd7/nuclia_models-0.62.0-py3-none-any.whl", hash = "sha256:776a8e12b90bc82a23114c715363764845c890f12953fe395a2f78e472e74ba8", size = 33703, upload-time = "2026-07-09T08:37:30.878Z" },
+    { url = "https://files.pythonhosted.org/packages/be/7f/1741dc1a0d0594c149cde0df833bd14231468b3d3cecf42ca84970b45c71/nuclia_models-0.68.0-py3-none-any.whl", hash = "sha256:02c03a827e0a344abd64a78f8b02b7c46bf52b033a605cc82df27e4a549da5fc", size = 38531, upload-time = "2026-11-10T14:51:07.295Z" },
 ]
 
 [[package]]
 name = "nucliadb-models"
-version = "6.15.1.post6905"
+version = "7.2.0.post7586"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/48/92/da40415d8bd97eec2a462ae6838ea22a4360d119a65cb696060f273111a5/nucliadb_models-6.15.1.post6905-py3-none-any.whl", hash = "sha256:8ff2d95eaaf61ceb82ccd746caaaf4bcdad7fb6bdae2632d0af94d53b8be35e5", size = 82074, upload-time = "2026-07-30T10:54:58.12Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/ca/eb400ab894c502e658e9b66361cc5faf957e489ab04df431708906bd956f/nucliadb_models-7.2.0.post7586-py3-none-any.whl", hash = "sha256:33a6f833fdc169a4e49c993808d088cc35ee4ff2426cc3682f4afc5827c6b179", size = 82842, upload-time = "2026-12-09T10:24:58.363Z" },
 ]
 
 [[package]]
 name = "nucliadb-sdk"
-version = "6.15.1.post6905"
+version = "7.2.0.post7586"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
@@ -2132,7 +2132,7 @@ dependencies = [
     { name = "pydantic" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/72/73/ef4cf14513cb762bf3f92518bf3d69b105e8e5b51ea92534a2e88c5b02c8/nucliadb_sdk-6.15.1.post6905-py3-none-any.whl", hash = "sha256:33bba605f29eab70f7a84b3b5651d414ed96bb8a101178e6552d7e59c1c1c103", size = 18236, upload-time = "2026-07-30T10:55:02.003Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/03/12b1c620bcb15a9400187ac776e671dee2d06d353b209c24dc04edbd2545/nucliadb_sdk-7.2.0.post7586-py3-none-any.whl", hash = "sha256:eca2140d3344e0f7b66b10fff8b0218cda41168c455038aeb1a0b96049d66d83", size = 18343, upload-time = "2026-12-09T10:25:01.962Z" },
 ]
 
 [[package]]

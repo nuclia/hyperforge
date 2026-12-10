@@ -70,7 +70,11 @@ from .skills import (
     render_skills_system_prompt,
     slugify_skill_name,
 )
-from .storage import HarnessStorageProtocol, InMemoryHarnessStorage
+from .storage import (
+    HarnessStorageProtocol,
+    InMemoryHarnessStorage,
+    NucliaDBHarnessStorage,
+)
 from .toolkits import (
     BaseToolkit,
     ToolkitConfig,
@@ -159,6 +163,7 @@ __all__ = [
     "aggregate_external_usage",
     "InMemoryDecisionCacheStorage",
     "InMemoryHarnessStorage",
+    "NucliaDBHarnessStorage",
     "LLMCallError",
     "ModelClient",
     "ModelDelta",
