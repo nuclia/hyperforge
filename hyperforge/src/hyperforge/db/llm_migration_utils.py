@@ -34,6 +34,7 @@ HYPERFORGE_LLM_TABLES: list[tuple[str, str]] = [
     ("retrieval_agent_postprocess", "postprocess"),
     ("agent_workflow_toolkits", "config"),
     ("retrieval_agents_drivers", "config"),
+    ("harness_agent_drivers", "config"),
 ]
 
 

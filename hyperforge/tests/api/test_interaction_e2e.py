@@ -38,7 +38,7 @@ CONFIG = {
         },
         {"toolkit": "context_ops", "namespace": "context_ops"},
         {"toolkit": "synthesis", "namespace": "summarize", "title": "Summarize agent"},
-        {"toolkit": "remi", "namespace": "remi", "title": "Validation agent"},
+        {"toolkit": "evaluation", "namespace": "remi", "title": "Validation agent"},
     ],
     "harness": {
         "execution_mode": "code",
@@ -48,7 +48,7 @@ CONFIG = {
             "wf_val = context_ops__validate_contexts(question=question, contexts=wf_res.get('contexts', []), prune=True)\n"
             "contexts = wf_val['contexts']\n"
             "wf_gen = summarize__synthesize_answer(question=question, contexts=contexts)\n"
-            "remi__evaluate_rag(question=question, answer=wf_gen['answer'], contexts=contexts)\n"
+            "remi__evaluate_remi(question=question, answer=wf_gen['answer'], contexts=contexts)\n"
             "output({'answer': wf_gen['answer'], 'citations': wf_gen['citations'], 'contexts': contexts, "
             "'is_answered': wf_gen['is_answered']})\n"
         ),

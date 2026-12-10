@@ -1,30 +1,55 @@
+"""Tests for NucliaDBSyncToolkit, SyncDriver, and SyncConnection."""
+
+from __future__ import annotations
+
+import asyncio
 import json
 import os
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 from httpx import AsyncClient
-from hyperforge.configure import GLOBAL_REGISTRY
-from hyperforge.engine import engine, init
-from hyperforge.interaction import AragAnswer, Feedback, OAuthAuthenticateURL
+from hyperforge.configure import (
+    GLOBAL_REGISTRY,
+    get_driver_config_instance,
+    load_all_configurations,
+)
+from hyperforge.harness import HarnessEventBridge
+from hyperforge.harness_sdk import (
+    AgentHarness,
+    HarnessMessage,
+    HarnessTool,
+    HarnessToolCall,
+    ModelClient,
+    ModelDelta,
+    ToolCallContext,
+    ToolkitRuntime,
+    assemble_toolkits,
+)
+from hyperforge.interaction import Feedback, OAuthAuthenticateURL
+from hyperforge.manager import Manager
 from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
+from hyperforge.models import MemoryConfig, Rules
 from hyperforge.pubsub import UserToAgentInteraction
-from hyperforge_nucliadb.basic_ask_agent import BasicAskAgent
-from hyperforge_nucliadb.sync.agent import SyncAskAgent
-from hyperforge_nucliadb.sync.config import SyncAskAgentConfig
+from nuclia.lib.nua import AsyncNuaClient
+from nucliadb_models import SyncMetadata
 from pydantic import ValidationError
 
-from hyperforge_nucliadb.sync.config_driver import SyncConnection
-from hyperforge_nucliadb.sync.driver import SyncDriver
+from hyperforge_nucliadb import (
+    NucliaDBSyncToolkit,
+    NucliaDBSyncToolkitConfig,
+    SyncConnection,
+    SyncDriver,
+)
 
 NUA_KEY = os.environ.get(
     "NUA_KEY",
 ) or cassette_nua_key("https://europe-1.dp.progress.cloud/")
-
 
 KB_E103CAF3_F8CB_4161_A57C_AAD1192D0666 = os.environ.get(
     "KB_E103CAF3_F8CB_4161_A57C_AAD1192D0666"
@@ -35,54 +60,43 @@ pytestmark = [
     pytest.mark.asyncio,
 ]
 
-CONFIG = {
-    "drivers": [
-        {
-            "name": "nuclia-sync",
-            "provider": "sync",
-            "identifier": "nuclia-sync",
-            "config": {
-                "url": "https://europe-1.stashify.cloud/api",
-                "manager": "https://europe-1.stashify.cloud/api",
-                "kbid": "e103caf3-f8cb-4161-a57c-aad1192d0666",
-                "key": KB_E103CAF3_F8CB_4161_A57C_AAD1192D0666,
-                "filters": [],
-                "description": "Nuclia Sync source for testing",
-                "connection_ids": ["019cade7-c177-77c5-99c2-c8771f85cf91"],
-            },
+DRIVERS_SYNC = [
+    {
+        "name": "nuclia-sync",
+        "provider": "sync",
+        "identifier": "nuclia-sync",
+        "config": {
+            "url": "https://europe-1.stashify.cloud/api",
+            "manager": "https://europe-1.stashify.cloud/api",
+            "kbid": "e103caf3-f8cb-4161-a57c-aad1192d0666",
+            "key": KB_E103CAF3_F8CB_4161_A57C_AAD1192D0666,
+            "filters": [],
+            "description": "Nuclia Sync source for testing",
+            "connection_ids": ["019cade7-c177-77c5-99c2-c8771f85cf91"],
         },
-    ],
-    "rules": {
-        "rules": [
-            {"prompt": "Be polite"},
-            {
-                "prompt": "The documentation of Nuclia is hosted at https://docs.nuclia.dev"
-            },
-        ]
     },
-    "memory": {},
-    "workflow": {
-        "id": "default",
-        "name": "Default workflow",
-        "description": "Default workflow for testing",
-        "parameters": {},
-    },
-    "preprocess": [],
-    "context": [
-        {
-            "module": "sync",
-            "title": "",
-            "sources": ["nuclia-sync"],
-        },
-    ],
-    "generation": [
-        {"module": "summarize"},
-    ],
-    "postprocess": [],
-}
+]
 
 SYNC_CONFIG_ID = "019cade7-c177-77c5-99c2-c8771f85cf91"
 EXTERNAL_CONNECTION_ID = "019cade7-64ee-7389-bec6-888c8ff8d604"
+
+
+def _mock_sync_response(
+    method: str, url: str, payload: dict[str, Any], status_code: int = 200
+) -> httpx.Response:
+    return httpx.Response(
+        status_code,
+        json=payload,
+        request=httpx.Request(method, url),
+    )
+
+
+def _make_call_context(harness: Any) -> ToolCallContext:
+    return ToolCallContext(
+        harness=harness,
+        name="sync__ask",
+        id="call-sync",
+    )
 
 
 async def test_sync_connection_defaults_to_hybrid_mode():
@@ -177,62 +191,53 @@ async def test_sync_driver_does_not_expand_configured_allowlist():
     client.get.assert_not_awaited()
 
 
-async def test_hybrid_catalog_filter_is_preserved_after_connection_resolution():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    agent.sources = {
-        "source": SimpleNamespace(
-            config=SimpleNamespace(connection_ids=[]),
-            sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
-        )  # type: ignore[dict-item]
-    }
-    catalog_filter = MagicMock()
-
-    assert agent.enrich_catalog_filter(catalog_filter) is catalog_filter
-
-
-async def test_mixed_sources_preserve_hybrid_catalog_filter():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["hybrid", "restricted"]))
-    agent.sources = {
-        "hybrid": SimpleNamespace(config=SimpleNamespace(connection_ids=[])),
-        "restricted": SimpleNamespace(
-            config=SimpleNamespace(connection_ids=[SYNC_CONFIG_ID])
-        ),
-    }  # type: ignore[dict-item]
-    catalog_filter = MagicMock()
-
-    assert agent.enrich_catalog_filter(catalog_filter) is catalog_filter
-
-
-async def test_search_by_title_initializes_sources_before_enriching_filter():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(config=SimpleNamespace(connection_ids=[]))
-    manager = SimpleNamespace(
-        drivers=SimpleNamespace(get=MagicMock(return_value=driver))
+async def test_sync_driver_validate_resources_maps_file_ids_to_resource_uuids():
+    config = SyncConnection(
+        url="https://example.com",
+        manager="https://example.com",
+        kbid="00000000-0000-0000-0000-000000000010",
+        key="key",
+        description="test",
+        filters=[],
+    )
+    client = AsyncMock(spec=AsyncClient)
+    client.post.return_value = _mock_sync_response(
+        "POST",
+        f"https://example.com/sync_config/{SYNC_CONFIG_ID}/validate_resources",
+        {"valid_resources": [{"file_id": "file-1"}]},
+    )
+    driver = SyncDriver.model_construct(
+        provider="sync",
+        name="sync",
+        config=config,
+        async_driver=client,
+        information={},
+        sync_configs={},
+        driver=MagicMock(),
+        manager=MagicMock(),
+        _synonyms=None,
+    )
+    meta_1 = SyncMetadata(
+        file_id="file-1", auth_provider="sharefile_oauth", content_hash="h1"
+    )
+    meta_2 = SyncMetadata(
+        file_id="file-2", auth_provider="sharefile_oauth", content_hash="h2"
     )
 
-    with patch.object(
-        BasicAskAgent,
-        "search_by_title",
-        new=AsyncMock(return_value={"source": []}),
-    ):
-        result = await agent.search_by_title(
-            memory=MagicMock(),
-            manager=manager,  # type: ignore[arg-type]
-            title="title",
-        )
-
-    assert result == {"source": []}
-    assert agent.sources == {"source": driver}
+    valid = await driver.validate_resources(
+        ["rid-1", "rid-2"],
+        credentials="tok",
+        connection_id=EXTERNAL_CONNECTION_ID,
+        sync_config_id=SYNC_CONFIG_ID,
+        sync_metadata_by_resource={"rid-1": meta_1, "rid-2": meta_2},
+    )
+    assert valid == ["rid-1"]
 
 
 async def test_configured_source_ignores_resources_outside_allowlist():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(
-        config=SimpleNamespace(connection_ids=[SYNC_CONFIG_ID]),
-        sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
-        information={},
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["source"], namespace="sync")
     )
-    agent.sources = {"source": driver}  # type: ignore[assignment]
     resources = [
         SimpleNamespace(id="public-resource", origin=None),
         SimpleNamespace(
@@ -243,104 +248,107 @@ async def test_configured_source_ignores_resources_outside_allowlist():
             ),
         ),
     ]
-    ndb = SimpleNamespace(
-        config=SimpleNamespace(kbid="kb"),
+    driver = SimpleNamespace(
+        config=SimpleNamespace(kbid="kb", connection_ids=[SYNC_CONFIG_ID]),
+        sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
+        information={},
         driver=SimpleNamespace(get_resource_by_id=AsyncMock(side_effect=resources)),
+        resolve_sync_config=AsyncMock(),
     )
-    manager = SimpleNamespace(
-        drivers=SimpleNamespace(get=MagicMock(return_value=driver))
+    fake_harness = SimpleNamespace(
+        request_feedback=AsyncMock(),
+        emit=AsyncMock(),
+        execution_context={},
     )
 
-    with patch("hyperforge_nucliadb.sync.agent.get_ndb_driver", return_value=ndb):
-        result = await agent._post_filter_configured_resources(
-            memory=MagicMock(),
-            manager=manager,  # type: ignore[arg-type]
-            resources={"source": [resource.id for resource in resources]},
-        )
+    authorized = await tk._filter_authorized_resources(
+        _make_call_context(fake_harness),
+        "source",
+        driver,  # type: ignore[arg-type]
+        [r.id for r in resources],
+        "query",
+    )
 
-    assert result == {}
+    assert authorized == []
+    fake_harness.request_feedback.assert_not_awaited()
+    driver.resolve_sync_config.assert_not_awaited()
 
 
 async def test_hybrid_dynamic_connection_is_authorized():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(
-        config=SimpleNamespace(connection_ids=[]),
-        sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
-        information={
-            EXTERNAL_CONNECTION_ID: SimpleNamespace(provider="sharefile_oauth")
-        },
-        validate_resources=AsyncMock(return_value=["connected-resource"]),
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["source"], namespace="sync")
+    )
+    meta = SyncMetadata(
+        file_id="file-1", auth_provider="sharefile_oauth", content_hash="hash-1"
     )
     resource = SimpleNamespace(
         id="connected-resource",
         origin=SimpleNamespace(
             source_id=f"sync_config_{SYNC_CONFIG_ID}",
-            sync_metadata=SimpleNamespace(model_dump=MagicMock(return_value={})),
+            sync_metadata=meta,
         ),
     )
-    ndb = SimpleNamespace(
-        config=SimpleNamespace(kbid="kb"),
+    driver = SimpleNamespace(
+        config=SimpleNamespace(kbid="kb", connection_ids=[]),
+        sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
+        information={
+            EXTERNAL_CONNECTION_ID: SimpleNamespace(provider="sharefile_oauth")
+        },
         driver=SimpleNamespace(get_resource_by_id=AsyncMock(return_value=resource)),
+        validate_resources=AsyncMock(return_value=["connected-resource"]),
     )
-    manager = SimpleNamespace(
-        drivers=SimpleNamespace(get=MagicMock(return_value=driver))
-    )
-    memory = MagicMock()
-    memory.get_session_id.return_value = "session"
-    memory.send_feedback = AsyncMock(
-        return_value=UserToAgentInteraction(
-            request_id="session",
-            response=json.dumps(
+    fake_harness = SimpleNamespace(
+        request_feedback=AsyncMock(
+            return_value=json.dumps(
                 {
                     "existing_credentials": {
                         SYNC_CONFIG_ID: {EXTERNAL_CONNECTION_ID: "credential"}
                     }
                 }
-            ),
-        )
+            )
+        ),
+        emit=AsyncMock(),
+        execution_context={},
     )
 
-    with patch("hyperforge_nucliadb.sync.agent.get_ndb_driver", return_value=ndb):
-        result = await agent._post_filter_configured_resources(
-            memory=memory,
-            manager=manager,  # type: ignore[arg-type]
-            resources={"source": [resource.id]},
-            allowed_connection_ids={SYNC_CONFIG_ID},
-        )
+    authorized = await tk._filter_authorized_resources(
+        _make_call_context(fake_harness),
+        "source",
+        driver,  # type: ignore[arg-type]
+        ["connected-resource"],
+        "query",
+    )
 
-    assert result == {"source": {SYNC_CONFIG_ID: ["connected-resource"]}}
+    assert authorized == ["connected-resource"]
+    driver.validate_resources.assert_awaited_once()
 
 
 async def test_hybrid_dynamic_connection_ignores_unrequested_credentials():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(
-        config=SimpleNamespace(connection_ids=[]),
-        sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
-        information={
-            EXTERNAL_CONNECTION_ID: SimpleNamespace(provider="sharefile_oauth")
-        },
-        validate_resources=AsyncMock(return_value=["connected-resource"]),
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["source"], namespace="sync")
+    )
+    meta = SyncMetadata(
+        file_id="file-1", auth_provider="sharefile_oauth", content_hash="hash-1"
     )
     resource = SimpleNamespace(
         id="connected-resource",
         origin=SimpleNamespace(
             source_id=f"sync_config_{SYNC_CONFIG_ID}",
-            sync_metadata=SimpleNamespace(model_dump=MagicMock(return_value={})),
+            sync_metadata=meta,
         ),
     )
-    ndb = SimpleNamespace(
-        config=SimpleNamespace(kbid="kb"),
+    driver = SimpleNamespace(
+        config=SimpleNamespace(kbid="kb", connection_ids=[]),
+        sync_configs={SYNC_CONFIG_ID: [EXTERNAL_CONNECTION_ID]},
+        information={
+            EXTERNAL_CONNECTION_ID: SimpleNamespace(provider="sharefile_oauth")
+        },
         driver=SimpleNamespace(get_resource_by_id=AsyncMock(return_value=resource)),
+        validate_resources=AsyncMock(return_value=["connected-resource"]),
     )
-    manager = SimpleNamespace(
-        drivers=SimpleNamespace(get=MagicMock(return_value=driver))
-    )
-    memory = MagicMock()
-    memory.get_session_id.return_value = "session"
-    memory.send_feedback = AsyncMock(
-        return_value=UserToAgentInteraction(
-            request_id="session",
-            response=json.dumps(
+    fake_harness = SimpleNamespace(
+        request_feedback=AsyncMock(
+            return_value=json.dumps(
                 {
                     "existing_credentials": {
                         SYNC_CONFIG_ID: {EXTERNAL_CONNECTION_ID: "credential"},
@@ -349,60 +357,67 @@ async def test_hybrid_dynamic_connection_ignores_unrequested_credentials():
                         },
                     }
                 }
-            ),
-        )
+            )
+        ),
+        emit=AsyncMock(),
+        execution_context={},
     )
 
-    with patch("hyperforge_nucliadb.sync.agent.get_ndb_driver", return_value=ndb):
-        result = await agent._post_filter_configured_resources(
-            memory=memory,
-            manager=manager,  # type: ignore[arg-type]
-            resources={"source": [resource.id]},
-            allowed_connection_ids={SYNC_CONFIG_ID},
-        )
+    authorized = await tk._filter_authorized_resources(
+        _make_call_context(fake_harness),
+        "source",
+        driver,  # type: ignore[arg-type]
+        ["connected-resource"],
+        "query",
+    )
 
-    assert result == {"source": {SYNC_CONFIG_ID: ["connected-resource"]}}
+    assert authorized == ["connected-resource"]
     driver.validate_resources.assert_awaited_once()
 
 
 async def test_hybrid_resources_without_connections_skip_authorization():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(config=SimpleNamespace(connection_ids=[]))
-    agent.sources = {"source": driver}  # type: ignore[assignment]
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["source"], namespace="sync")
+    )
     resource = SimpleNamespace(id="public-resource", origin=None)
-    ndb = SimpleNamespace(
-        config=SimpleNamespace(kbid="kb"),
+    driver = SimpleNamespace(
+        config=SimpleNamespace(kbid="kb", connection_ids=[]),
+        sync_configs={},
+        information={},
         driver=SimpleNamespace(get_resource_by_id=AsyncMock(return_value=resource)),
     )
-    configured_filter = AsyncMock()
-    agent._post_filter_configured_resources = configured_filter
+    fake_harness = SimpleNamespace(
+        request_feedback=AsyncMock(),
+        emit=AsyncMock(),
+        execution_context={},
+    )
 
-    with patch("hyperforge_nucliadb.sync.agent.get_ndb_driver", return_value=ndb):
-        result = await agent._post_filter_hybrid_resources(
-            memory=MagicMock(),
-            manager=MagicMock(),
-            kb_source_id="source",
-            resource_ids=["public-resource"],
-        )
+    authorized = await tk._filter_authorized_resources(
+        _make_call_context(fake_harness),
+        "source",
+        driver,  # type: ignore[arg-type]
+        ["public-resource"],
+        "query",
+    )
 
-    assert result == {"source": {"__hybrid__": ["public-resource"]}}
-    configured_filter.assert_not_awaited()
+    assert authorized == ["public-resource"]
+    fake_harness.request_feedback.assert_not_awaited()
 
 
 async def test_hybrid_resources_authorize_only_valid_sync_origins():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(
-        config=SimpleNamespace(connection_ids=[]),
-        resolve_sync_config=AsyncMock(),
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["source"], namespace="sync")
     )
-    agent.sources = {"source": driver}  # type: ignore[assignment]
+    meta = SyncMetadata(
+        file_id="file-1", auth_provider="sharefile_oauth", content_hash="hash-1"
+    )
     resources = [
         SimpleNamespace(id="public-resource", origin=None),
         SimpleNamespace(
             id="connected-resource",
             origin=SimpleNamespace(
                 source_id=f"sync_config_{SYNC_CONFIG_ID}",
-                sync_metadata=SimpleNamespace(),
+                sync_metadata=meta,
             ),
         ),
         SimpleNamespace(
@@ -415,48 +430,60 @@ async def test_hybrid_resources_authorize_only_valid_sync_origins():
             id="invalid-connection",
             origin=SimpleNamespace(
                 source_id="sync_config_not-a-uuid",
-                sync_metadata=SimpleNamespace(),
+                sync_metadata=meta,
             ),
         ),
     ]
-    ndb = SimpleNamespace(
-        config=SimpleNamespace(kbid="kb"),
-        driver=SimpleNamespace(get_resource_by_id=AsyncMock(side_effect=resources)),
-    )
+    sync_configs: dict[str, list[str]] = {}
+    information: dict[str, Any] = {}
 
     async def resolve_sync_config(sync_config_id: str):
         if sync_config_id == "not-a-uuid":
             raise ValueError("invalid sync config")
-        return SimpleNamespace()
+        sync_configs[sync_config_id] = [EXTERNAL_CONNECTION_ID]
+        information[EXTERNAL_CONNECTION_ID] = SimpleNamespace(
+            provider="sharefile_oauth"
+        )
+        return information[EXTERNAL_CONNECTION_ID]
 
-    driver.resolve_sync_config.side_effect = resolve_sync_config
-    agent._post_filter_configured_resources = AsyncMock(
-        return_value={"source": {SYNC_CONFIG_ID: ["connected-resource"]}}
+    driver = SimpleNamespace(
+        config=SimpleNamespace(kbid="kb", connection_ids=[]),
+        sync_configs=sync_configs,
+        information=information,
+        driver=SimpleNamespace(get_resource_by_id=AsyncMock(side_effect=resources)),
+        resolve_sync_config=AsyncMock(side_effect=resolve_sync_config),
+        validate_resources=AsyncMock(return_value=["connected-resource"]),
+    )
+    fake_harness = SimpleNamespace(
+        request_feedback=AsyncMock(
+            return_value=json.dumps(
+                {
+                    "existing_credentials": {
+                        SYNC_CONFIG_ID: {EXTERNAL_CONNECTION_ID: "credential"}
+                    }
+                }
+            )
+        ),
+        emit=AsyncMock(),
+        execution_context={},
     )
 
-    with patch("hyperforge_nucliadb.sync.agent.get_ndb_driver", return_value=ndb):
-        result = await agent._post_filter_hybrid_resources(
-            memory=MagicMock(),
-            manager=MagicMock(),
-            kb_source_id="source",
-            resource_ids=[resource.id for resource in resources],
-        )
+    authorized = await tk._filter_authorized_resources(
+        _make_call_context(fake_harness),
+        "source",
+        driver,  # type: ignore[arg-type]
+        [r.id for r in resources],
+        "query",
+    )
 
-    assert result == {
-        "source": {
-            "__hybrid__": ["public-resource", "connected-resource"],
-        }
-    }
-    agent._post_filter_configured_resources.assert_awaited_once()
+    assert authorized == ["public-resource", "connected-resource"]
+    driver.validate_resources.assert_awaited_once()
 
 
 async def test_hybrid_resource_with_sync_metadata_and_invalid_source_is_excluded():
-    agent = SyncAskAgent(SyncAskAgentConfig(sources=["source"]))
-    driver = SimpleNamespace(
-        config=SimpleNamespace(connection_ids=[]),
-        resolve_sync_config=AsyncMock(),
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["source"], namespace="sync")
     )
-    agent.sources = {"source": driver}  # type: ignore[assignment]
     resource = SimpleNamespace(
         id="invalid-sync-resource",
         origin=SimpleNamespace(
@@ -464,36 +491,82 @@ async def test_hybrid_resource_with_sync_metadata_and_invalid_source_is_excluded
             sync_metadata=SimpleNamespace(),
         ),
     )
-    ndb = SimpleNamespace(
-        config=SimpleNamespace(kbid="kb"),
+    driver = SimpleNamespace(
+        config=SimpleNamespace(kbid="kb", connection_ids=[]),
+        sync_configs={},
+        information={},
         driver=SimpleNamespace(get_resource_by_id=AsyncMock(return_value=resource)),
+        resolve_sync_config=AsyncMock(),
+    )
+    fake_harness = SimpleNamespace(
+        request_feedback=AsyncMock(),
+        emit=AsyncMock(),
+        execution_context={},
     )
 
-    with patch("hyperforge_nucliadb.sync.agent.get_ndb_driver", return_value=ndb):
-        result = await agent._post_filter_hybrid_resources(
-            memory=MagicMock(),
-            manager=MagicMock(),
-            kb_source_id="source",
-            resource_ids=[resource.id],
-        )
+    authorized = await tk._filter_authorized_resources(
+        _make_call_context(fake_harness),
+        "source",
+        driver,  # type: ignore[arg-type]
+        ["invalid-sync-resource"],
+        "query",
+    )
 
-    assert result == {"source": {"__hybrid__": []}}
+    assert authorized == []
     driver.resolve_sync_config.assert_not_awaited()
+    fake_harness.request_feedback.assert_not_awaited()
 
 
-def _mock_sync_response(
-    method: str, url: str, payload: dict[str, Any]
-) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json=payload,
-        request=httpx.Request(method, url),
+async def test_sync_toolkit_skills():
+    tk = await NucliaDBSyncToolkit.from_config(
+        NucliaDBSyncToolkitConfig(sources=["nuclia-sync"], namespace="sync")
     )
+    _, skills = await assemble_toolkits([tk], ToolkitRuntime())
+    assert [s.name for s in skills] == [
+        "sync-nucliadb-search-guide",
+        "sync-nucliadb-sync-guide",
+    ]
+
+
+class _ScriptedSyncLoopModel(ModelClient):
+    def __init__(self, question: str) -> None:
+        self._question = question
+        self._turn = 0
+
+    async def stream(
+        self,
+        *,
+        model: str,
+        reasoning_effort: str | None,
+        messages: list[HarnessMessage],
+        tools: list[HarnessTool[Any, Any]],
+        execution_context: dict[str, Any],
+    ) -> AsyncIterator[ModelDelta]:
+        del model, reasoning_effort, messages, tools, execution_context
+        self._turn += 1
+        if self._turn == 1:
+            yield ModelDelta(
+                tool_calls=[
+                    HarnessToolCall(
+                        id="call-sync-1",
+                        name="sync__ask",
+                        arguments={"question": self._question},
+                    )
+                ],
+                input_tokens=80,
+                output_tokens=15,
+            )
+        else:
+            yield ModelDelta(
+                text="New employees at ADP include Vamshi Shanigala and Nathan Van Gheem.",
+                input_tokens=150,
+                output_tokens=25,
+            )
 
 
 async def test_sync_agent():
-    sync_driver_config = cast(dict[str, Any], CONFIG["drivers"][0]["config"])  # type: ignore
-    sync_base_url = f"{sync_driver_config['url']}/v1/kb/{sync_driver_config['kbid']}"
+    sync_driver_config = DRIVERS_SYNC[0]["config"]
+    sync_base_url = f"{sync_driver_config['url']}/v1/kb/{sync_driver_config['kbid']}"  # type: ignore[index]
 
     async def mock_sync_get(url: str, *args: Any, **kwargs: Any) -> httpx.Response:
         resolved_url = url if url.startswith("http") else f"{sync_base_url}{url}"
@@ -509,7 +582,7 @@ async def test_sync_agent():
                 resolved_url,
                 {
                     "id": EXTERNAL_CONNECTION_ID,
-                    "kb_id": sync_driver_config["kbid"],
+                    "kb_id": sync_driver_config["kbid"],  # type: ignore[index]
                     "created_by": "00000000-0000-0000-0000-000000000001",
                     "created_at": "2024-01-01T00:00:00Z",
                     "updated_at": "2024-01-01T00:00:00Z",
@@ -541,6 +614,33 @@ async def test_sync_agent():
         return resource_ids
 
     GLOBAL_REGISTRY.clear()
+    load_all_configurations("hyperforge_nucliadb")
+
+    feedbacks: list[Feedback] = []
+    oauths: list[OAuthAuthenticateURL] = []
+    oauth_ready = asyncio.Event()
+    oauth_answer: list[str] = []
+
+    async def oauth_callback_fn(question_id: str, oauth_uuid: str) -> str | None:
+        del question_id, oauth_uuid
+        await asyncio.wait_for(oauth_ready.wait(), timeout=5.0)
+        return oauth_answer.pop()
+
+    async def oauth(obj: OAuthAuthenticateURL) -> None:
+        oauths.append(obj)
+        if "sharefile" in obj.oauth_url:
+            oauth_answer.append('{"credentials": "creds"}')
+            oauth_ready.set()
+
+    async def feedback(obj: Feedback) -> UserToAgentInteraction | None:
+        feedbacks.append(obj)
+        if obj.question == "Get credentials":
+            return UserToAgentInteraction(
+                request_id=obj.request_id,
+                response=json.dumps({"existing_credentials": {}}),
+            )
+        return None
+
     with (
         patch(
             "hyperforge_nucliadb.sync.driver.sync_connect",
@@ -555,73 +655,66 @@ async def test_sync_agent():
             new=mock_validate_resources,
         ),
     ):
-        state, memory = await init(
-            config=CONFIG,
-            agent_id="default",
-            internal_nua=False,
-            external_nua_api_key=NUA_KEY,
-            memory_klass=EphemeralSessionMemory,
-            loaded_modules=["hyperforge_nucliadb", "hyperforge_summarize"],
+        nua = AsyncNuaClient(region="europe-1", account="test", token=NUA_KEY)
+        manager = await Manager.from_config(
+            drivers=[get_driver_config_instance(d) for d in DRIVERS_SYNC],
+            nua=nua,
+        )
+        tk = await NucliaDBSyncToolkit.from_config(
+            NucliaDBSyncToolkitConfig(
+                sources=["nuclia-sync"],
+                namespace="sync",
+                title="Nuclia Sync",
+            )
+        )
+        tools, skills = await assemble_toolkits(
+            [tk],
+            runtime=ToolkitRuntime(
+                drivers=manager.drivers,
+                execution_context={"manager": manager},
+            ),
         )
 
-        answers = []
-        feedbacks = []
-        oauths = []
-        oauth_answer: list[Any] = []
-
-        async def callback(obj: AragAnswer):
-            answers.append(obj)
-
-        async def oauth_callback_fn(question_id: str, oauth_uuid: str) -> str | None:
-            answer = oauth_answer.pop()
-            return answer
-
-        async def oauth(obj: OAuthAuthenticateURL):
-            oauths.append(obj)
-            if "sharefile" in obj.oauth_url:
-                oauth_answer.append('{"credentials": "creds"}')
-
-        async def feedback(obj: Feedback):
-            feedbacks.append(obj)
-            if obj.question == "Get credentials":
-                return UserToAgentInteraction(
-                    request_id=obj.request_id,
-                    response=json.dumps({"existing_credentials": {}}),
-                )
-            if obj.question == "Send credentials":
-                assert (
-                    obj.credentials
-                    and obj.credentials[SYNC_CONFIG_ID][EXTERNAL_CONNECTION_ID]
-                    == '{"credentials": "creds"}'
-                )
-                return UserToAgentInteraction(
-                    request_id=obj.request_id,
-                    response=json.dumps(
-                        {
-                            "existing_credentials": {
-                                SYNC_CONFIG_ID: {"credentials": "creds"}
-                            }
-                        }
-                    ),
-                )
-
-        memory.debug = True
         question = "New employees at ADP"
-        question_memory = memory.start_question(question)
-        question_memory.set_callback_fn(callback)
+        session = EphemeralSessionMemory.from_config(
+            config=MemoryConfig(),
+            agent_id="default",
+            workflow_id="default",
+            rules=Rules(),
+        )
+        session.init("sync-session")
+        question_memory = session.start_question(question)
         question_memory.set_feedback_fn(feedback)
         question_memory.set_oauth_fn(oauth)
         question_memory.set_oauth_callback_fn(oauth_callback_fn)
+
+        harness = AgentHarness(
+            model="chatgpt-azure-4o-mini",
+            model_client=_ScriptedSyncLoopModel(question),
+            tools=tools,
+            skills=skills,
+            conversation_id="sync-session",
+            execution_context={
+                "manager": manager,
+                "drivers": manager.drivers,
+                "memory": question_memory,
+            },
+        )
+        bridge = HarnessEventBridge(harness, question_memory)
         try:
-            await engine(
-                manager=state.manager,
-                agent=state.agent,
-                question_memory=question_memory,
-            )
-        except Exception as e:
-            assert b"credentials" in e.response.content  # type: ignore
+            async with harness:
+                async for ev in harness.run(question):
+                    await bridge.handle_event(ev)
+            await bridge.finalize()
+        finally:
+            await manager.aclose()
 
-    GLOBAL_REGISTRY.clear()
-
-    assert oauths
-    assert feedbacks
+    assert len(feedbacks) == 1
+    assert feedbacks[0].question == "Get credentials"
+    assert len(oauths) == 1
+    assert oauths[0].oauth_url == "https://sharefile.example.com/oauth"
+    assert len(question_memory.contexts) == 1
+    ctx = question_memory.contexts[0]
+    assert ctx.summary and "Vamshi Shanigala" in ctx.summary
+    assert len(ctx.chunks) > 0
+    assert ctx.chunks[0].source == "nuclia-sync"

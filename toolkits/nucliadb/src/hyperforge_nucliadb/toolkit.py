@@ -689,6 +689,8 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
         public_rids: set[str] = set()
         by_conn: dict[str, list[str]] = {}
         sync_meta: dict[str, SyncMetadata] = {}
+        allowed_conns = set(getattr(sync_driver.config, "connection_ids", None) or ())
+        is_hybrid = not allowed_conns
 
         for res_obj in resources:
             origin = res_obj.origin
@@ -697,27 +699,35 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
                 or not origin.source_id
                 or not origin.source_id.startswith("sync_config_")
             ):
-                if origin is None or origin.sync_metadata is None:
+                if is_hybrid and (origin is None or origin.sync_metadata is None):
                     public_rids.add(res_obj.id)
                 continue
             if origin.sync_metadata is None:
                 continue
             sync_cfg_id = origin.source_id.removeprefix("sync_config_")
+            if allowed_conns and sync_cfg_id not in allowed_conns:
+                continue
             by_conn.setdefault(sync_cfg_id, []).append(res_obj.id)
             sync_meta[res_obj.id] = origin.sync_metadata
-
-        if not by_conn:
-            return [rid for rid in candidates if rid in public_rids]
 
         creds_providers = {}
         for sync_cfg_id in list(by_conn):
             if sync_cfg_id not in sync_driver.sync_configs:
-                await sync_driver.resolve_sync_config(sync_cfg_id)
+                try:
+                    await sync_driver.resolve_sync_config(sync_cfg_id)
+                except ValueError:
+                    by_conn.pop(sync_cfg_id, None)
+                    continue
             conns = sync_driver.sync_configs.get(sync_cfg_id, [])
             if conns:
                 creds_providers[sync_cfg_id] = sync_driver.information[
                     conns[0]
                 ].provider
+            else:
+                by_conn.pop(sync_cfg_id, None)
+
+        if not by_conn:
+            return [rid for rid in candidates if rid in public_rids]
 
         harness = call_context.harness
         raw_reply = await harness.request_feedback(

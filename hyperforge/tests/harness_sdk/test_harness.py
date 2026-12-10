@@ -1,12 +1,9 @@
 import asyncio
 from collections.abc import AsyncIterator
-from typing import ClassVar
 
 import pytest
-from nuclia_models.predict.generative_responses import GenerativeFullResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from hyperforge.definition import FunctionDefinition
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessEvent,
@@ -42,7 +39,6 @@ from hyperforge.harness_sdk.tools.core import (
     spawn_agent,
     wait_agent,
 )
-from hyperforge.manager import Manager
 
 
 class ToolInput(BaseModel):
@@ -1647,69 +1643,51 @@ def test_tool_schema_flattens_nested_references() -> None:
     assert schema["properties"]["nested"]["properties"]["value"]["type"] == "string"
 
 
-def test_published_schema_preserves_constraints_and_namespaces() -> None:
-    class PublishedAgent:
-        __published_functions__: ClassVar[dict[str, FunctionDefinition]] = {
-            "lookup": FunctionDefinition(
-                name="lookup",
-                description="Lookup",
-                parameters={
-                    "kind": {"type": "string", "enum": ["a", "b"]},
-                    "limit": {"type": "integer", "minimum": 1},
-                },
-                lazy_load=True,
-            )
-        }
-
-        async def lookup(self, kind: str, **kwargs):
-            return {"kind": kind, **kwargs}
-
-    tool = AgentHarness.to_tools(PublishedAgent(), namespace="source")[0]
-    assert tool.name == "source__lookup"
-    assert tool.parameters["properties"]["kind"]["enum"] == ["a", "b"]
-    assert tool.parameters["properties"]["limit"]["minimum"] == 1
-    assert tool.parameters["required"] == ["kind"]
-    assert tool.lazy_load is True
-
-
 @pytest.mark.asyncio
-async def test_published_tool_validates_the_advertised_input_schema() -> None:
+async def test_explicit_parameters_schema_validates_advertised_constraints() -> None:
     called = False
 
-    class PublishedAgent:
-        __published_functions__: ClassVar[dict[str, FunctionDefinition]] = {
-            "lookup": FunctionDefinition(
-                name="lookup",
-                description="Lookup",
-                parameters={},
-                input_schema={
-                    "type": "object",
-                    "properties": {
-                        "kind": {"type": "string", "enum": ["a", "b"]},
-                        "limit": {"type": "integer", "minimum": 1},
-                    },
-                    "required": ["kind", "limit"],
-                    "additionalProperties": False,
-                },
-            )
-        }
+    class LookupInput(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        kind: str = "a"
+        limit: int = 1
 
-        async def lookup(self, **kwargs):
-            nonlocal called
-            called = True
-            return kwargs
+    async def lookup(_context: ToolCallContext, value: LookupInput) -> ToolOutput:
+        nonlocal called
+        called = True
+        return ToolOutput(value=f"{value.kind}:{value.limit}")
 
-    tool = AgentHarness.to_tools(PublishedAgent())[0]
+    tool_obj = HarnessTool(
+        "source__lookup",
+        lookup,
+        description="Lookup",
+        lazy_load=True,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["a", "b"]},
+                "limit": {"type": "integer", "minimum": 1},
+            },
+            "required": ["kind", "limit"],
+            "additionalProperties": False,
+        },
+    )
+    assert tool_obj.name == "source__lookup"
+    assert tool_obj.parameters["properties"]["kind"]["enum"] == ["a", "b"]
+    assert tool_obj.parameters["properties"]["limit"]["minimum"] == 1
+    assert tool_obj.parameters["required"] == ["kind", "limit"]
+    assert tool_obj.lazy_load is True
+
     harness = AgentHarness(model="test-model", model_client=Model())
 
-    with pytest.raises(ValueError, match="Invalid lookup arguments"):
-        await tool.execute(
-            ToolCallContext(harness=harness, name=tool.name),
+    with pytest.raises(ValueError, match="Invalid source__lookup arguments"):
+        await tool_obj.execute(
+            ToolCallContext(harness=harness, name=tool_obj.name),
             {"kind": "invalid", "limit": 1},
         )
-    with pytest.raises(ValueError, match="Invalid lookup arguments"):
-        await tool.execute(
-            ToolCallContext(harness=harness, name=tool.name), {"kind": "a"}
+    with pytest.raises(ValueError, match="Invalid source__lookup arguments"):
+        await tool_obj.execute(
+            ToolCallContext(harness=harness, name=tool_obj.name), {"kind": "a"}
         )
 
     assert called is False
@@ -1768,138 +1746,3 @@ def test_tool_requires_pydantic_handler_annotations() -> None:
 
     with pytest.raises(TypeError, match="input must be annotated"):
         HarnessTool("invalid", missing_annotations)
-
-
-@pytest.mark.asyncio
-async def test_published_agent_functions_convert_to_tools() -> None:
-    nua_client = object()
-    seen = []
-
-    class PublishedAgent:
-        __published_functions__: ClassVar[dict[str, FunctionDefinition]] = {
-            "lookup": FunctionDefinition(
-                name="knowledge_lookup",
-                description="Look up a question in the knowledge source.",
-                parameters={
-                    "question": {
-                        "type": "string",
-                        "description": "Question to look up.",
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "description": "Maximum number of results.",
-                    },
-                },
-            )
-        }
-
-        async def lookup(
-            self,
-            question: str,
-            memory,
-            manager,
-            limit: int = 3,
-        ) -> dict[str, object]:
-            seen.append(
-                {
-                    "question": question,
-                    "limit": limit,
-                    "conversation": memory.headers["conversation-id"],
-                    "nua": manager.nua,
-                }
-            )
-            return {"answer": question.upper(), "limit": limit}
-
-    class PublishedModel:
-        client = nua_client
-
-        def __init__(self) -> None:
-            self.calls = 0
-
-        async def stream(self, **kwargs) -> AsyncIterator[ModelDelta]:
-            self.calls += 1
-            if self.calls == 1:
-                tool = next(
-                    tool for tool in kwargs["tools"] if tool.name == "knowledge_lookup"
-                )
-                assert tool.description == "Look up a question in the knowledge source."
-                assert (
-                    tool.parameters["properties"]["question"]["description"]
-                    == "Question to look up."
-                )
-                assert tool.parameters["properties"]["limit"]["default"] == 3
-                yield ModelDelta(
-                    tool_calls=[
-                        HarnessToolCall(
-                            name="knowledge_lookup",
-                            arguments={"question": "hyperforge"},
-                        )
-                    ]
-                )
-                return
-            assert any(
-                message.tool_name == "knowledge_lookup"
-                and "HYPERFORGE" in message.content
-                for message in kwargs["messages"]
-            )
-            yield ModelDelta(text="Found it")
-
-    model = PublishedModel()
-    manager = Manager()
-    manager.nua = nua_client
-    tools = AgentHarness.to_tools(PublishedAgent(), manager=manager)
-    harness = AgentHarness(
-        model="test-model",
-        model_client=model,
-        tools=tools,
-        conversation_id="published-conversation",
-    )
-
-    assert await run_harness(harness, "Look it up") == "Found it"
-    assert seen == [
-        {
-            "question": "hyperforge",
-            "limit": 3,
-            "conversation": "published-conversation",
-            "nua": nua_client,
-        }
-    ]
-
-
-@pytest.mark.asyncio
-async def test_published_agent_manager_uses_existing_nua_api() -> None:
-    class FakeNua:
-        async def generate(self, **kwargs):
-            return GenerativeFullResponse(answer="legacy answer")
-
-    class LegacyAgent:
-        __published_functions__: ClassVar[dict[str, FunctionDefinition]] = {
-            "ask": FunctionDefinition(
-                name="ask",
-                description="Ask",
-                parameters={"question": {"type": "string"}},
-            )
-        }
-
-        async def ask(self, question, manager, **kwargs):
-            from nuclia.lib.nua_responses import ChatModel
-
-            response, _, _ = await manager.execute_raw(ChatModel(question=question))
-            return response.answer
-
-    manager = Manager()
-    manager.nua = FakeNua()
-    tool = AgentHarness.to_tools(LegacyAgent(), manager=manager)[0]
-    harness = AgentHarness(model="model", model_client=Model(), tools=[tool])
-    output = await tool.execute(
-        ToolCallContext(harness=harness, name=tool.name), {"question": "hello"}
-    )
-    assert output.value == "legacy answer"
-
-
-def test_agent_without_published_functions_is_not_supported() -> None:
-    class UnsupportedAgent:
-        pass
-
-    with pytest.raises(TypeError, match="does not define any published functions"):
-        AgentHarness.to_tools(UnsupportedAgent())

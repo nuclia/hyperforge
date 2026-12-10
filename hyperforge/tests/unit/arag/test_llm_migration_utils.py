@@ -73,10 +73,10 @@ class TestMigrateLLMModelsDB:
             ],
         }
         # Insert parent rows to satisfy FK chain:
-        # retrieval_agent_config -> retrieval_agent_workflow -> agent_workflow_toolkits
+        # harness_agents -> harness_workflows -> agent_workflow_toolkits
         test_db.execute(
             text(
-                "INSERT INTO retrieval_agent_config (account, agent_id, rules, memory) "
+                "INSERT INTO harness_agents (account, agent_id, rules, memory) "
                 "VALUES (:account, :agent_id, '[]'::jsonb, '{}'::jsonb) "
                 "ON CONFLICT DO NOTHING"
             ),
@@ -84,7 +84,7 @@ class TestMigrateLLMModelsDB:
         )
         test_db.execute(
             text(
-                "INSERT INTO retrieval_agent_workflow (account, agent_id, workflow_id, name) "
+                "INSERT INTO harness_workflows (account, agent_id, workflow_id, name) "
                 "VALUES (:account, :agent_id, :workflow_id, :name) "
                 "ON CONFLICT DO NOTHING"
             ),

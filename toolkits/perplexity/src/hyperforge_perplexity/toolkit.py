@@ -122,7 +122,7 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                 messages=messages,
                 model="sonar-pro",
                 return_images=cfg.images,
-                return_related_questions=False,
+                return_related_questions=cfg.related_questions,
                 search_domain_filter=cfg.domain,
                 web_search_options=WebSearchOptions(
                     search_context_size=cfg.search_context_size
@@ -173,6 +173,13 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                                 b64encoded=b64encode(resp.content).decode(),
                             )
             citations = list(getattr(response, "citations", None) or [])
+            raw_related = getattr(response, "related_questions", None)
+            if cfg.related_questions and isinstance(raw_related, list):
+                mem = call_context.harness.execution_context.get("memory")
+                if mem is not None and hasattr(mem, "add_future_questions"):
+                    mem.add_future_questions(
+                        [str(q) for q in raw_related if isinstance(q, str) and q]
+                    )
             if text is not None:
                 ctx.chunks.append(
                     Chunk(
