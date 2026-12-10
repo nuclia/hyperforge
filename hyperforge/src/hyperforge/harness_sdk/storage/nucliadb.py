@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 import re
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -255,50 +256,71 @@ class NucliaDBHarnessStorage:
         limit: int = 100,
     ) -> list[HarnessMemory]:
         needle = query.casefold().strip()
+        limit = max(1, limit)
         sessions = (
-            [self._memory_session(scope)]
+            _single(self._memory_session(scope))
             if scope is not None
-            else await self._memory_sessions()
+            else self._iter_memory_sessions()
         )
-        values: list[HarnessMemory] = []
-        for session in sessions:
+        # Min-heap of the newest `limit` matches across scopes.
+        newest: list[tuple[datetime, int, HarnessMemory]] = []
+        counter = 0
+        async for session in sessions:
+            matched = 0
             async for entry in self.memory.entries(
-                session_id=session, recent_first=False, ndb=self.db
+                session_id=session, recent_first=True, ndb=self.db
             ):
                 memory = _memory_from_entry(entry, session)
                 if scope is not None and memory.scope != scope:
                     continue
                 if needle and needle not in memory.text.casefold():
                     continue
-                values.append(memory)
-        values.sort(key=lambda item: item.created_datetime)
-        return values[-max(1, limit) :]
+                counter += 1
+                item = (memory.created_datetime, counter, memory)
+                if len(newest) < limit:
+                    heapq.heappush(newest, item)
+                elif item > newest[0]:
+                    heapq.heapreplace(newest, item)
+                matched += 1
+                # Entries come newest first: older ones in this scope can't
+                # make the cut anymore.
+                if matched >= limit:
+                    break
+        return [memory for _, _, memory in sorted(newest)]
 
     async def forget(self, memory_id: str, *, scope: str) -> None:
         await self.memory.forget_entry(
             session_id=self._memory_session(scope), entry_id=memory_id, ndb=self.db
         )
 
-    async def _memory_sessions(self) -> list[str]:
-        sessions: list[str] = []
+    async def _iter_memory_sessions(
+        self, *, limit: int | None = None
+    ) -> AsyncIterator[str]:
+        """Yield the memory sessions (one per scope) of this namespace."""
+        yielded = 0
         page = 0
-        while True:
+        while limit is None or yielded < limit:
+            page_size = _CATALOG_PAGE_SIZE
+            if limit is not None:
+                page_size = min(page_size, limit - yielded)
             response = await self.client.catalog(
                 kbid=self.kbid,
                 content=CatalogRequest(
                     filter_expression=self._label_filter(MEMORY_KIND),
                     page_number=page,
-                    page_size=_CATALOG_PAGE_SIZE,
+                    page_size=page_size,
                     show=[ResourceProperties.BASIC],
                 ),
             )
-            sessions.extend(
-                resource.slug.removeprefix(MEMORY_RESOURCE_PREFIX)
-                for resource in response.resources.values()
-                if resource.slug
-            )
+            for resource in response.resources.values():
+                if not resource.slug:
+                    continue
+                yield resource.slug.removeprefix(MEMORY_RESOURCE_PREFIX)
+                yielded += 1
+                if limit is not None and yielded >= limit:
+                    return
             if not response.fulltext or not response.fulltext.next_page:
-                return sessions
+                return
             page += 1
 
     # Helpers
@@ -327,6 +349,10 @@ class NucliaDBHarnessStorage:
             if page >= (value.pages or 0):
                 return
             page += 1
+
+
+async def _single(value: str) -> AsyncIterator[str]:
+    yield value
 
 
 def _memory_from_entry(entry: Entry, default_scope: str) -> HarnessMemory:

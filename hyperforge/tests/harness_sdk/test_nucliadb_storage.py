@@ -114,6 +114,7 @@ async def test_memories_roundtrip(storage: NucliaDBHarnessStorage) -> None:
 
     assert await storage.recall(scope="user_project", query="python") == [likes]
     assert await storage.list_memories(query="PYTHON") == [likes, other]
+    assert await storage.list_memories(limit=1) == [other]
     assert {memory.scope for memory in await storage.list_memories()} == {
         "user_project",
         "odd scope / spaces",
