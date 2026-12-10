@@ -38,7 +38,7 @@ from hyperforge.a2a.executor import HyperforgeA2AExecutor, parse_routing_metadat
 from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import RedisA2ATaskStore
 from hyperforge.broker.local import LocalBroker
-from hyperforge.configure import load_all_configurations, scan
+from hyperforge.configure import load_entry_point_plugins
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.interaction import AnswerOperation, AragAnswer, Feedback
 from hyperforge.llm import NoopNuaClient
@@ -70,7 +70,7 @@ async def _a2a_harness_client(
             "output({'answer': ans, 'contexts': ctxs})\n"
         ),
     )
-    agent = HarnessAgent(harness_cfg, agents=[], toolkits=[tk])
+    agent = HarnessAgent(harness_cfg, toolkits=[tk])
     manager = Manager()
     manager.nua = NoopNuaClient()
     manager.drivers[source] = A2ADriver(
@@ -479,9 +479,7 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
 @pytest.mark.asyncio
 async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
     """Run configured client, A2A server, broker, and workflow end to end."""
-    for module in ("hyperforge_static", "hyperforge_summarize"):
-        scan(module)
-        load_all_configurations(module)
+    load_entry_point_plugins()
 
     async def execute_raw(*_args, **_kwargs):
         return GenerativeFullResponse(answer="The A2A release is ready."), 0.0, 0.0
@@ -497,14 +495,25 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
                 workflows={
                     workflow_id: WorkflowConfig(
                         name="A2A E2E",
-                        context=[
+                        execution_mode="code",
+                        toolkits=[
                             {
-                                "module": "static",
+                                "toolkit": "static",
+                                "namespace": "docs",
                                 "title": "Release status",
                                 "context": "The A2A release is ready for production.",
-                            }
+                            },
+                            {
+                                "toolkit": "synthesis",
+                                "namespace": "synth",
+                            },
                         ],
-                        generation=[{"module": "summarize"}],
+                        workflow_code=(
+                            "fetched = docs__get_static_context()\n"
+                            "ctxs = fetched.get('contexts', [])\n"
+                            "gen = synth__synthesize_answer(question=question, contexts=ctxs)\n"
+                            "output({'answer': gen['answer'], 'contexts': ctxs})\n"
+                        ),
                     )
                 }
             )
@@ -560,7 +569,6 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
                     "output({'answer': ans, 'contexts': ctxs})\n"
                 ),
             ),
-            agents=[],
             toolkits=[tk],
         )
         monkeypatch.setattr("hyperforge.manager.get_driver_klass", lambda _: A2ADriver)

@@ -76,14 +76,14 @@ def test_migrate_legacy_fields_in_stored_configs(test_db):
     try:
         test_db.execute(
             text(
-                "INSERT INTO retrieval_agent_config (account, agent_id, rules, memory) "
+                "INSERT INTO harness_agents (account, agent_id, rules, memory) "
                 "VALUES (:account, :agent_id, '{}'::jsonb, '{}'::jsonb)"
             ),
             {"account": row_id, "agent_id": row_id},
         )
         test_db.execute(
             text(
-                "INSERT INTO retrieval_agent_workflow (account, agent_id, workflow_id, name) "
+                "INSERT INTO harness_workflows (account, agent_id, workflow_id, name) "
                 "VALUES (:account, :agent_id, 'default', 'default')"
             ),
             {"account": row_id, "agent_id": row_id},

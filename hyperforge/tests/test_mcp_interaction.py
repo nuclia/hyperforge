@@ -234,7 +234,6 @@ async def _test_mcp_full_workflow(
     )
     harness_agent = HarnessAgent(
         HarnessAgentConfig(execution_mode="loop", model=llm_defaults.smart),
-        agents=[],
         toolkits=[mcp_toolkit],
     )
 
