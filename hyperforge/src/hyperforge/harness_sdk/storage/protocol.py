@@ -30,7 +30,7 @@ class HarnessStorageProtocol(Protocol):
         *,
         scope: str,
         query: str,
-        limit: int = 20,
+        limit: int = 4,
     ) -> list[HarnessMemory]: ...
 
     async def list_memories(

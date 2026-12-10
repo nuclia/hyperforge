@@ -61,7 +61,7 @@ class InMemoryHarnessStorage:
         *,
         scope: str,
         query: str,
-        limit: int = 20,
+        limit: int = 4,
     ) -> list[HarnessMemory]:
         needle = query.casefold().strip()
         values = [

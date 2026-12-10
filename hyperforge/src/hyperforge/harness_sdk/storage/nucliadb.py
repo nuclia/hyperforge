@@ -214,7 +214,7 @@ class NucliaDBHarnessStorage:
         *,
         scope: str,
         query: str,
-        limit: int = 20,
+        limit: int = 4,
     ) -> list[HarnessMemory]:
         if not self.semantic_recall or not query.strip():
             return await self.list_memories(scope=scope, query=query, limit=limit)

@@ -257,7 +257,7 @@ class PostgresHarnessStorage:
         *,
         scope: str,
         query: str,
-        limit: int = 20,
+        limit: int = 4,
     ) -> list[HarnessMemory]:
         effective_limit = max(1, limit)
         needle = query.strip()
