@@ -1,1 +1,1 @@
-pytest_plugins = ["hyperforge.fixtures", "nucliadb_sdk.tests.fixtures"]
+pytest_plugins = ["hyperforge.minimal_fixtures"]
