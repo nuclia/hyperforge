@@ -10,7 +10,11 @@ from hyperforge.configure import (
     load_entry_point_plugins,
 )
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
-from hyperforge.harness_sdk import HarnessAuditProtocol, HarnessStorageProtocol
+from hyperforge.harness_sdk import (
+    HarnessAuditProtocol,
+    HarnessMemoryProtocol,
+    HarnessStorageProtocol,
+)
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm import (
     AsyncLocalOpenAIClient,
@@ -63,6 +67,7 @@ async def init(
     session_id: str = "default_session",
     memory_klass: type[BaseSessionMemory] = SessionMemory,
     storage: Optional[HarnessStorageProtocol] = None,
+    harness_memory: Optional[HarnessMemoryProtocol] = None,
     audit_sink: Optional[HarnessAuditProtocol] = None,
 ) -> Tuple[State, SessionMemory]:
     from hyperforge.configure import scan
@@ -91,6 +96,7 @@ async def init(
         local_openai_model=local_openai_model,
         external_nua_api_key=external_nua_api_key,
         storage=storage,
+        harness_memory=harness_memory,
         audit_sink=audit_sink,
     )
     session_memory = memory_klass.from_config(
@@ -122,6 +128,7 @@ async def main(
     streaming: bool = False,
     chat_history: Optional[List[HistoryQuestionAnswer]] = None,
     storage: Optional[HarnessStorageProtocol] = None,
+    harness_memory: Optional[HarnessMemoryProtocol] = None,
     audit_sink: Optional[HarnessAuditProtocol] = None,
 ) -> QuestionMemory:
     state: State | None = None
@@ -139,6 +146,7 @@ async def main(
             session_id=session_id,
             memory_klass=memory_klass,
             storage=storage,
+            harness_memory=harness_memory,
             audit_sink=audit_sink,
         )
         question_memory = session_memory.start_question(
@@ -197,6 +205,7 @@ async def get_state(
     local_openai_model_klass: Optional[type[NuaBaseModel]] = None,
     allow_private_network_endpoints: bool = False,
     storage: Optional[HarnessStorageProtocol] = None,
+    harness_memory: Optional[HarnessMemoryProtocol] = None,
     audit_sink: Optional[HarnessAuditProtocol] = None,
 ) -> State:
     resolved_config = ensure_harness_config(config)
@@ -251,6 +260,7 @@ async def get_state(
     agent = await HarnessAgent.from_config_class(
         resolved_config,
         storage=storage,
+        harness_memory=harness_memory,
         audit_sink=audit_sink,
         account=account or "default",
     )

@@ -18,7 +18,7 @@ from hyperforge.configure import (
     skill,
     toolkit,
 )
-from hyperforge.db.harness_storage import PostgresHarnessStorage
+from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarnessStorage
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.harness_sdk import (
     AgentSkill,
@@ -383,9 +383,11 @@ async def test_postgres_harness_storage_enforces_tenant_scope_and_roundtrips() -
     assert len(loaded_events) == 1
     assert loaded_events[0].payload == {"prompt": "hi"}
 
+    memory_a = PostgresHarnessMemory(db, account="acct-a", agent_id="agent-1")
+    memory_b = PostgresHarnessMemory(db, account="acct-b", agent_id="agent-1")
     mem = HarnessMemory(id="m-1", scope="user", text="Prefers tables")
-    await storage_a.remember(mem)
-    assert len(await storage_a.recall(scope="user", query="tables")) == 1
-    assert await storage_b.recall(scope="user", query="tables") == []
-    await storage_a.forget("m-1", scope="user")
-    assert await storage_a.recall(scope="user", query="tables") == []
+    await memory_a.remember(mem)
+    assert len(await memory_a.recall(scope="user", query="tables")) == 1
+    assert await memory_b.recall(scope="user", query="tables") == []
+    await memory_a.forget("m-1", scope="user")
+    assert await memory_a.recall(scope="user", query="tables") == []

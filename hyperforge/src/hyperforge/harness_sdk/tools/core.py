@@ -172,7 +172,7 @@ async def remember(context: ToolCallContext, input_value: RememberInput) -> Dict
         scope=input_value.scope,
         metadata=harness._persisted_metadata(),
     )
-    await harness.storage.remember(memory)
+    await harness.memory.remember(memory)
     await harness.emit(
         HarnessEventType.MEMORY_REMEMBERED,
         {"memory": memory.model_dump(mode="json")},
@@ -183,7 +183,7 @@ async def remember(context: ToolCallContext, input_value: RememberInput) -> Dict
 @tool()
 async def recall(context: ToolCallContext, input_value: RecallInput) -> ListOutput:
     harness = context.harness
-    memories = await harness.storage.recall(
+    memories = await harness.memory.recall(
         scope=input_value.scope,
         query=input_value.query,
     )
@@ -193,7 +193,7 @@ async def recall(context: ToolCallContext, input_value: RecallInput) -> ListOutp
 @tool()
 async def forget(context: ToolCallContext, input_value: ForgetInput) -> DictOutput:
     harness = context.harness
-    await harness.storage.forget(input_value.id, scope=input_value.scope)
+    await harness.memory.forget(input_value.id, scope=input_value.scope)
     await harness.emit(HarnessEventType.MEMORY_FORGOTTEN, {"id": input_value.id})
     return DictOutput(value={"id": input_value.id})
 

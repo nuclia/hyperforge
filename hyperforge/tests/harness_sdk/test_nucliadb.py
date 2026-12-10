@@ -18,6 +18,7 @@ from hyperforge.harness_sdk import (
     HarnessMemory,
 )
 from hyperforge.harness_sdk.clients import ModelDelta
+from hyperforge.harness_sdk.memory import NucliaDBHarnessMemory
 from hyperforge.harness_sdk.storage import NucliaDBHarnessStorage
 
 
@@ -28,9 +29,7 @@ class EchoModel:
 
 
 @pytest.fixture
-async def storage(
-    sdk_async: NucliaDBAsync, kb: KnowledgeBoxObj
-) -> NucliaDBHarnessStorage:
+async def intruders(sdk_async: NucliaDBAsync, kb: KnowledgeBoxObj) -> None:
     # Non-agent resources whose slugs collide with the harness prefixes must be
     # ignored: only `hyperforge/*` labelled resources belong to the harness.
     for slug, field_id in (
@@ -48,7 +47,20 @@ async def storage(
                 conversations={field_id: InputConversationField(messages=[message])},
             ),
         )
+
+
+@pytest.fixture
+def storage(
+    intruders: None, sdk_async: NucliaDBAsync, kb: KnowledgeBoxObj
+) -> NucliaDBHarnessStorage:
     return NucliaDBHarnessStorage(sdk_async, kb.uuid)
+
+
+@pytest.fixture
+def memory(
+    intruders: None, sdk_async: NucliaDBAsync, kb: KnowledgeBoxObj
+) -> NucliaDBHarnessMemory:
+    return NucliaDBHarnessMemory(sdk_async, kb.uuid)
 
 
 async def test_conversation_resumes_from_nucliadb(
@@ -92,7 +104,7 @@ async def test_conversation_resumes_from_nucliadb(
     assert [item.id for item in await storage.list_conversations()] == [conversation.id]
 
 
-async def test_memories_roundtrip(storage: NucliaDBHarnessStorage) -> None:
+async def test_memories_roundtrip(memory: NucliaDBHarnessMemory) -> None:
     likes = HarnessMemory(
         id=uuid.uuid4().hex,
         scope="user_project",
@@ -103,22 +115,22 @@ async def test_memories_roundtrip(storage: NucliaDBHarnessStorage) -> None:
     other = HarnessMemory(
         id=uuid.uuid4().hex, scope="odd scope / spaces", text="python elsewhere"
     )
-    for memory in (likes, tooling, other):
-        await storage.remember(memory)
+    for item in (likes, tooling, other):
+        await memory.remember(item)
 
-    assert await storage.recall(scope="user_project", query="python") == [likes]
-    assert await storage.list_memories(query="PYTHON") == [likes, other]
-    assert await storage.list_memories(limit=1) == [other]
-    assert {memory.scope for memory in await storage.list_memories()} == {
+    assert await memory.recall(scope="user_project", query="python") == [likes]
+    assert await memory.list_memories(query="PYTHON") == [likes, other]
+    assert await memory.list_memories(limit=1) == [other]
+    assert {item.scope for item in await memory.list_memories()} == {
         "user_project",
         "odd scope / spaces",
     }
 
-    other_namespace = NucliaDBHarnessStorage(
-        storage.client, storage.kbid, namespace="other"
+    other_namespace = NucliaDBHarnessMemory(
+        memory.client, memory.kbid, namespace="other"
     )
     assert await other_namespace.list_memories() == []
 
-    await storage.forget(likes.id, scope="user_project")
-    await storage.forget("missing", scope="user_project")
-    assert await storage.recall(scope="user_project", query="") == [tooling]
+    await memory.forget(likes.id, scope="user_project")
+    await memory.forget("missing", scope="user_project")
+    assert await memory.recall(scope="user_project", query="") == [tooling]

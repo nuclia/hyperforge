@@ -1,4 +1,4 @@
-from .memory import InMemoryHarnessStorage
+from .in_memory import InMemoryHarnessStorage
 from .nucliadb import NucliaDBHarnessStorage
 from .protocol import HarnessStorageProtocol
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import AsyncIterator
 
-from ..models import HarnessConversation, HarnessEvent, HarnessMemory
+from ..models import HarnessConversation, HarnessEvent
 
 
 class InMemoryHarnessStorage:
@@ -12,7 +12,6 @@ class InMemoryHarnessStorage:
     def __init__(self) -> None:
         self.conversations: dict[str, HarnessConversation] = {}
         self.events: dict[str, list[HarnessEvent]] = defaultdict(list)
-        self.memories: dict[str, HarnessMemory] = {}
 
     async def create_conversation(self, conversation: HarnessConversation) -> None:
         if conversation.id in self.conversations:
@@ -52,43 +51,3 @@ class InMemoryHarnessStorage:
     async def iter_events(self, conversation_id: str) -> AsyncIterator[HarnessEvent]:
         for event in self.events.get(conversation_id, ()):
             yield event.model_copy(deep=True)
-
-    async def remember(self, memory: HarnessMemory) -> None:
-        self.memories[memory.id] = memory.model_copy(deep=True)
-
-    async def recall(
-        self,
-        *,
-        scope: str,
-        query: str,
-        limit: int = 4,
-    ) -> list[HarnessMemory]:
-        needle = query.casefold().strip()
-        values = [
-            memory
-            for memory in self.memories.values()
-            if memory.scope == scope
-            and (not needle or needle in memory.text.casefold())
-        ]
-        return [memory.model_copy(deep=True) for memory in values[-limit:]]
-
-    async def list_memories(
-        self,
-        *,
-        scope: str | None = None,
-        query: str = "",
-        limit: int = 100,
-    ) -> list[HarnessMemory]:
-        needle = query.casefold().strip()
-        values = [
-            memory
-            for memory in self.memories.values()
-            if (scope is None or memory.scope == scope)
-            and (not needle or needle in memory.text.casefold())
-        ]
-        return [memory.model_copy(deep=True) for memory in values[-max(1, limit) :]]
-
-    async def forget(self, memory_id: str, *, scope: str) -> None:
-        memory = self.memories.get(memory_id)
-        if memory is not None and memory.scope == scope:
-            del self.memories[memory_id]

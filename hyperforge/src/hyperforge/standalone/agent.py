@@ -15,6 +15,7 @@ from hyperforge.harness_sdk import (
     SYSTEM_PROMPT,
     AgentSkill,
     InMemoryAuditStore,
+    InMemoryHarnessMemory,
     InMemoryHarnessStorage,
     ToolkitConfig,
 )
@@ -39,6 +40,7 @@ class StaticAgentManager:
         self.procedural_store = InMemoryProceduralGraphStore()
         self.audit_store = InMemoryAuditStore()
         self._harness_storages: dict[tuple[str, str], InMemoryHarnessStorage] = {}
+        self._harness_memories: dict[tuple[str, str], InMemoryHarnessMemory] = {}
 
     def get_harness_storage(
         self, account: str, agent_id: str
@@ -49,6 +51,14 @@ class StaticAgentManager:
             storage = InMemoryHarnessStorage()
             self._harness_storages[key] = storage
         return storage
+
+    def get_harness_memory(self, account: str, agent_id: str) -> InMemoryHarnessMemory:
+        key = (account, agent_id)
+        memory = self._harness_memories.get(key)
+        if memory is None:
+            memory = InMemoryHarnessMemory()
+            self._harness_memories[key] = memory
+        return memory
 
     async def initialize(self) -> None:
         await self.sync_procedural_from_config()

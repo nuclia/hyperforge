@@ -11,6 +11,7 @@ from hyperforge.harness_sdk import (
     AgentSkill,
     BaseToolkit,
     HarnessAuditProtocol,
+    HarnessMemoryProtocol,
     HarnessMessage,
     HarnessStorageProtocol,
     NucliaChatCompletionsClient,
@@ -34,12 +35,14 @@ class HarnessAgent:
         toolkits: list[BaseToolkit[Any]] | None = None,
         *,
         storage: HarnessStorageProtocol | None = None,
+        harness_memory: HarnessMemoryProtocol | None = None,
         audit_sink: HarnessAuditProtocol | None = None,
         account: str = "default",
     ) -> None:
         self.config = config
         self.toolkits = toolkits or []
         self.storage = storage
+        self.harness_memory = harness_memory
         self.audit_sink = audit_sink
         self.account = account
 
@@ -49,6 +52,7 @@ class HarnessAgent:
         config: HarnessAgentConfig,
         *,
         storage: HarnessStorageProtocol | None = None,
+        harness_memory: HarnessMemoryProtocol | None = None,
         audit_sink: HarnessAuditProtocol | None = None,
         account: str = "default",
     ) -> "HarnessAgent":
@@ -60,6 +64,7 @@ class HarnessAgent:
             config,
             toolkits,
             storage=storage,
+            harness_memory=harness_memory,
             audit_sink=audit_sink,
             account=account,
         )
@@ -140,7 +145,7 @@ class HarnessAgent:
         system_prompt = self._build_system_prompt(memory)
 
         disabled_core_tools = list(self.config.disabled_core_tools)
-        if self.storage is None:
+        if self.harness_memory is None:
             disabled_core_tools.extend(["remember", "recall", "forget"])
 
         harness = AgentHarness(
@@ -153,6 +158,7 @@ class HarnessAgent:
             conversation_id=memory.get_session_id(),
             disabled_core_tools=disabled_core_tools,
             storage=self.storage,
+            memory=self.harness_memory,
             execution_context=execution_context,
             feedback_enabled=self.config.feedback_enabled,
             usage_limits=self.config.usage_limits,

@@ -14,11 +14,12 @@ from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
-from hyperforge.db.harness_storage import PostgresHarnessStorage
+from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarnessStorage
 from hyperforge.harness_sdk import (
     HarnessConversation,
     HarnessEvent,
     HarnessMemory,
+    HarnessMemoryProtocol,
     HarnessStorageProtocol,
 )
 from hyperforge.workflows import validate_workflow_code
@@ -84,6 +85,22 @@ def _resolve_harness_storage(
             agent_id=agent_id,
         )
     getter = getattr(agent_manager, "get_harness_storage", None)
+    if callable(getter):
+        return getter(account, agent_id)
+    return None
+
+
+def _resolve_harness_memory(
+    request: Request, account: str, agent_id: str
+) -> HarnessMemoryProtocol | None:
+    agent_manager = getattr(request.app, "agent_manager", None)
+    if isinstance(agent_manager, AgentManager):
+        return PostgresHarnessMemory(
+            agent_manager.database,
+            account=account,
+            agent_id=agent_id,
+        )
+    getter = getattr(agent_manager, "get_harness_memory", None)
     if callable(getter):
         return getter(account, agent_id)
     return None
@@ -204,10 +221,10 @@ async def list_harness_memories(
 ) -> list[HarnessMemory]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
-    if storage is None:
+    memory = _resolve_harness_memory(request, x_stf_account, agent_id)
+    if memory is None:
         return []
-    return await storage.list_memories(scope=scope or None, query=query, limit=limit)
+    return await memory.list_memories(scope=scope or None, query=query, limit=limit)
 
 
 @router.post(
@@ -227,16 +244,16 @@ async def create_harness_memory(
 ) -> HarnessMemory:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
-    if storage is None:
-        raise HTTPException(status_code=501, detail="Harness storage not available")
+    memory = _resolve_harness_memory(request, x_stf_account, agent_id)
+    if memory is None:
+        raise HTTPException(status_code=501, detail="Harness memory not available")
     entry = HarnessMemory(
         id=uuid.uuid4().hex,
         scope=item.scope.strip(),
         text=item.text,
         metadata=item.metadata,
     )
-    await storage.remember(entry)
+    await memory.remember(entry)
     return entry
 
 
@@ -258,10 +275,10 @@ async def delete_harness_memory(
 ) -> dict[str, str]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
-    if storage is None:
-        raise HTTPException(status_code=501, detail="Harness storage not available")
-    await storage.forget(memory_id, scope=scope)
+    memory = _resolve_harness_memory(request, x_stf_account, agent_id)
+    if memory is None:
+        raise HTTPException(status_code=501, detail="Harness memory not available")
+    await memory.forget(memory_id, scope=scope)
     return {"status": "deleted", "id": memory_id}
 
 

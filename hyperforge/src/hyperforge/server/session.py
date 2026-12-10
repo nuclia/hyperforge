@@ -22,10 +22,13 @@ from hyperforge.configure import (
     scan,
 )
 from hyperforge.db.agents import AgentManager
-from hyperforge.db.harness_storage import PostgresHarnessStorage
+from hyperforge.db.harness_storage import (
+    PostgresHarnessMemory,
+    PostgresHarnessStorage,
+)
 from hyperforge.engine import State, get_state
 from hyperforge.errors import actionable_exception_group, exception_detail
-from hyperforge.harness_sdk import HarnessStorageProtocol
+from hyperforge.harness_sdk import HarnessMemoryProtocol, HarnessStorageProtocol
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -170,6 +173,7 @@ class SessionManager:
             )
 
             harness_storage: HarnessStorageProtocol | None = None
+            harness_memory: HarnessMemoryProtocol | None = None
             if message.session != "ephemeral":
                 if isinstance(self.agent_manager, AgentManager):
                     harness_storage = PostgresHarnessStorage(
@@ -177,8 +181,16 @@ class SessionManager:
                         account=message.account,
                         agent_id=message.agent_id,
                     )
+                    harness_memory = PostgresHarnessMemory(
+                        self.agent_manager.database,
+                        account=message.account,
+                        agent_id=message.agent_id,
+                    )
                 elif hasattr(self.agent_manager, "get_harness_storage"):
                     harness_storage = self.agent_manager.get_harness_storage(
+                        message.account, message.agent_id
+                    )
+                    harness_memory = self.agent_manager.get_harness_memory(
                         message.account, message.agent_id
                     )
 
@@ -195,6 +207,7 @@ class SessionManager:
                 kbid=None if self.settings.standalone else message.agent_id,
                 allow_private_network_endpoints=self.settings.allow_private_network_endpoints,
                 storage=harness_storage,
+                harness_memory=harness_memory,
                 audit_sink=audit_sink,
             )
 

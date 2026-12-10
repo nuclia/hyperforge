@@ -27,6 +27,7 @@ from .cache import (
 )
 from .clients import ModelClient, ReasoningEffort
 from .context import format_context
+from .memory import HarnessMemoryProtocol, InMemoryHarnessMemory
 from .models import (
     HarnessConversation,
     HarnessEvent,
@@ -100,6 +101,7 @@ class HarnessConfig:
     title: str
     disabled_core_tools: frozenset[str]
     storage: HarnessStorageProtocol
+    memory: HarnessMemoryProtocol
     execution_context: Mapping[str, Any]
     category: str
     tags: tuple[str, ...]
@@ -326,6 +328,7 @@ class AgentHarness:
         conversation_id: str | None = None,
         disabled_core_tools: Iterable[str] = (),
         storage: HarnessStorageProtocol | None = None,
+        memory: HarnessMemoryProtocol | None = None,
         execution_context: Mapping[str, Any] | None = None,
         category: str = "assistant",
         tags: Iterable[str] = (),
@@ -347,6 +350,7 @@ class AgentHarness:
         )
         normalized_skills = tuple(skills)
         normalized_storage = storage or InMemoryHarnessStorage()
+        normalized_memory = memory or InMemoryHarnessMemory()
         normalized_context = dict(execution_context or {})
         normalized_tags = tuple(dict.fromkeys(tags))
         normalized_limits = usage_limits or UsageLimits()
@@ -362,6 +366,7 @@ class AgentHarness:
             title=title,
             disabled_core_tools=frozenset(disabled_core_tools),
             storage=normalized_storage,
+            memory=normalized_memory,
             execution_context=normalized_context,
             category=category,
             tags=normalized_tags,
@@ -378,6 +383,7 @@ class AgentHarness:
         self.agent_id = uuid.uuid4().hex
         self.disabled_core_tools = set(self._config.disabled_core_tools)
         self.storage = self._config.storage
+        self.memory = self._config.memory
         self.execution_context = dict(self._config.execution_context)
         self.category = self._config.category
         self.tags = list(self._config.tags)
@@ -1833,6 +1839,7 @@ class AgentHarness:
             conversation_id=self.conversation_id,
             disabled_core_tools=self._config.disabled_core_tools,
             storage=self._config.storage,
+            memory=self._config.memory,
             execution_context=child_context,
             category=self._config.category,
             tags=self._config.tags,

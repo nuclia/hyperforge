@@ -49,6 +49,11 @@ from .harness import (
     LLMCallError,
     create_agent,
 )
+from .memory import (
+    HarnessMemoryProtocol,
+    InMemoryHarnessMemory,
+    NucliaDBHarnessMemory,
+)
 from .models import (
     HarnessContextReference,
     HarnessContextType,
@@ -156,13 +161,16 @@ __all__ = [
     "HarnessMemory",
     "HarnessMessage",
     "AgentSkill",
+    "HarnessMemoryProtocol",
     "HarnessStorageProtocol",
     "HarnessTool",
     "HarnessToolCall",
     "HarnessUsage",
     "aggregate_external_usage",
     "InMemoryDecisionCacheStorage",
+    "InMemoryHarnessMemory",
     "InMemoryHarnessStorage",
+    "NucliaDBHarnessMemory",
     "NucliaDBHarnessStorage",
     "LLMCallError",
     "ModelClient",
