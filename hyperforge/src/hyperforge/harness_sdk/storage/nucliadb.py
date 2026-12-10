@@ -79,9 +79,9 @@ class NucliaDBHarnessStorage:
         # otherwise recall is a substring match over the scope's entries.
         self.semantic_recall = semantic_recall
         self.memory = AsyncNucliaMemory()
-        # Instances are per session, so this holds the few conversations it
-        # writes; `append_event` bumps `updated_datetime` without a read-back.
-        self._conversations: dict[str, HarnessConversation] = {}
+        # Instances are per session (one conversation), so keep its last known
+        # record for `append_event` to bump `updated_datetime` without a read.
+        self._conversation: HarnessConversation | None = None
 
     def _labelled(self, kind: str) -> UserMetadata:
         return UserMetadata(
@@ -114,7 +114,7 @@ class NucliaDBHarnessStorage:
             )
         except exceptions.ConflictError as exc:
             raise ValueError(f"Conversation already exists: {conversation.id}") from exc
-        self._conversations[conversation.id] = conversation.model_copy(deep=True)
+        self._conversation = conversation.model_copy(deep=True)
 
     async def get_conversation(
         self, conversation_id: str
@@ -129,7 +129,7 @@ class NucliaDBHarnessStorage:
             return None
         conversation = _conversation_from_extra(resource.extra)
         if conversation is not None:
-            self._conversations[conversation_id] = conversation.model_copy(deep=True)
+            self._conversation = conversation.model_copy(deep=True)
         return conversation
 
     async def list_conversations(self, *, limit: int = 50) -> list[HarnessConversation]:
@@ -161,9 +161,8 @@ class NucliaDBHarnessStorage:
                 ),
             )
         except exceptions.NotFoundError as exc:
-            self._conversations.pop(conversation.id, None)
             raise ValueError(f"Conversation not found: {conversation.id}") from exc
-        self._conversations[conversation.id] = conversation.model_copy(deep=True)
+        self._conversation = conversation.model_copy(deep=True)
 
     async def append_event(self, event: HarnessEvent) -> None:
         await self.client.add_conversation_message_by_slug(
@@ -174,8 +173,8 @@ class NucliaDBHarnessStorage:
                 _message(event.id, event.created_datetime, event.model_dump_json())
             ],
         )
-        conversation = self._conversations.get(event.conversation_id)
-        if conversation is None:
+        conversation = self._conversation
+        if conversation is None or conversation.id != event.conversation_id:
             conversation = await self.get_conversation(event.conversation_id)
         if (
             conversation is not None
