@@ -608,6 +608,36 @@ async def test_model_receives_single_active_tool_example() -> None:
 
 
 @pytest.mark.asyncio
+async def test_codemode_description_is_stable_when_lazy_tools_activate() -> None:
+    class CapturingModel:
+        def __init__(self) -> None:
+            self.descriptions: list[str] = []
+
+        async def stream(self, **kwargs) -> AsyncIterator[ModelDelta]:
+            self.descriptions.append(
+                next(
+                    item.description
+                    for item in kwargs["tools"]
+                    if item.name == "codemode"
+                )
+            )
+            yield ModelDelta(text="done")
+
+    model = CapturingModel()
+    scoped = local_codemode()
+    lazy = HarnessTool("lazy_upper", upper.handler, lazy_load=True)
+    harness = AgentHarness(model="test", model_client=model, tools=[scoped, lazy])
+
+    await harness.llm()
+    await harness.activate_tools([lazy.name])
+    await harness.llm()
+
+    assert len(model.descriptions) == 2
+    assert model.descriptions[0] == model.descriptions[1]
+    assert "lazy_upper(" not in model.descriptions[1]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("by_alias", [False, True])
 async def test_codemode_returns_serialized_nested_and_root_outputs(
     by_alias: bool,

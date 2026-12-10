@@ -579,10 +579,9 @@ class AgentHarness:
                 self._active_lazy_tools.update(newly_activated)
         return [lazy_tools[name] for name in requested_names]
 
-    async def call_tool(
+    async def _call_lazy_tool(
         self, name: str, arguments: dict[str, Any], *, call_id: str | None = None
-    ) -> BaseModel:
-        """Execute an active external lazy tool by name."""
+    ) -> tuple[HarnessTool[Any, Any], BaseModel]:
         tool = next(
             (
                 candidate
@@ -599,6 +598,13 @@ class AgentHarness:
         output = await tool.execute(
             ToolCallContext(harness=self, name=name, id=call_id), arguments
         )
+        return tool, output
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], *, call_id: str | None = None
+    ) -> BaseModel:
+        """Execute an active external lazy tool by name."""
+        _, output = await self._call_lazy_tool(name, arguments, call_id=call_id)
         return output
 
     async def save_messages(self) -> None:
