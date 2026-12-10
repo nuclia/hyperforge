@@ -129,7 +129,7 @@ async def _run_question(
     session = EphemeralSessionMemory.from_config(
         config=MemoryConfig(),
         agent_id="test",
-        workflow_id="test",
+        config_id="test",
         rules=Rules(),
     )
     session.init("test-session")

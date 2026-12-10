@@ -2,7 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import App from './App.vue'
-import WorkflowEditorPage from './pages/WorkflowEditorPage.vue'
+import ConfigurationEditorPage from './pages/ConfigurationEditorPage.vue'
 import DriversPage from './pages/DriversPage.vue'
 import ProceduralPage from './pages/ProceduralPage.vue'
 import ChatPage from './pages/ChatPage.vue'
@@ -11,7 +11,7 @@ import MemoryPage from './pages/MemoryPage.vue'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', component: WorkflowEditorPage },
+    { path: '/', component: ConfigurationEditorPage },
     { path: '/drivers', component: DriversPage },
     { path: '/procedural', component: ProceduralPage },
     { path: '/chat', component: ChatPage },

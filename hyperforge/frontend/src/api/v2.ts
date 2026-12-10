@@ -24,7 +24,7 @@ import type {
   StandaloneConfigFile,
   ToolkitConfig,
   ValidateCodeResult,
-  WorkflowData,
+  ConfigurationData,
 } from '@/types/arag'
 import { KNOWN_MODELS } from '@/types/arag'
 
@@ -80,24 +80,24 @@ export async function saveStandaloneConfig(config: StandaloneConfigFile): Promis
   })
 }
 
-// ── Granular v2 Agent / Workflow / Toolkit / Driver / Skill / Prompt API ─
+// ── Granular v2 Agent / Configuration / Toolkit / Driver / Skill / Prompt API ─
 
-export async function listWorkflowsV2(agentId: string): Promise<WorkflowData[]> {
-  return apiFetch<WorkflowData[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflows`,
+export async function listConfigurationsV2(agentId: string): Promise<ConfigurationData[]> {
+  return apiFetch<ConfigurationData[]>(
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations`,
   )
 }
 
-export async function getWorkflowV2(
+export async function getConfigurationV2(
   agentId: string,
-  workflowId: string,
-): Promise<WorkflowData> {
-  return apiFetch<WorkflowData>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}`,
+  configurationId: string,
+): Promise<ConfigurationData> {
+  return apiFetch<ConfigurationData>(
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}`,
   )
 }
 
-export async function createWorkflowV2(
+export async function createConfigurationV2(
   agentId: string,
   payload: {
     id: string
@@ -108,18 +108,18 @@ export async function createWorkflowV2(
     rules?: Rules
     execution_mode: 'loop' | 'code'
     harness_config?: Record<string, unknown>
-    workflow_code?: string | null
+    code?: string | null
   },
 ): Promise<void> {
-  await apiFetch(`/api/v2/agent/${encodeURIComponent(agentId)}/workflows`, {
+  await apiFetch(`/api/v2/agent/${encodeURIComponent(agentId)}/configurations`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
 }
 
-export async function updateWorkflowV2(
+export async function updateConfigurationV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   payload: {
     name: string
     description: string
@@ -128,11 +128,11 @@ export async function updateWorkflowV2(
     rules?: Rules
     execution_mode?: 'loop' | 'code'
     harness_config?: Record<string, unknown>
-    workflow_code?: string | null
+    code?: string | null
   },
 ): Promise<void> {
   await apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -140,40 +140,40 @@ export async function updateWorkflowV2(
   )
 }
 
-export async function deleteWorkflowV2(
+export async function deleteConfigurationV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<void> {
   await apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}`,
     { method: 'DELETE' },
   )
 }
 
-export async function getWorkflowHarnessV2(
+export async function getConfigurationHarnessV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<{
   execution_mode: 'loop' | 'code'
   harness_config: Record<string, unknown>
-  workflow_code?: string | null
+  code?: string | null
 }> {
   return apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/harness`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/harness`,
   )
 }
 
-export async function patchWorkflowHarnessV2(
+export async function patchConfigurationHarnessV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   payload: {
     execution_mode: 'loop' | 'code'
     harness_config: Record<string, unknown>
-    workflow_code?: string | null
+    code?: string | null
   },
 ): Promise<void> {
   await apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/harness`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/harness`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -181,45 +181,45 @@ export async function patchWorkflowHarnessV2(
   )
 }
 
-export async function listWorkflowToolkitsV2(
+export async function listConfigurationToolkitsV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<ToolkitConfig[]> {
   return apiFetch<ToolkitConfig[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/toolkits`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/toolkits`,
   )
 }
 
-export async function addWorkflowToolkitV2(
+export async function addConfigurationToolkitV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   toolkit: ToolkitConfig,
 ): Promise<{ id: string }> {
   return apiFetch<{ id: string }>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/toolkits`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/toolkits`,
     { method: 'POST', body: JSON.stringify(toolkit) },
   )
 }
 
-export async function patchWorkflowToolkitV2(
+export async function patchConfigurationToolkitV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   toolkitId: string,
   toolkit: ToolkitConfig,
 ): Promise<void> {
   await apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/toolkits/${encodeURIComponent(toolkitId)}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/toolkits/${encodeURIComponent(toolkitId)}`,
     { method: 'PATCH', body: JSON.stringify(toolkit) },
   )
 }
 
-export async function deleteWorkflowToolkitV2(
+export async function deleteConfigurationToolkitV2(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   toolkitId: string,
 ): Promise<void> {
   await apiFetch(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/toolkits/${encodeURIComponent(toolkitId)}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/toolkits/${encodeURIComponent(toolkitId)}`,
     { method: 'DELETE' },
   )
 }
@@ -348,8 +348,8 @@ export async function setAgentRulesV2(agentId: string, rules: Rules): Promise<vo
 
 // ── Code Mode Validation ──────────────────────────────────────────────────
 
-export async function validateWorkflowCode(code: string): Promise<ValidateCodeResult> {
-  return apiFetch<ValidateCodeResult>('/api/v2/workflows/validate-code', {
+export async function validateConfigurationCode(code: string): Promise<ValidateCodeResult> {
+  return apiFetch<ValidateCodeResult>('/api/v2/configurations/validate-code', {
     method: 'POST',
     body: JSON.stringify({ code }),
   })
@@ -359,16 +359,16 @@ export async function validateWorkflowCode(code: string): Promise<ValidateCodeRe
 
 export async function getProceduralBinding(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<ProceduralGraphBinding | null> {
   return apiFetch<ProceduralGraphBinding | null>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph`,
   )
 }
 
 export async function putProceduralGraph(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   payload: {
     graph?: ProceduralGraph | null
     skeleton?: boolean
@@ -380,66 +380,66 @@ export async function putProceduralGraph(
   },
 ): Promise<ProceduralGraphVersion> {
   return apiFetch<ProceduralGraphVersion>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph`,
     { method: 'PUT', body: JSON.stringify(payload) },
   )
 }
 
 export async function patchProceduralSettings(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   payload: {
     guidance_settings?: GuidanceRuntimeSettings | null
     evolution_settings?: EvolutionSettings | null
   },
 ): Promise<ProceduralGraphBinding> {
   return apiFetch<ProceduralGraphBinding>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/settings`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/settings`,
     { method: 'PATCH', body: JSON.stringify(payload) },
   )
 }
 
 export async function listProceduralVersions(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   limit = 50,
 ): Promise<ProceduralGraphVersion[]> {
   return apiFetch<ProceduralGraphVersion[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/versions?limit=${limit}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/versions?limit=${limit}`,
   )
 }
 
 export async function diffProceduralVersion(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   versionId: string,
   fromVersionId?: string,
 ): Promise<GraphVersionDiff> {
   const qs = fromVersionId ? `?from_version_id=${encodeURIComponent(fromVersionId)}` : ''
   return apiFetch<GraphVersionDiff>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/versions/${encodeURIComponent(versionId)}/diff${qs}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/versions/${encodeURIComponent(versionId)}/diff${qs}`,
   )
 }
 
 export async function promoteProceduralVersion(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   versionId: string,
 ): Promise<ProceduralGraphVersion> {
   return apiFetch<ProceduralGraphVersion>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/versions/${encodeURIComponent(versionId)}/promote`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/versions/${encodeURIComponent(versionId)}/promote`,
     { method: 'POST' },
   )
 }
 
 export async function rollbackProceduralVersion(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   versionId: string,
   comment?: string,
 ): Promise<ProceduralGraphVersion> {
   return apiFetch<ProceduralGraphVersion>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/versions/${encodeURIComponent(versionId)}/rollback`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/versions/${encodeURIComponent(versionId)}/rollback`,
     {
       method: 'POST',
       body: JSON.stringify({ comment: comment || null }),
@@ -449,19 +449,19 @@ export async function rollbackProceduralVersion(
 
 export async function listEvolutionRuns(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<ProceduralEvolutionRun[]> {
   return apiFetch<ProceduralEvolutionRun[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/evolution-runs`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/evolution-runs`,
   )
 }
 
 export async function getRejectionMemory(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<Array<Record<string, unknown>>> {
   return apiFetch<Array<Record<string, unknown>>>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/procedural-graph/rejection-memory`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/procedural-graph/rejection-memory`,
   )
 }
 
@@ -469,7 +469,7 @@ export async function getRejectionMemory(
 
 export async function listAuditEpisodes(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   params: { outcome_status?: string; limit?: number } = {},
 ): Promise<AuditTrajectory[]> {
   const search = new URLSearchParams()
@@ -477,19 +477,19 @@ export async function listAuditEpisodes(
   if (params.limit) search.set('limit', String(params.limit))
   const qs = search.toString() ? `?${search.toString()}` : ''
   return apiFetch<AuditTrajectory[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/audit/episodes${qs}`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/audit/episodes${qs}`,
   )
 }
 
 export async function attachEpisodeReward(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   episodeId: string,
   reward: number,
   source = 'studio',
 ): Promise<AuditTrajectory> {
   return apiFetch<AuditTrajectory>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/audit/episodes/${encodeURIComponent(episodeId)}/reward`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/audit/episodes/${encodeURIComponent(episodeId)}/reward`,
     {
       method: 'POST',
       body: JSON.stringify({ reward, source, breakdown: {} }),
@@ -499,28 +499,28 @@ export async function attachEpisodeReward(
 
 export async function getEdgeMetrics(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<EdgeEmpiricalMetrics[]> {
   return apiFetch<EdgeEmpiricalMetrics[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/audit/edge-metrics`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/audit/edge-metrics`,
   )
 }
 
 export async function getGuidancePolicy(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<NodeGuidancePolicy[]> {
   return apiFetch<NodeGuidancePolicy[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/audit/guidance-policy`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/audit/guidance-policy`,
   )
 }
 
 export async function exportRlTransitionsJsonl(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
 ): Promise<string> {
   return apiFetch<string>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/workflow/${encodeURIComponent(workflowId)}/audit/export`,
+    `/api/v2/agent/${encodeURIComponent(agentId)}/configurations/${encodeURIComponent(configurationId)}/audit/export`,
   )
 }
 
@@ -592,7 +592,7 @@ export async function listRuntimeSessions(
 
 export async function* streamChatNdjson(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   sessionId: string,
   question: string,
   options: {
@@ -602,7 +602,7 @@ export async function* streamChatNdjson(
 ): AsyncGenerator<AragAnswer> {
   const url =
     `/api/v2/agent/${encodeURIComponent(agentId)}` +
-    (workflowId === 'default' ? '' : `/workflow/${encodeURIComponent(workflowId)}`) +
+    (configurationId === 'default' ? '' : `/configurations/${encodeURIComponent(configurationId)}`) +
     `/session/${encodeURIComponent(sessionId)}`
 
   const res = await fetch(url, {

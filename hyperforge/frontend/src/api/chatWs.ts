@@ -22,25 +22,25 @@ export interface ChatSocket {
   isOpen(): boolean
 }
 
-function wsUrl(agentId: string, workflowId: string, sessionId: string): string {
+function wsUrl(agentId: string, configurationId: string, sessionId: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
   const host = window.location.host
   return (
     `${proto}://${host}/api/v2/agent/${encodeURIComponent(agentId)}` +
-    (workflowId === 'default' ? '' : `/workflow/${encodeURIComponent(workflowId)}`) +
+    (configurationId === 'default' ? '' : `/configurations/${encodeURIComponent(configurationId)}`) +
     `/session/${encodeURIComponent(sessionId)}/ws?keep_open=true`
   )
 }
 
 export function connectChat(
   agentId: string,
-  workflowId: string,
+  configurationId: string,
   sessionId: string,
   onMessage: MessageHandler,
   onError: ErrorHandler,
   onClose: CloseHandler,
 ): ChatSocket {
-  const url = wsUrl(agentId, workflowId, sessionId)
+  const url = wsUrl(agentId, configurationId, sessionId)
   const ws = new WebSocket(url)
 
   function handleText(text: string) {

@@ -6,8 +6,8 @@ from a2a.types import a2a_pb2
 from a2a.utils import TransportProtocol
 
 from hyperforge.a2a.settings import A2ASettings
+from hyperforge.agent_configurations import AgentConfiguration
 from hyperforge.standalone.agent import StaticAgentManager
-from hyperforge.workflows import WorkflowData
 
 
 def _public_url(settings: A2ASettings) -> str:
@@ -22,13 +22,15 @@ def _public_url(settings: A2ASettings) -> str:
     return f"{settings.a2a_grpc_host}:{settings.a2a_grpc_port}"
 
 
-def skill_from_workflow(agent_id: str, workflow: WorkflowData) -> a2a_pb2.AgentSkill:
-    """Map a single Hyperforge workflow onto an A2A skill."""
+def skill_from_configuration(
+    agent_id: str, config: AgentConfiguration
+) -> a2a_pb2.AgentSkill:
+    """Map a named agent configuration onto an A2A skill."""
     return a2a_pb2.AgentSkill(
-        id=f"{agent_id}:{workflow.id}",
-        name=workflow.name,
-        description=workflow.description or workflow.name,
-        tags=["hyperforge", "workflow", agent_id],
+        id=f"{agent_id}:{config.id}",
+        name=config.name,
+        description=config.description or config.name,
+        tags=["hyperforge", "configuration", agent_id],
         input_modes=["text/plain"],
         output_modes=["text/plain"],
     )
@@ -37,7 +39,7 @@ def skill_from_workflow(agent_id: str, workflow: WorkflowData) -> a2a_pb2.AgentS
 async def build_agent_skills(
     agent_manager: Any, account: str, agent_id: str
 ) -> list[a2a_pb2.AgentSkill]:
-    """Advertise a standalone agent or list a hosted agent's workflow skills."""
+    """Advertise a standalone agent or a hosted agent's named configurations."""
     if isinstance(agent_manager, StaticAgentManager):
         agent = await agent_manager.get_agent_config_basic(account, agent_id)
         name = agent.title or agent_id
@@ -51,8 +53,10 @@ async def build_agent_skills(
                 output_modes=["text/plain"],
             )
         ]
-    workflows = await agent_manager.workflows_list(account=account, agent_id=agent_id)
-    return [skill_from_workflow(agent_id, workflow) for workflow in workflows]
+    configurations = await agent_manager.list_configurations(
+        account=account, agent_id=agent_id
+    )
+    return [skill_from_configuration(agent_id, config) for config in configurations]
 
 
 def build_agent_card(
@@ -73,7 +77,7 @@ def build_agent_card(
                 name="ask",
                 description=(
                     "Ask a question to this Hyperforge agent. Optionally provide "
-                    "'workflow_id' in the message metadata."
+                    "'config_id' in the message metadata."
                 ),
                 tags=["hyperforge", "rag"],
                 input_modes=["text/plain"],

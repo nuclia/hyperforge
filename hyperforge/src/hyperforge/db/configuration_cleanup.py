@@ -8,48 +8,52 @@ from nucliadb_telemetry.logs import setup_logging
 from nucliadb_telemetry.settings import LogLevel, LogSettings
 
 from hyperforge.db import logger
-from hyperforge.db.agents import WORKFLOW_PURGE_RETENTION, AgentManager
+from hyperforge.db.agents import CONFIGURATION_PURGE_RETENTION, AgentManager
 from hyperforge.db.settings import DataManagerSettings
 
 
-async def cleanup_deleted_workflows(
+async def cleanup_deleted_configurations(
     manager: AgentManager,
-    older_than: datetime.timedelta = WORKFLOW_PURGE_RETENTION,
+    older_than: datetime.timedelta = CONFIGURATION_PURGE_RETENTION,
 ):
-    logger.info("Cleaning up deleted workflows")
-    workflows = await manager.get_expired_deleted_workflows(older_than=older_than)
-    logger.info("Found deleted workflows to clean up", extra={"count": len(workflows)})
+    logger.info("Cleaning up deleted configurations")
+    configurations = await manager.get_expired_deleted_configurations(
+        older_than=older_than
+    )
+    logger.info(
+        "Found deleted configurations to clean up", extra={"count": len(configurations)}
+    )
 
-    for workflow in workflows:
+    for configuration in configurations:
         try:
             logger.info(
-                "Purging deleted workflow",
+                "Purging deleted configuration",
                 extra={
-                    "account": workflow["account"],
-                    "agent_id": workflow["agent_id"],
-                    "workflow_id": workflow["workflow_id"],
+                    "account": configuration["account"],
+                    "agent_id": configuration["agent_id"],
+                    "config_id": configuration["config_id"],
                 },
             )
-            await manager.purge_deleted_workflow(
-                account=workflow["account"],
-                agent_id=workflow["agent_id"],
-                workflow_id=workflow["workflow_id"],
+            await manager.purge_deleted_configuration(
+                account=configuration["account"],
+                agent_id=configuration["agent_id"],
+                config_id=configuration["config_id"],
             )
         except Exception as exc:
             errors.capture_exception(exc)
             logger.error(
-                "Failed to purge deleted workflow",
+                "Failed to purge deleted configuration",
                 exc_info=exc,
                 extra={
-                    "account": workflow["account"],
-                    "agent_id": workflow["agent_id"],
-                    "workflow_id": workflow["workflow_id"],
+                    "account": configuration["account"],
+                    "agent_id": configuration["agent_id"],
+                    "config_id": configuration["config_id"],
                 },
             )
 
 
 async def cronjob(manager: AgentManager):
-    await cleanup_deleted_workflows(manager)
+    await cleanup_deleted_configurations(manager)
 
 
 def run():  # pragma: no cover

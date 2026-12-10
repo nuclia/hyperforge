@@ -5,6 +5,7 @@ from httpx import AsyncClient
 from hyperforge_mcp import MCPToolkit, MCPToolkitConfig, Transport
 from nucliadb_models.resource import KnowledgeBoxObj
 
+from hyperforge.agent_configurations import AgentConfiguration
 from hyperforge.configure import get_driver_config_instance
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.llm import NUAConnection
@@ -18,7 +19,6 @@ from hyperforge.minimal_fixtures import cassette_nua_key
 from hyperforge.models import Rule, Rules
 from hyperforge.prompts import PromptConfig
 from hyperforge.server.session import SessionManager
-from hyperforge.workflows import WorkflowData
 
 NUA_KEY = os.environ.get(
     "NUA_KEY",
@@ -85,7 +85,7 @@ CONFIG: dict[str, Any] = {
     ],
     "workflows": [
         {
-            "metadata": WorkflowData(
+            "metadata": AgentConfiguration(
                 id="recomendations",
                 name="recomendations",
                 description="Used to give recomendations to users",
@@ -112,7 +112,7 @@ CONFIG: dict[str, Any] = {
             ],
         },
         {
-            "metadata": WorkflowData(
+            "metadata": AgentConfiguration(
                 id="shopping_history",
                 name="shopping_history",
                 description="Search user shopping history to give better answers",
@@ -139,7 +139,7 @@ CONFIG: dict[str, Any] = {
             ],
         },
         {
-            "metadata": WorkflowData(
+            "metadata": AgentConfiguration(
                 id="search_products",
                 name="search_products",
                 description="Search for products on the database to give better answers",
@@ -203,19 +203,19 @@ async def _test_mcp_full_workflow(
 
     for workflow_obj in CONFIG["workflows"]:
         resp = await http_client.post(
-            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/workflows",
+            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/configurations",
             json=workflow_obj["metadata"].model_dump(),
             headers=HEADERS,
         )
         assert resp.status_code == 200, resp.text
         resp = await http_client.get(
-            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/workflows",
+            f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/configurations",
             headers=HEADERS,
         )
-        workflow_id = workflow_obj["metadata"].id
+        config_id = workflow_obj["metadata"].id
         for tk in workflow_obj["toolkits"]:
             resp = await http_client.post(
-                f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}/toolkits",
+                f"http://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/configurations/{config_id}/toolkits",
                 json=tk,
                 headers=HEADERS,
             )
@@ -240,7 +240,7 @@ async def _test_mcp_full_workflow(
     memory = SessionMemory.from_config(
         MemoryConfig.model_validate(MEMORY),
         agent_id="agent",
-        workflow_id="default",
+        config_id="default",
         rules=RULES,
     )
     memory.init("hola")

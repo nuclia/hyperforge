@@ -1,12 +1,12 @@
 <template>
   <div class="studio-page">
-    <!-- Left Sidebar: Agents & Workflows -->
+    <!-- Left Sidebar: Agents & Configurations -->
     <aside class="studio-sidebar">
       <div class="sidebar-section">
         <div class="section-header">
           <span class="section-label">Agent</span>
           <button
-            v-if="workflowStore.resolvedMode === 'standalone'"
+            v-if="configurationStore.resolvedMode === 'standalone'"
             class="mini-btn"
             title="Create new agent"
             @click="showNewAgentModal = true"
@@ -15,14 +15,14 @@
           </button>
         </div>
 
-        <div v-if="workflowStore.resolvedMode === 'standalone'" class="agent-select-row">
+        <div v-if="configurationStore.resolvedMode === 'standalone'" class="agent-select-row">
           <select
             class="sidebar-select"
-            :value="workflowStore.activeAgentId"
-            @change="workflowStore.setActiveAgent(($event.target as HTMLSelectElement).value)"
+            :value="configurationStore.activeAgentId"
+            @change="configurationStore.setActiveAgent(($event.target as HTMLSelectElement).value)"
           >
-            <option v-for="id in workflowStore.agentIds" :key="id" :value="id">
-              {{ workflowStore.config[id]?.title || id }} ({{ id }})
+            <option v-for="id in configurationStore.agentIds" :key="id" :value="id">
+              {{ configurationStore.config[id]?.title || id }} ({{ id }})
             </option>
           </select>
         </div>
@@ -37,7 +37,7 @@
         </div>
 
         <button
-          v-if="workflowStore.activeAgent"
+          v-if="configurationStore.activeAgent"
           class="agent-meta-btn"
           :class="{ active: activeTab === 'agent' }"
           @click="activeTab = 'agent'"
@@ -46,46 +46,46 @@
         </button>
       </div>
 
-      <div class="sidebar-section workflows-section">
+      <div class="sidebar-section configurations-section">
         <button
-          v-if="workflowStore.activeAgent?.flatConfig"
+          v-if="configurationStore.activeAgent?.flatConfig"
           class="agent-meta-btn"
           :class="{ active: activeTab !== 'agent' }"
-          @click="selectWorkflow('default')"
+          @click="selectConfiguration('default')"
         >
           Harness Settings
         </button>
         <template v-else>
         <div class="section-header">
-          <span class="section-label">Workflows</span>
-          <button class="mini-btn" @click="showNewWorkflowModal = true">+ Workflow</button>
+          <span class="section-label">Configurations</span>
+          <button class="mini-btn" @click="showNewConfigurationModal = true">+ Configuration</button>
         </div>
 
-        <div class="workflow-list">
+        <div class="configuration-list">
           <div
-            v-for="wfId in workflowStore.workflowIds"
+            v-for="wfId in configurationStore.configurationIds"
             :key="wfId"
-            class="workflow-item"
-            :class="{ active: wfId === workflowStore.activeWorkflowId && activeTab !== 'agent' }"
-            @click="selectWorkflow(wfId)"
+            class="configuration-item"
+            :class="{ active: wfId === configurationStore.activeConfigurationId && activeTab !== 'agent' }"
+            @click="selectConfiguration(wfId)"
           >
             <div class="wf-item-top">
-              <span class="wf-name">{{ workflowStore.activeAgent?.workflows[wfId]?.name || wfId }}</span>
+              <span class="wf-name">{{ configurationStore.activeAgent?.configurations[wfId]?.name || wfId }}</span>
               <span
                 class="mode-pill"
-                :class="workflowStore.activeAgent?.workflows[wfId]?.execution_mode === 'code' ? 'mode-code' : 'mode-loop'"
+                :class="configurationStore.activeAgent?.configurations[wfId]?.execution_mode === 'code' ? 'mode-code' : 'mode-loop'"
               >
-                {{ workflowStore.activeAgent?.workflows[wfId]?.execution_mode || 'loop' }}
+                {{ configurationStore.activeAgent?.configurations[wfId]?.execution_mode || 'loop' }}
               </span>
             </div>
             <div class="wf-item-sub">
               <code>{{ wfId }}</code>
-              <span>{{ (workflowStore.activeAgent?.workflows[wfId]?.toolkits ?? []).length }} toolkits</span>
+              <span>{{ (configurationStore.activeAgent?.configurations[wfId]?.toolkits ?? []).length }} toolkits</span>
               <button
                 v-if="wfId !== 'default'"
                 class="wf-del-btn"
-                title="Delete workflow"
-                @click.stop="onDeleteWorkflow(wfId)"
+                title="Delete configuration"
+                @click.stop="onDeleteConfiguration(wfId)"
               >
                 ✕
               </button>
@@ -103,13 +103,13 @@
         <div class="topbar-left">
           <template v-if="activeTab === 'agent'">
             <h2 class="topbar-title">
-              Agent: {{ workflowStore.activeAgent?.title || workflowStore.activeAgentId }}
+              Agent: {{ configurationStore.activeAgent?.title || configurationStore.activeAgentId }}
             </h2>
-            <code class="id-badge">{{ workflowStore.activeAgentId }}</code>
+            <code class="id-badge">{{ configurationStore.activeAgentId }}</code>
           </template>
           <template v-else-if="wf">
-            <h2 class="topbar-title">{{ workflowStore.activeAgent?.flatConfig ? 'Harness Settings' : wf.name || workflowStore.activeWorkflowId }}</h2>
-            <code class="id-badge">{{ workflowStore.activeAgent?.flatConfig ? workflowStore.activeAgentId : workflowStore.activeWorkflowId }}</code>
+            <h2 class="topbar-title">{{ configurationStore.activeAgent?.flatConfig ? 'Harness Settings' : wf.name || configurationStore.activeConfigurationId }}</h2>
+            <code class="id-badge">{{ configurationStore.activeAgent?.flatConfig ? configurationStore.activeAgentId : configurationStore.activeConfigurationId }}</code>
             <span
               class="mode-pill"
               :class="wf.execution_mode === 'code' ? 'mode-code' : 'mode-loop'"
@@ -120,19 +120,19 @@
         </div>
 
         <div class="topbar-right">
-          <span v-if="workflowStore.lastSavedAt && !workflowStore.dirty" class="saved-badge">
-            ✓ Saved {{ workflowStore.lastSavedAt }}
+          <span v-if="configurationStore.lastSavedAt && !configurationStore.dirty" class="saved-badge">
+            ✓ Saved {{ configurationStore.lastSavedAt }}
           </span>
-          <span v-else-if="workflowStore.dirty" class="unsaved-badge">● Unsaved changes</span>
+          <span v-else-if="configurationStore.dirty" class="unsaved-badge">● Unsaved changes</span>
 
           <RouterLink to="/procedural" class="btn-secondary">Procedural Graph</RouterLink>
           <RouterLink to="/chat" class="btn-secondary">▶ Test in Playground</RouterLink>
           <button
             class="btn-primary"
-            :disabled="workflowStore.saving || workflowStore.resolvedMode === 'interaction_only'"
+            :disabled="configurationStore.saving || configurationStore.resolvedMode === 'interaction_only'"
             @click="onSave"
           >
-            {{ workflowStore.saving ? 'Saving…' : workflowStore.activeAgent?.flatConfig ? 'Save Agent' : 'Save Workflow' }}
+            {{ configurationStore.saving ? 'Saving…' : configurationStore.activeAgent?.flatConfig ? 'Save Agent' : 'Save Configuration' }}
           </button>
         </div>
       </header>
@@ -160,7 +160,7 @@
       <!-- Content Scroll Area -->
       <div class="studio-body">
         <!-- AGENT PROFILE TAB -->
-        <div v-if="activeTab === 'agent' && workflowStore.activeAgent" class="card-stack">
+        <div v-if="activeTab === 'agent' && configurationStore.activeAgent" class="card-stack">
           <section class="studio-card">
             <h3 class="card-title">Agent Identity & Instructions</h3>
             <div class="grid-2">
@@ -168,59 +168,59 @@
                 <label class="label">Title</label>
                 <input
                   class="input"
-                  :value="workflowStore.activeAgent.title ?? ''"
+                  :value="configurationStore.activeAgent.title ?? ''"
                   placeholder="Customer Support Agent"
-                  @input="workflowStore.updateAgentMeta(workflowStore.activeAgentId, { title: ($event.target as HTMLInputElement).value })"
+                  @input="configurationStore.updateAgentMeta(configurationStore.activeAgentId, { title: ($event.target as HTMLInputElement).value })"
                 />
               </div>
               <div class="field">
                 <label class="label">Description</label>
                 <input
                   class="input"
-                  :value="workflowStore.activeAgent.description ?? ''"
+                  :value="configurationStore.activeAgent.description ?? ''"
                   placeholder="High-level summary exposed in AgentCard / MCP"
-                  @input="workflowStore.updateAgentMeta(workflowStore.activeAgentId, { description: ($event.target as HTMLInputElement).value })"
+                  @input="configurationStore.updateAgentMeta(configurationStore.activeAgentId, { description: ($event.target as HTMLInputElement).value })"
                 />
               </div>
             </div>
 
-            <div v-if="!workflowStore.activeAgent.flatConfig" class="field">
+            <div v-if="!configurationStore.activeAgent.flatConfig" class="field">
               <label class="label">Default System Instructions</label>
-              <span class="desc">Fallback system prompt inherited by workflows without an explicit system_prompt.</span>
+              <span class="desc">Fallback system prompt inherited by configurations without an explicit system_prompt.</span>
               <textarea
                 class="input textarea"
                 rows="5"
-                :value="workflowStore.activeAgent.instructions ?? ''"
+                :value="configurationStore.activeAgent.instructions ?? ''"
                 placeholder="You are a domain specialist assistant…"
-                @input="workflowStore.updateAgentMeta(workflowStore.activeAgentId, { instructions: ($event.target as HTMLTextAreaElement).value })"
+                @input="configurationStore.updateAgentMeta(configurationStore.activeAgentId, { instructions: ($event.target as HTMLTextAreaElement).value })"
               />
             </div>
           </section>
 
           <section class="studio-card">
             <h3 class="card-title">Agent-Wide Rules</h3>
-            <span v-if="!workflowStore.activeAgent.flatConfig" class="desc">Applied across workflows when workflow-specific rules are empty.</span>
+            <span v-if="!configurationStore.activeAgent.flatConfig" class="desc">Applied across configurations when configuration-specific rules are empty.</span>
             <ArrayStringField
-              :model-value="normalizeRuleStrings(workflowStore.activeAgent.rules?.rules ?? [])"
-              @update:model-value="(vals) => workflowStore.updateAgentMeta(workflowStore.activeAgentId, { rules: vals.map((prompt) => ({ prompt })) })"
+              :model-value="normalizeRuleStrings(configurationStore.activeAgent.rules?.rules ?? [])"
+              @update:model-value="(vals) => configurationStore.updateAgentMeta(configurationStore.activeAgentId, { rules: vals.map((prompt) => ({ prompt })) })"
             />
           </section>
-          <section v-if="workflowStore.activeAgent.flatConfig" class="studio-card">
+          <section v-if="configurationStore.activeAgent.flatConfig" class="studio-card">
             <h3 class="card-title">MCP Export</h3>
             <label class="inline-check">
               <input
                 type="checkbox"
-                :checked="workflowStore.activeAgent.mcpExportEnabled"
-                @change="workflowStore.setMcpExportEnabled(($event.target as HTMLInputElement).checked)"
+                :checked="configurationStore.activeAgent.mcpExportEnabled"
+                @change="configurationStore.setMcpExportEnabled(($event.target as HTMLInputElement).checked)"
               />
               Expose this agent as an MCP tool
             </label>
-            <label v-if="workflowStore.activeAgent.mcpExportEnabled && workflowStore.activeAgent.flatConfig.mcp" class="field">
+            <label v-if="configurationStore.activeAgent.mcpExportEnabled && configurationStore.activeAgent.flatConfig.mcp" class="field">
               <span class="label">Tool Name</span>
               <input
                 class="input"
-                :value="workflowStore.activeAgent.flatConfig.mcp.tool_name"
-                @input="workflowStore.updateMcpToolName(($event.target as HTMLInputElement).value)"
+                :value="configurationStore.activeAgent.flatConfig.mcp.tool_name"
+                @input="configurationStore.updateMcpToolName(($event.target as HTMLInputElement).value)"
               />
             </label>
           </section>
@@ -255,21 +255,21 @@
             </div>
 
             <div class="grid-3">
-              <div v-if="!workflowStore.activeAgent?.flatConfig" class="field">
-                <label class="label">Workflow Name</label>
+              <div v-if="!configurationStore.activeAgent?.flatConfig" class="field">
+                <label class="label">Configuration Name</label>
                 <input
                   class="input"
                   :value="wf.name"
-                  @input="workflowStore.updateActiveWorkflow({ name: ($event.target as HTMLInputElement).value })"
+                  @input="configurationStore.updateActiveConfiguration({ name: ($event.target as HTMLInputElement).value })"
                 />
               </div>
-              <div v-if="!workflowStore.activeAgent?.flatConfig" class="field">
+              <div v-if="!configurationStore.activeAgent?.flatConfig" class="field">
                 <label class="label">Description (MCP / A2A Skill)</label>
                 <input
                   class="input"
                   :value="wf.description ?? ''"
-                  placeholder="Describe when callers should invoke this workflow"
-                  @input="workflowStore.updateActiveWorkflow({ description: ($event.target as HTMLInputElement).value })"
+                  placeholder="Describe when callers should invoke this configuration"
+                  @input="configurationStore.updateActiveConfiguration({ description: ($event.target as HTMLInputElement).value })"
                 />
               </div>
               <div class="field">
@@ -282,7 +282,7 @@
                   list="studio-models-datalist"
                   :value="wf.model ?? ''"
                   placeholder="chatgpt-azure-5.6-terra"
-                  @input="workflowStore.updateActiveWorkflow({ model: ($event.target as HTMLInputElement).value })"
+                  @input="configurationStore.updateActiveConfiguration({ model: ($event.target as HTMLInputElement).value })"
                 />
                 <datalist id="studio-models-datalist">
                   <option v-for="m in schemaStore.models" :key="m" :value="m" />
@@ -290,14 +290,14 @@
               </div>
             </div>
 
-            <div v-if="wf.execution_mode === 'loop' || workflowStore.activeAgent?.flatConfig" class="field">
+            <div v-if="wf.execution_mode === 'loop' || configurationStore.activeAgent?.flatConfig" class="field">
               <label class="label">System Prompt</label>
               <textarea
                 class="input textarea"
                 rows="4"
                 :value="wf.system_prompt ?? ''"
                 placeholder="Instructions guiding the AgentHarness loop…"
-                @input="workflowStore.updateActiveWorkflow({ system_prompt: ($event.target as HTMLTextAreaElement).value })"
+                @input="configurationStore.updateActiveConfiguration({ system_prompt: ($event.target as HTMLTextAreaElement).value })"
               />
             </div>
 
@@ -306,7 +306,7 @@
                 <input
                   type="checkbox"
                   :checked="Boolean(wf.feedback_enabled)"
-                  @change="workflowStore.updateActiveWorkflow({ feedback_enabled: ($event.target as HTMLInputElement).checked })"
+                  @change="configurationStore.updateActiveConfiguration({ feedback_enabled: ($event.target as HTMLInputElement).checked })"
                 />
                 <span>Interactive User Feedback (<code>request_feedback</code>)</span>
               </label>
@@ -315,7 +315,7 @@
                 <input
                   type="checkbox"
                   :checked="Boolean(wf.codemode_enabled)"
-                  @change="workflowStore.updateActiveWorkflow({ codemode_enabled: ($event.target as HTMLInputElement).checked })"
+                  @change="configurationStore.updateActiveConfiguration({ codemode_enabled: ($event.target as HTMLInputElement).checked })"
                 />
                 <span>Expose Sandbox Code Tool to Loop Agent</span>
               </label>
@@ -388,7 +388,7 @@
                   <span v-if="wf.execution_mode === 'code'" class="req">*</span>
                 </h3>
                 <span class="desc">
-                  Pre-bound globals include <code>question</code>, <code>workflow_context</code> (including input arguments), <code>parallel([...])</code>, <code>call(fn, **kw)</code>, <code>emit_step(title, reason, value)</code>, and <code>output({...})</code>, plus attached toolkit tools.
+                  Pre-bound globals include <code>question</code>, <code>agent_context</code> (including input arguments), <code>parallel([...])</code>, <code>call(fn, **kw)</code>, <code>emit_step(title, reason, value)</code>, and <code>output({...})</code>, plus attached toolkit tools.
                 </span>
               </div>
               <div class="code-toolbar">
@@ -427,7 +427,7 @@
                 ref="codeEditorEl"
                 class="code-textarea"
                 spellcheck="false"
-                :value="wf.workflow_code ?? ''"
+                :value="wf.code ?? ''"
                 placeholder="# Example for Code Mode:
 res = kb__ask(question=question)
 contexts = res.get('contexts', [])
@@ -522,7 +522,7 @@ output({
         </div>
 
         <!-- TAB 3: SKILLS & PROMPTS -->
-        <div v-else-if="activeTab === 'skills' && workflowStore.activeAgent" class="card-stack">
+        <div v-else-if="activeTab === 'skills' && configurationStore.activeAgent" class="card-stack">
           <section class="studio-card">
             <div class="card-header-row">
               <div>
@@ -532,12 +532,12 @@ output({
               <button class="btn-primary" @click="openSkillEditor(null)">+ New Skill</button>
             </div>
 
-            <div v-if="workflowStore.activeAgent.skills.length === 0" class="empty-inline">
+            <div v-if="configurationStore.activeAgent.skills.length === 0" class="empty-inline">
               No custom skills configured on this agent.
             </div>
             <div v-else class="list-cards">
               <div
-                v-for="(sk, idx) in workflowStore.activeAgent.skills"
+                v-for="(sk, idx) in configurationStore.activeAgent.skills"
                 :key="sk.name"
                 class="item-card"
               >
@@ -554,7 +554,7 @@ output({
                 </div>
                 <div class="tk-actions">
                   <button class="icon-btn" @click="openSkillEditor(idx)">✎</button>
-                  <button class="icon-btn danger" @click="workflowStore.removeAgentSkill(idx)">✕</button>
+                  <button class="icon-btn danger" @click="configurationStore.removeAgentSkill(idx)">✕</button>
                 </div>
               </div>
             </div>
@@ -570,12 +570,12 @@ output({
               <button class="btn-primary" @click="openPromptEditor(null)">+ New Prompt</button>
             </div>
 
-            <div v-if="workflowStore.activeAgent.prompts.length === 0" class="empty-inline">
+            <div v-if="configurationStore.activeAgent.prompts.length === 0" class="empty-inline">
               No prompt templates configured.
             </div>
             <div v-else class="list-cards">
               <div
-                v-for="(pr, idx) in workflowStore.activeAgent.prompts"
+                v-for="(pr, idx) in configurationStore.activeAgent.prompts"
                 :key="pr.prompt_id || pr.name"
                 class="item-card"
               >
@@ -592,7 +592,7 @@ output({
                 </div>
                 <div class="tk-actions">
                   <button class="icon-btn" @click="openPromptEditor(idx)">✎</button>
-                  <button class="icon-btn danger" @click="workflowStore.removeAgentPrompt(idx)">✕</button>
+                  <button class="icon-btn danger" @click="configurationStore.removeAgentPrompt(idx)">✕</button>
                 </div>
               </div>
             </div>
@@ -618,18 +618,18 @@ output({
         <!-- TAB 4: RULES & MCP SCHEMA -->
         <div v-else-if="activeTab === 'rules' && wf" class="card-stack">
           <section class="studio-card">
-            <h3 class="card-title">Workflow Generation Rules</h3>
-            <span class="desc">Injected into synthesis and Harness execution context for this workflow.</span>
+            <h3 class="card-title">Configuration Generation Rules</h3>
+            <span class="desc">Injected into synthesis and Harness execution context for this configuration.</span>
             <ArrayStringField
               :model-value="normalizeRuleStrings(wf.rules?.rules ?? [])"
-              @update:model-value="(vals) => workflowStore.updateActiveWorkflow({ rules: { rules: vals.map((prompt) => ({ prompt })) } })"
+              @update:model-value="(vals) => configurationStore.updateActiveConfiguration({ rules: { rules: vals.map((prompt) => ({ prompt })) } })"
             />
           </section>
 
           <section class="studio-card">
-            <h3 class="card-title">Workflow Input Parameters (MCP Tool Schema)</h3>
+            <h3 class="card-title">Configuration Input Parameters (MCP Tool Schema)</h3>
             <span class="desc">
-              JSON Schema properties exposed when this workflow is called as an MCP tool or parameterized request.
+              JSON Schema properties exposed when this configuration is called as an MCP tool or parameterized request.
             </span>
             <div class="field">
               <label class="label">Parameters Object (JSON)</label>
@@ -644,7 +644,7 @@ output({
               <label class="label">Required Parameter Names</label>
               <ArrayStringField
                 :model-value="wf.required ?? []"
-                @update:model-value="(vals) => workflowStore.updateActiveWorkflow({ required: vals })"
+                @update:model-value="(vals) => configurationStore.updateActiveConfiguration({ required: vals })"
               />
             </div>
           </section>
@@ -655,10 +655,10 @@ output({
           <section class="studio-card">
             <div class="card-header-row">
               <div>
-                <h3 class="card-title">Raw Workflow Configuration JSON</h3>
-                <span class="desc">Inspect or paste a complete v2 <code>WorkflowConfig</code> JSON object.</span>
+                <h3 class="card-title">Raw Configuration Configuration JSON</h3>
+                <span class="desc">Inspect or paste a complete v2 <code>ConfigurationConfig</code> JSON object.</span>
               </div>
-              <button class="btn-secondary" @click="applyRawWorkflowJson">Apply JSON</button>
+              <button class="btn-secondary" @click="applyRawConfigurationJson">Apply JSON</button>
             </div>
             <textarea
               v-model="rawJsonDraft"
@@ -698,12 +698,12 @@ output({
       </div>
     </div>
 
-    <!-- New Workflow Modal -->
-    <div v-if="showNewWorkflowModal" class="modal-backdrop" @click.self="showNewWorkflowModal = false">
+    <!-- New Configuration Modal -->
+    <div v-if="showNewConfigurationModal" class="modal-backdrop" @click.self="showNewConfigurationModal = false">
       <div class="modal-card">
-        <h3 class="modal-title">Create Workflow</h3>
+        <h3 class="modal-title">Create Configuration</h3>
         <div class="field">
-          <label class="label">Workflow ID</label>
+          <label class="label">Configuration ID</label>
           <input v-model="newWfId" class="input" placeholder="deep_research" />
         </div>
         <div class="field">
@@ -718,8 +718,8 @@ output({
           </select>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" @click="showNewWorkflowModal = false">Cancel</button>
-          <button class="btn-primary" :disabled="!newWfId.trim()" @click="onCreateWorkflow">Create</button>
+          <button class="btn-secondary" @click="showNewConfigurationModal = false">Cancel</button>
+          <button class="btn-primary" :disabled="!newWfId.trim()" @click="onCreateConfiguration">Create</button>
         </div>
       </div>
     </div>
@@ -785,9 +785,9 @@ output({
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { validateWorkflowCode } from '@/api/v2'
+import { validateConfigurationCode } from '@/api/v2'
 import { useSchemaStore } from '@/stores/schema'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import type {
   ExecutionMode,
   HarnessSkill,
@@ -802,20 +802,20 @@ import ToolkitEditPanel from '@/components/toolkits/ToolkitEditPanel.vue'
 
 type StudioTab = 'overview' | 'toolkits' | 'skills' | 'rules' | 'json' | 'agent'
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 const schemaStore = useSchemaStore()
 
 const activeTab = ref<StudioTab>('overview')
-const agentIdInput = ref(workflowStore.activeAgentId || 'default')
+const agentIdInput = ref(configurationStore.activeAgentId || 'default')
 const statusBanner = ref<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
-const wf = computed(() => workflowStore.activeWorkflow)
+const wf = computed(() => configurationStore.activeConfiguration)
 
 watch(
-  () => workflowStore.activeAgentId,
+  () => configurationStore.activeAgentId,
   (id) => {
     if (id) agentIdInput.value = id
-    if (workflowStore.activeAgent?.flatConfig && ['rules', 'json'].includes(activeTab.value)) {
+    if (configurationStore.activeAgent?.flatConfig && ['rules', 'json'].includes(activeTab.value)) {
       activeTab.value = 'overview'
     }
   },
@@ -829,31 +829,31 @@ const WORKFLOW_TABS = computed(() => [
     id: 'skills' as const,
     label: 'Skills & Prompts',
     count:
-      (workflowStore.activeAgent?.skills.length ?? 0) +
-      (workflowStore.activeAgent?.prompts.length ?? 0),
+      (configurationStore.activeAgent?.skills.length ?? 0) +
+      (configurationStore.activeAgent?.prompts.length ?? 0),
   },
-  ...(workflowStore.activeAgent?.flatConfig ? [] : [
+  ...(configurationStore.activeAgent?.flatConfig ? [] : [
     { id: 'rules' as const, label: 'Rules & MCP Schema' },
     { id: 'json' as const, label: 'Raw JSON' },
   ]),
 ])
 
-function selectWorkflow(wfId: string) {
-  workflowStore.setActiveWorkflow(wfId)
+function selectConfiguration(wfId: string) {
+  configurationStore.setActiveConfiguration(wfId)
   if (activeTab.value === 'agent') activeTab.value = 'overview'
 }
 
 async function switchRestAgent() {
   const id = agentIdInput.value.trim()
   if (!id) return
-  workflowStore.setActiveAgent(id)
+  configurationStore.setActiveAgent(id)
   await schemaStore.load(id)
 }
 
 async function onSave() {
   statusBanner.value = null
   try {
-    await workflowStore.save()
+    await configurationStore.save()
     statusBanner.value = { kind: 'ok', text: 'Configuration saved.' }
   } catch (e: unknown) {
     statusBanner.value = {
@@ -866,17 +866,17 @@ async function onSave() {
 function setExecutionMode(mode: ExecutionMode) {
   if (!wf.value) return
   const updates: Record<string, unknown> = { execution_mode: mode }
-  if (mode === 'code' && (!wf.value.workflow_code || !wf.value.workflow_code.trim())) {
-    updates.workflow_code = CODE_TEMPLATES.parallel_rag
+  if (mode === 'code' && (!wf.value.code || !wf.value.code.trim())) {
+    updates.code = CODE_TEMPLATES.parallel_rag
   }
-  workflowStore.updateActiveWorkflow(updates)
+  configurationStore.updateActiveConfiguration(updates)
 }
 
 function updateLimit(key: keyof UsageLimits, raw: string) {
   if (!wf.value) return
   const next: UsageLimits = { ...(wf.value.usage_limits ?? {}) }
   next[key] = raw === '' ? null : Number(raw)
-  workflowStore.updateActiveWorkflow({ usage_limits: next })
+  configurationStore.updateActiveConfiguration({ usage_limits: next })
 }
 
 function normalizeRuleStrings(rules: Array<Rule | string>): string[] {
@@ -886,7 +886,7 @@ function normalizeRuleStrings(rules: Array<Rule | string>): string[] {
 function onParametersBlur(raw: string) {
   try {
     const parsed = JSON.parse(raw)
-    workflowStore.updateActiveWorkflow({ parameters: parsed })
+    configurationStore.updateActiveConfiguration({ parameters: parsed })
   } catch {
     statusBanner.value = { kind: 'err', text: 'Invalid JSON in Parameters schema.' }
   }
@@ -905,11 +905,11 @@ watch(
   { immediate: true },
 )
 
-function applyRawWorkflowJson() {
+function applyRawConfigurationJson() {
   try {
     const parsed = JSON.parse(rawJsonDraft.value)
-    workflowStore.updateActiveWorkflow(parsed)
-    statusBanner.value = { kind: 'ok', text: 'Applied raw JSON to active workflow (click Save Workflow to persist).' }
+    configurationStore.updateActiveConfiguration(parsed)
+    statusBanner.value = { kind: 'ok', text: 'Applied raw JSON to active configuration (click Save Configuration to persist).' }
   } catch (e: unknown) {
     statusBanner.value = {
       kind: 'err',
@@ -926,7 +926,7 @@ const codeValidation = ref<ValidateCodeResult | null>(null)
 let validateTimer: ReturnType<typeof setTimeout> | null = null
 
 const codeLineCount = computed(() => {
-  const code = wf.value?.workflow_code ?? ''
+  const code = wf.value?.code ?? ''
   return Math.max(12, code.split('\n').length)
 })
 
@@ -1036,7 +1036,7 @@ const toolkitSnippets = computed(() => {
 })
 
 function onCodeInput(code: string) {
-  workflowStore.updateActiveWorkflow({ workflow_code: code })
+  configurationStore.updateActiveConfiguration({ code: code })
   if (validateTimer) clearTimeout(validateTimer)
   if (!code.trim()) {
     codeValidation.value = null
@@ -1048,11 +1048,11 @@ function onCodeInput(code: string) {
 }
 
 async function runCodeValidation() {
-  const code = wf.value?.workflow_code ?? ''
+  const code = wf.value?.code ?? ''
   if (!code.trim()) return
   validatingCode.value = true
   try {
-    codeValidation.value = await validateWorkflowCode(code)
+    codeValidation.value = await validateConfigurationCode(code)
   } catch (e: unknown) {
     codeValidation.value = {
       valid: false,
@@ -1070,13 +1070,13 @@ async function runCodeValidation() {
 function applyCodeTemplate(key: string) {
   const tpl = CODE_TEMPLATES[key]
   if (!tpl) return
-  workflowStore.updateActiveWorkflow({ workflow_code: tpl })
+  configurationStore.updateActiveConfiguration({ code: tpl })
   void runCodeValidation()
 }
 
 function insertSnippet(snippet: string) {
   const el = codeEditorEl.value
-  const current = wf.value?.workflow_code ?? ''
+  const current = wf.value?.code ?? ''
   if (!el) {
     onCodeInput(current + (current.endsWith('\n') || !current ? '' : '\n') + snippet)
     return
@@ -1089,7 +1089,7 @@ function insertSnippet(snippet: string) {
 
 function insertTab(e: KeyboardEvent) {
   const el = e.target as HTMLTextAreaElement
-  const current = wf.value?.workflow_code ?? ''
+  const current = wf.value?.code ?? ''
   const start = el.selectionStart
   const end = el.selectionEnd
   const updated = current.slice(0, start) + '    ' + current.slice(end)
@@ -1117,9 +1117,9 @@ function openEditToolkit(idx: number) {
 async function onSaveToolkit(tk: ToolkitConfig) {
   try {
     if (editingToolkitIndex.value === null) {
-      await workflowStore.addToolkit(tk)
+      await configurationStore.addToolkit(tk)
     } else {
-      await workflowStore.updateToolkit(editingToolkitIndex.value, tk)
+      await configurationStore.updateToolkit(editingToolkitIndex.value, tk)
     }
     toolkitDrawerOpen.value = false
   } catch (e: unknown) {
@@ -1129,44 +1129,44 @@ async function onSaveToolkit(tk: ToolkitConfig) {
 
 async function onRemoveToolkit(idx: number) {
   try {
-    await workflowStore.removeToolkit(idx)
+    await configurationStore.removeToolkit(idx)
   } catch (e: unknown) {
     statusBanner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
   }
 }
 
-// ── Agent / Workflow Modals ───────────────────────────────────────────────
+// ── Agent / Configuration Modals ───────────────────────────────────────────────
 
 const showNewAgentModal = ref(false)
 const newAgentId = ref('')
 const newAgentTitle = ref('')
 
 function onCreateAgent() {
-  workflowStore.createAgent(newAgentId.value, newAgentTitle.value)
+  configurationStore.createAgent(newAgentId.value, newAgentTitle.value)
   newAgentId.value = ''
   newAgentTitle.value = ''
   showNewAgentModal.value = false
 }
 
-const showNewWorkflowModal = ref(false)
+const showNewConfigurationModal = ref(false)
 const newWfId = ref('')
 const newWfName = ref('')
 const newWfMode = ref<ExecutionMode>('loop')
 
-async function onCreateWorkflow() {
+async function onCreateConfiguration() {
   try {
-    await workflowStore.addWorkflow(newWfId.value, newWfName.value, newWfMode.value)
+    await configurationStore.addConfiguration(newWfId.value, newWfName.value, newWfMode.value)
     newWfId.value = ''
     newWfName.value = ''
-    showNewWorkflowModal.value = false
+    showNewConfigurationModal.value = false
   } catch (e: unknown) {
     statusBanner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
   }
 }
 
-async function onDeleteWorkflow(wfId: string) {
+async function onDeleteConfiguration(wfId: string) {
   try {
-    await workflowStore.removeWorkflow(wfId)
+    await configurationStore.removeConfiguration(wfId)
   } catch (e: unknown) {
     statusBanner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
   }
@@ -1185,8 +1185,8 @@ const skillForm = reactive<HarnessSkill>({
 
 function openSkillEditor(idx: number | null) {
   editingSkillIndex.value = idx
-  if (idx !== null && workflowStore.activeAgent?.skills[idx]) {
-    const existing = workflowStore.activeAgent.skills[idx]
+  if (idx !== null && configurationStore.activeAgent?.skills[idx]) {
+    const existing = configurationStore.activeAgent.skills[idx]
     Object.assign(skillForm, JSON.parse(JSON.stringify(existing)))
   } else {
     Object.assign(skillForm, {
@@ -1213,9 +1213,9 @@ async function saveSkillModal() {
       preload: Boolean(skillForm.preload),
     }
     if (editingSkillIndex.value === null) {
-      await workflowStore.addAgentSkill(payload)
+      await configurationStore.addAgentSkill(payload)
     } else {
-      await workflowStore.updateAgentSkill(editingSkillIndex.value, payload)
+      await configurationStore.updateAgentSkill(editingSkillIndex.value, payload)
     }
     skillModalOpen.value = false
   } catch (e: unknown) {
@@ -1224,7 +1224,7 @@ async function saveSkillModal() {
 }
 
 async function cloneGlobalSkill(gsk: HarnessSkill) {
-  await workflowStore.addAgentSkill({
+  await configurationStore.addAgentSkill({
     ...gsk,
     name: `${gsk.name}-custom`,
   })
@@ -1240,8 +1240,8 @@ const promptForm = reactive<PromptConfig>({
 
 function openPromptEditor(idx: number | null) {
   editingPromptIndex.value = idx
-  if (idx !== null && workflowStore.activeAgent?.prompts[idx]) {
-    const existing = workflowStore.activeAgent.prompts[idx]
+  if (idx !== null && configurationStore.activeAgent?.prompts[idx]) {
+    const existing = configurationStore.activeAgent.prompts[idx]
     Object.assign(promptForm, JSON.parse(JSON.stringify(existing)))
   } else {
     Object.assign(promptForm, { name: '', description: '', prompt: '' })
@@ -1258,9 +1258,9 @@ async function savePromptModal() {
       prompt_id: promptForm.prompt_id ?? undefined,
     }
     if (editingPromptIndex.value === null) {
-      await workflowStore.addAgentPrompt(payload)
+      await configurationStore.addAgentPrompt(payload)
     } else {
-      await workflowStore.updateAgentPrompt(editingPromptIndex.value, payload)
+      await configurationStore.updateAgentPrompt(editingPromptIndex.value, payload)
     }
     promptModalOpen.value = false
   } catch (e: unknown) {
@@ -1281,7 +1281,7 @@ async function savePromptModal() {
   padding: 14px; gap: 18px; overflow-y: auto;
 }
 .sidebar-section { display: flex; flex-direction: column; gap: 8px; }
-.workflows-section { flex: 1; min-height: 0; }
+.configurations-section { flex: 1; min-height: 0; }
 .section-header { display: flex; align-items: center; justify-content: space-between; }
 .section-label {
   font-size: 11px; font-weight: 700; text-transform: uppercase;
@@ -1306,13 +1306,13 @@ async function savePromptModal() {
   border-color: #7c5cfc; color: #fff; background: #1b1833;
 }
 
-.workflow-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
-.workflow-item {
+.configuration-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.configuration-item {
   padding: 9px 10px; border-radius: 8px; background: #131322;
   border: 1px solid #202036; cursor: pointer; display: flex; flex-direction: column; gap: 5px;
 }
-.workflow-item:hover { border-color: #36365a; }
-.workflow-item.active { background: #1b1836; border-color: #7c5cfc; }
+.configuration-item:hover { border-color: #36365a; }
+.configuration-item.active { background: #1b1836; border-color: #7c5cfc; }
 .wf-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .wf-name { font-size: 13px; font-weight: 600; color: #ededf8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-item-sub {

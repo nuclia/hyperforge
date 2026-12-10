@@ -66,11 +66,10 @@ class StandaloneMCPExport(BaseModel):
 class StandaloneAgentConfig(HarnessAgentConfig):
     """One agent's harness settings and optional MCP export."""
 
-    model_config = ConfigDict(extra="forbid", serialize_by_alias=True)
+    model_config = ConfigDict(extra="forbid")
 
     title: str | None = None
     model: str = Field(default_factory=lambda: llm_defaults.smart)
-    workflow_code: str | None = Field(default=None, alias="code")
     mcp: StandaloneMCPExport | None = None
 
     def to_harness_config(self) -> HarnessAgentConfig:

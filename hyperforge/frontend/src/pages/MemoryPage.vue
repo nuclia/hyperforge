@@ -5,17 +5,17 @@
         <h1 class="page-title">Memory, Conversations & Audit Explorer</h1>
         <select
           class="select-sm"
-          :value="workflowStore.activeAgentId"
-          @change="workflowStore.setActiveAgent(($event.target as HTMLSelectElement).value)"
+          :value="configurationStore.activeAgentId"
+          @change="configurationStore.setActiveAgent(($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="id in workflowStore.agentIds" :key="id" :value="id">{{ id }}</option>
+          <option v-for="id in configurationStore.agentIds" :key="id" :value="id">{{ id }}</option>
         </select>
         <select
           class="select-sm"
-          :value="workflowStore.activeWorkflowId"
-          @change="workflowStore.setActiveWorkflow(($event.target as HTMLSelectElement).value)"
+          :value="configurationStore.activeConfigurationId"
+          @change="configurationStore.setActiveConfiguration(($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="id in workflowStore.workflowIds" :key="id" :value="id">{{ id }}</option>
+          <option v-for="id in configurationStore.configurationIds" :key="id" :value="id">{{ id }}</option>
         </select>
       </div>
       <div class="header-right">
@@ -62,7 +62,7 @@
             <code>{{ sess.session_id }}</code>
             <span class="pill">{{ sess.interactions.length }} turns</span>
           </div>
-          <div class="sub-line">workflow: {{ sess.workflow_id }} · Q&A: {{ sess.qa_history.length }}</div>
+          <div class="sub-line">configuration: {{ sess.config_id }} · Q&A: {{ sess.qa_history.length }}</div>
         </div>
       </aside>
 
@@ -196,7 +196,7 @@
         </div>
 
         <div v-if="auditEpisodes.length === 0" class="empty-inline">
-          No audited episodes for this workflow yet.
+          No audited episodes for this configuration yet.
         </div>
         <div
           v-for="traj in auditEpisodes"
@@ -293,7 +293,7 @@ import {
   listHarnessMemories,
   listRuntimeSessions,
 } from '@/api/v2'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import type {
   AuditTrajectory,
   HarnessConversation,
@@ -302,7 +302,7 @@ import type {
   RuntimeSessionSnapshot,
 } from '@/types/arag'
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 
 const tab = ref<'sessions' | 'conversations' | 'memories' | 'audit'>('sessions')
 const loading = ref(false)
@@ -341,8 +341,8 @@ const activeTrajectory = computed(
 )
 
 async function refreshAll() {
-  const agentId = workflowStore.activeAgentId
-  const wfId = workflowStore.activeWorkflowId
+  const agentId = configurationStore.activeAgentId
+  const wfId = configurationStore.activeConfigurationId
   if (!agentId) return
   loading.value = true
   banner.value = null
@@ -383,25 +383,25 @@ async function refreshAll() {
 
 async function selectConversation(convId: string) {
   selectedConvId.value = convId
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   conversationEvents.value = await listHarnessConversationEvents(
-    workflowStore.activeAgentId,
+    configurationStore.activeAgentId,
     convId,
   ).catch(() => [])
 }
 
 async function loadMemories() {
-  if (!workflowStore.activeAgentId) return
-  memories.value = await listHarnessMemories(workflowStore.activeAgentId, {
+  if (!configurationStore.activeAgentId) return
+  memories.value = await listHarnessMemories(configurationStore.activeAgentId, {
     scope: memScopeFilter.value.trim() || undefined,
     query: memQueryFilter.value.trim() || undefined,
   })
 }
 
 async function onAddMemory() {
-  if (!workflowStore.activeAgentId || !newMemText.value.trim()) return
+  if (!configurationStore.activeAgentId || !newMemText.value.trim()) return
   try {
-    await createHarnessMemory(workflowStore.activeAgentId, {
+    await createHarnessMemory(configurationStore.activeAgentId, {
       scope: newMemScope.value.trim() || 'global',
       text: newMemText.value.trim(),
     })
@@ -414,9 +414,9 @@ async function onAddMemory() {
 }
 
 async function onDeleteMemory(memoryId: string, scope: string) {
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   try {
-    await deleteHarnessMemory(workflowStore.activeAgentId, memoryId, scope)
+    await deleteHarnessMemory(configurationStore.activeAgentId, memoryId, scope)
     await loadMemories()
   } catch (e: unknown) {
     banner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
@@ -424,20 +424,20 @@ async function onDeleteMemory(memoryId: string, scope: string) {
 }
 
 async function loadAudit() {
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   auditEpisodes.value = await listAuditEpisodes(
-    workflowStore.activeAgentId,
-    workflowStore.activeWorkflowId,
+    configurationStore.activeAgentId,
+    configurationStore.activeConfigurationId,
     { outcome_status: auditOutcomeFilter.value || undefined },
   )
 }
 
 async function onAttachReward(episodeId: string) {
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   try {
     const updated = await attachEpisodeReward(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
+      configurationStore.activeConfigurationId,
       episodeId,
       rewardInput.value,
     )
@@ -450,17 +450,17 @@ async function onAttachReward(episodeId: string) {
 }
 
 async function downloadRlJsonl() {
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   try {
     const jsonl = await exportRlTransitionsJsonl(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
+      configurationStore.activeConfigurationId,
     )
     const blob = new Blob([jsonl], { type: 'application/x-ndjson' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `rl-transitions-${workflowStore.activeAgentId}-${workflowStore.activeWorkflowId}.jsonl`
+    a.download = `rl-transitions-${configurationStore.activeAgentId}-${configurationStore.activeConfigurationId}.jsonl`
     a.click()
     URL.revokeObjectURL(url)
   } catch (e: unknown) {
@@ -473,7 +473,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [workflowStore.activeAgentId, workflowStore.activeWorkflowId],
+  () => [configurationStore.activeAgentId, configurationStore.activeConfigurationId],
   () => {
     selectedSessionId.value = null
     selectedConvId.value = null

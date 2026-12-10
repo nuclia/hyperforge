@@ -30,6 +30,10 @@ from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import Response
 
+from hyperforge.agent_configurations import (
+    AgentConfiguration,
+    default_configuration_parameters,
+)
 from hyperforge.api import logger
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.mcp_server_pool import (
@@ -53,7 +57,6 @@ from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.standalone.oauth import force_https_metadata, get_enabled_mcp_auth
 from hyperforge.standalone.settings import StandaloneSettings
-from hyperforge.workflows import WorkflowData, default_workflow_parameters
 
 if TYPE_CHECKING:
     from hyperforge.api.app import HTTPApplication
@@ -68,22 +71,22 @@ SUPPORTED_OAUTH_CREDENTIAL_PROVIDERS = frozenset(
 )
 
 
-async def list_tools(workflows: list[WorkflowData]) -> list[Tool]:
+async def list_tools(configurations: list[AgentConfiguration]) -> list[Tool]:
     return [
         Tool(
-            name=workflow.name,
-            description=workflow.description,
+            name=configuration.name,
+            description=configuration.description,
             inputSchema={
                 "type": "object",
-                "required": workflow.required,
+                "required": configuration.required,
                 "properties": (
-                    workflow.parameters
-                    if workflow.parameters is not None
-                    else default_workflow_parameters()
+                    configuration.parameters
+                    if configuration.parameters is not None
+                    else default_configuration_parameters()
                 ),
             },
         )
-        for workflow in workflows
+        for configuration in configurations
     ]
 
 
@@ -103,7 +106,7 @@ def get_standalone_mcp_tool(app: "MCPApplication", agent_id: str) -> Tool | None
         inputSchema=export.input_schema
         or {
             "type": "object",
-            "properties": default_workflow_parameters(),
+            "properties": default_configuration_parameters(),
         },
     )
 
@@ -119,7 +122,7 @@ async def call_tool(
     x_stf_account: str,
     agent_id: str,
     session: str,
-    workflows: list[WorkflowData],
+    configurations: list[AgentConfiguration],
     name: str,
     arguments: dict[str, Any],
     *,
@@ -129,16 +132,16 @@ async def call_tool(
     if exported_tool is not None:
         if name != exported_tool.name:
             raise ResourceError(f"Unknown tool: {name}")
-        workflow_id = "default"
+        config_id = "default"
         required = exported_tool.inputSchema.get("required", [])
         description = exported_tool.description
     else:
-        workflow = next((w for w in workflows if w.name == name), None)
-        if workflow is None:
+        configuration = next((w for w in configurations if w.name == name), None)
+        if configuration is None:
             raise ResourceError(f"Unknown tool: {name}")
-        workflow_id = workflow.id
-        required = workflow.required
-        description = workflow.description
+        config_id = configuration.id
+        required = configuration.required
+        description = configuration.description
 
     for parameter in required:
         if parameter not in arguments:
@@ -170,7 +173,7 @@ async def call_tool(
         agent_id=agent_id,
         session=session,
         interaction=interaction,
-        workflow_id=workflow_id,
+        config_id=config_id,
     ):
         if msg.operation == AnswerOperation.AGENT_REQUEST and msg.oauth:
             result = await mcp_session.elicit_url(
@@ -354,13 +357,15 @@ async def _create_mcp_server(
     agent_manager: AgentManager = request.app.agent_manager
     exported_tool = get_standalone_mcp_tool(app, agent_id)
 
-    async def load_hosted_workflows() -> list[WorkflowData]:
+    async def load_hosted_configurations() -> list[AgentConfiguration]:
         if exported_tool is not None:
             return []
-        return await agent_manager.workflows_list(account=account, agent_id=agent_id)
+        return await agent_manager.list_configurations(
+            account=account, agent_id=agent_id
+        )
 
-    workflows, agent_config, prompts = await asyncio.gather(
-        load_hosted_workflows(),
+    configurations, agent_config, prompts = await asyncio.gather(
+        load_hosted_configurations(),
         agent_manager.get_agent_config_basic(account=account, agent_id=agent_id),
         agent_manager.get_prompts(account=account, agent_id=agent_id),
     )
@@ -374,7 +379,7 @@ async def _create_mcp_server(
     async def exported_tools() -> list[Tool]:
         if exported_tool is not None:
             return [exported_tool]
-        return await list_tools(workflows)
+        return await list_tools(configurations)
 
     mcp_server.call_tool()(
         partial(
@@ -384,7 +389,7 @@ async def _create_mcp_server(
             account,
             agent_id,
             session,
-            workflows,
+            configurations,
             exported_tool=exported_tool,
         )
     )

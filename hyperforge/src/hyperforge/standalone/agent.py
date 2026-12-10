@@ -6,6 +6,7 @@ from typing import Any, List
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from hyperforge.agent_configurations import HarnessAgentRecord
 from hyperforge.db import exceptions
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
@@ -20,7 +21,6 @@ from hyperforge.procedural import GuidanceRuntimeSettings, InMemoryProceduralGra
 from hyperforge.prompts import PromptConfig
 from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.standalone.const import STANDALONE_ACCOUNT
-from hyperforge.workflows import HarnessAgentRecord
 
 _EPOCH = datetime.datetime.now()
 
@@ -153,12 +153,12 @@ class StaticAgentManager:
             ).decode()
         self._oauth_credentials.update(encrypted_credentials)
 
-    async def ensure_workflow_active(
-        self, account: str, agent_id: str, workflow_id: str
+    async def ensure_configuration_active(
+        self, account: str, agent_id: str, config_id: str
     ) -> None:
         self._get_agent(agent_id)
-        if workflow_id != "default":
-            raise exceptions.NotFoundError("Workflow not found")
+        if config_id != "default":
+            raise exceptions.NotFoundError("Agent configuration not found")
 
     async def get_driver(self, account: str, agent_id: str, driver: str) -> Any:
         agent_config = self._get_agent(agent_id)
@@ -174,9 +174,9 @@ class StaticAgentManager:
         return list(agent_config.drivers)
 
     async def get_toolkits(
-        self, account: str, agent_id: str, workflow_id: str = "default"
+        self, account: str, agent_id: str, config_id: str = "default"
     ) -> List[ToolkitConfig]:
-        await self.ensure_workflow_active(account, agent_id, workflow_id)
+        await self.ensure_configuration_active(account, agent_id, config_id)
         return list(self._get_agent(agent_id).toolkits)
 
     async def get_skills(self, account: str, agent_id: str) -> List[AgentSkill]:
@@ -203,14 +203,14 @@ class StaticAgentManager:
         agent_id: str,
         internal_nucliadb_url: str | None = None,
         default_memory: bool = False,
-        workflow_id: str = "default",
+        config_id: str = "default",
     ) -> HarnessAgentConfig:
-        await self.ensure_workflow_active(account, agent_id, workflow_id)
+        await self.ensure_configuration_active(account, agent_id, config_id)
         built = self._get_agent(agent_id).to_harness_config()
         active = await self.procedural_store.get_active_guidance_config(
-            account, agent_id, workflow_id
+            account, agent_id, config_id
         ) or await self.procedural_store.get_active_guidance_config(
-            "standalone", agent_id, workflow_id
+            "standalone", agent_id, config_id
         )
         if active is not None:
             pg_ver, pg_cfg = active

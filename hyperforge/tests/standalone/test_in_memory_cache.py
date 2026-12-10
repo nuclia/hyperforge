@@ -159,7 +159,7 @@ async def test_ephemeral_session_memory_history_via_in_memory_cache():
     cache = InMemoryCache()
     config = MemoryConfig()
     memory = EphemeralSessionMemory(
-        config=config, agent_id="agent1", workflow_id="default", cache=cache
+        config=config, agent_id="agent1", config_id="default", cache=cache
     )
     memory.init("session-1")
 

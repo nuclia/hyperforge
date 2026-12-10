@@ -52,9 +52,11 @@ class A2ASettings(BaseSettings):
     valkey_cluster_mode: bool = False
     activate_subject: str = "arag.activate"
     answers_subject: str = (
-        "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.answer"
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer"
     )
-    oauth_subject: str = "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.oauth.{oauth_uuid}"
+    oauth_subject: str = (
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.oauth.{oauth_uuid}"
+    )
     pubsub_keepalive_seconds: float = 20
     pubsub_stream_ttl_seconds: int = 300
 

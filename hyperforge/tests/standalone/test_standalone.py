@@ -370,7 +370,7 @@ async def test_standalone_mcp_call_tool(standalone_http: str):
 
 async def test_flat_agent_runs_as_one_opt_in_mcp_tool(load_agents, tmp_path):
     code = (
-        "name = workflow_context['arguments'].get('name', 'local')\n"
+        "name = agent_context['arguments'].get('name', 'local')\n"
         "output({'answer': 'Hello ' + name, 'is_answered': True})"
     )
     agents = StandaloneConfig.validate_python(

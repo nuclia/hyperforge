@@ -305,7 +305,7 @@ async def run_declarative_config_example(
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="local-openai-demo",
-            workflow_id="default",
+            config_id="default",
             rules=Rules(),
         )
         session.init("demo-session")
@@ -365,7 +365,7 @@ async def run_codemode_harness_example(
                 citations=True,
             ),
         ],
-        workflow_code=(
+        code=(
             "# Fetch static policy and live HTTP telemetry concurrently inside the sandbox\n"
             "batches = parallel([\n"
             "    call(policy__get_static_context),\n"
@@ -405,7 +405,7 @@ async def run_codemode_harness_example(
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="local-openai-codemode",
-            workflow_id="code-workflow",
+            config_id="code-workflow",
             rules=Rules(),
         )
         session.init("codemode-session")

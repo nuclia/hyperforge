@@ -26,7 +26,7 @@ async def test_add_step_forwards_external_usage():
     memory_session = EphemeralSessionMemory.from_config(
         config=MemoryConfig(),
         agent_id="agent",
-        workflow_id="workflow",
+        config_id="workflow",
         rules=Rules(),
     )
     memory_session.init("session")

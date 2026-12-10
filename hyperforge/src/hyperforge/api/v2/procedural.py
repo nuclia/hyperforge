@@ -81,55 +81,55 @@ class AttachRewardRequest(BaseModel):
     step_rewards: dict[int, float] | None = None
 
 
-async def _ensure_workflow(
-    agent_manager: AgentManager, account: str, agent_id: str, workflow_id: str
+async def _ensure_configuration(
+    agent_manager: AgentManager, account: str, agent_id: str, config_id: str
 ) -> None:
     try:
-        await agent_manager.ensure_workflow_active(account, agent_id, workflow_id)
+        await agent_manager.ensure_configuration_active(account, agent_id, config_id)
     except exceptions.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph",
     status_code=200,
-    description="Get Workflow Procedural Graph Binding and Active Version",
+    description="Get Configuration Procedural Graph Binding and Active Version",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_procedural_graph(
+async def get_configuration_procedural_graph(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphBinding | None:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     return await agent_manager.procedural_store.get_binding(
-        x_stf_account, agent_id, workflow_id
+        x_stf_account, agent_id, config_id
     )
 
 
 @router.put(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph",
     status_code=200,
     description="Create and Optionally Activate a Procedural Graph Version",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def put_workflow_procedural_graph(
+async def put_configuration_procedural_graph(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     item: PutProceduralGraphRequest,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     if item.graph is None and not item.skeleton:
         raise HTTPException(
             status_code=400,
@@ -140,12 +140,12 @@ async def put_workflow_procedural_graph(
         await agent_manager.procedural_store.upsert_settings(
             x_stf_account,
             agent_id,
-            workflow_id,
+            config_id,
             guidance_settings=item.guidance_settings,
             evolution_settings=item.evolution_settings,
         )
     binding = await agent_manager.procedural_store.get_binding(
-        x_stf_account, agent_id, workflow_id
+        x_stf_account, agent_id, config_id
     )
     parent_id = item.parent_version_id or (
         binding.active_version_id if binding else None
@@ -153,7 +153,7 @@ async def put_workflow_procedural_graph(
     return await agent_manager.procedural_store.create_version(
         x_stf_account,
         agent_id,
-        workflow_id,
+        config_id,
         graph,
         parent_version_id=parent_id,
         status="active" if item.promote else "draft",
@@ -165,66 +165,66 @@ async def put_workflow_procedural_graph(
 
 
 @router.patch(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/settings",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/settings",
     status_code=200,
     description="Update Procedural Guidance & Evolution Settings",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def patch_workflow_procedural_settings(
+async def patch_configuration_procedural_settings(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     item: PatchProceduralSettingsRequest,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphBinding:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     return await agent_manager.procedural_store.upsert_settings(
         x_stf_account,
         agent_id,
-        workflow_id,
+        config_id,
         guidance_settings=item.guidance_settings,
         evolution_settings=item.evolution_settings,
     )
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/edits",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/edits",
     status_code=200,
     description="Apply Validated GraphEdits to Create a Candidate Procedural Graph Version",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def apply_workflow_procedural_edits(
+async def apply_configuration_procedural_edits(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     item: ApplyGraphEditsRequest,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     parent_id = item.parent_version_id
     if parent_id is None:
         binding = await agent_manager.procedural_store.get_binding(
-            x_stf_account, agent_id, workflow_id
+            x_stf_account, agent_id, config_id
         )
         parent_id = binding.active_version_id if binding else None
     if parent_id is None:
         raise HTTPException(
             status_code=400,
-            detail="No parent_version_id provided and workflow has no active graph version",
+            detail="No parent_version_id provided and the configuration has no active graph version",
         )
     try:
         return await agent_manager.procedural_store.apply_edits(
             x_stf_account,
             agent_id,
-            workflow_id,
+            config_id,
             parent_version_id=parent_id,
             edits=item.edits,
             available_tools=item.available_tools,
@@ -238,16 +238,16 @@ async def apply_workflow_procedural_edits(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/versions",
     status_code=200,
     description="List Historical Procedural Graph Versions",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def list_workflow_procedural_versions(
+async def list_configuration_procedural_versions(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -256,11 +256,11 @@ async def list_workflow_procedural_versions(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ProceduralGraphVersion]:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     return await agent_manager.procedural_store.list_versions(
         x_stf_account,
         agent_id,
-        workflow_id,
+        config_id,
         status=status,
         limit=limit,
         offset=offset,
@@ -268,29 +268,29 @@ async def list_workflow_procedural_versions(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/versions/{version_id}",
     status_code=200,
     description="Get Specific Procedural Graph Version",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_procedural_version(
+async def get_configuration_procedural_version(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     version_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     ver = await agent_manager.procedural_store.get_version(version_id)
     if (
         ver is None
         or ver.account != x_stf_account
         or ver.agent_id != agent_id
-        or ver.workflow_id != workflow_id
+        or ver.config_id != config_id
     ):
         raise HTTPException(
             status_code=404, detail="Procedural graph version not found"
@@ -299,16 +299,16 @@ async def get_workflow_procedural_version(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/diff",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/versions/{version_id}/diff",
     status_code=200,
     description="Diff a Procedural Graph Version Against Its Parent or Another Version",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def diff_workflow_procedural_version(
+async def diff_configuration_procedural_version(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     version_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
@@ -316,13 +316,13 @@ async def diff_workflow_procedural_version(
     from_version_id: Annotated[str | None, Query()] = None,
 ) -> GraphVersionDiff:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     target = await agent_manager.procedural_store.get_version(version_id)
     if (
         target is None
         or target.account != x_stf_account
         or target.agent_id != agent_id
-        or target.workflow_id != workflow_id
+        or target.config_id != config_id
     ):
         raise HTTPException(status_code=404, detail="Target version not found")
     source_id = from_version_id or target.parent_version_id
@@ -336,33 +336,33 @@ async def diff_workflow_procedural_version(
         base is None
         or base.account != x_stf_account
         or base.agent_id != agent_id
-        or base.workflow_id != workflow_id
+        or base.config_id != config_id
     ):
         raise HTTPException(status_code=404, detail="Base version not found")
     return diff_procedural_graphs(base, target)
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/promote",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/versions/{version_id}/promote",
     status_code=200,
     description="Promote a Procedural Graph Version to Active",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def promote_workflow_procedural_version(
+async def promote_configuration_procedural_version(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     version_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     try:
         return await agent_manager.procedural_store.promote_version(
-            x_stf_account, agent_id, workflow_id, version_id
+            x_stf_account, agent_id, config_id, version_id
         )
     except ValueError as exc:
         code = 404 if "not found" in str(exc).lower() else 400
@@ -370,16 +370,16 @@ async def promote_workflow_procedural_version(
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/versions/{version_id}/rollback",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/versions/{version_id}/rollback",
     status_code=200,
-    description="Rollback Workflow Procedural Graph to a Previous Historical Version",
+    description="Rollback Configuration Procedural Graph to a Previous Historical Version",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def rollback_workflow_procedural_version(
+async def rollback_configuration_procedural_version(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     version_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
@@ -387,12 +387,12 @@ async def rollback_workflow_procedural_version(
     item: RollbackGraphRequest | None = None,
 ) -> ProceduralGraphVersion:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     try:
         return await agent_manager.procedural_store.rollback_to_version(
             x_stf_account,
             agent_id,
-            workflow_id,
+            config_id,
             version_id,
             created_by=x_stf_user,
             comment=item.comment if item else None,
@@ -403,16 +403,16 @@ async def rollback_workflow_procedural_version(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/rejection-memory",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/rejection-memory",
     status_code=200,
     description="Get Bounded Rejection Memory for Self-Evolution Refiner",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_rejection_memory(
+async def get_configuration_rejection_memory(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -420,32 +420,32 @@ async def get_workflow_rejection_memory(
     max_chars: Annotated[int, Query(ge=1, le=200000)] = 16000,
 ) -> list[dict[str, Any]]:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     return await agent_manager.procedural_store.get_rejection_memory(
-        x_stf_account, agent_id, workflow_id, limit=limit, max_chars=max_chars
+        x_stf_account, agent_id, config_id, limit=limit, max_chars=max_chars
     )
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/procedural-graph/evolution-runs",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/procedural-graph/evolution-runs",
     status_code=200,
     description="List Procedural Graph Self-Evolution Runs",
     tags=["Procedural Graphs"],
 )
 @requires_one([StashRoles.OWNER])
-async def list_workflow_evolution_runs(
+async def list_configuration_evolution_runs(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[ProceduralEvolutionRun]:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     return await agent_manager.procedural_store.list_evolution_runs(
-        x_stf_account, agent_id, workflow_id, limit=limit
+        x_stf_account, agent_id, config_id, limit=limit
     )
 
 
@@ -455,16 +455,16 @@ async def list_workflow_evolution_runs(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/episodes",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/audit/episodes",
     status_code=200,
     description="Query Audited Harness Decision Episodes",
     tags=["Harness Audit & RL"],
 )
 @requires_one([StashRoles.OWNER])
-async def list_workflow_audit_episodes(
+async def list_configuration_audit_episodes(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -476,11 +476,11 @@ async def list_workflow_audit_episodes(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[AuditTrajectory]:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     return await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
         agent_id=agent_id,
-        workflow_id=workflow_id,
+        config_id=config_id,
         graph_fingerprint=graph_fingerprint,
         outcome_status=outcome_status,
         min_reward=min_reward,
@@ -491,45 +491,45 @@ async def list_workflow_audit_episodes(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/episodes/{episode_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/audit/episodes/{episode_id}",
     status_code=200,
     description="Get Full Audited Episode Trajectory",
     tags=["Harness Audit & RL"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_audit_episode(
+async def get_configuration_audit_episode(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     episode_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AuditTrajectory:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     traj = await agent_manager.audit_store.get_episode(episode_id)
     if (
         traj is None
         or traj.episode.account != x_stf_account
         or traj.episode.agent_id != agent_id
-        or traj.episode.workflow_id != workflow_id
+        or traj.episode.config_id != config_id
     ):
         raise HTTPException(status_code=404, detail="Audit episode not found")
     return traj
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/episodes/{episode_id}/reward",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/audit/episodes/{episode_id}/reward",
     status_code=200,
     description="Attach Scalar and Step-Level RL Rewards to an Audited Episode",
     tags=["Harness Audit & RL"],
 )
 @requires_one([StashRoles.OWNER])
-async def attach_workflow_episode_reward(
+async def attach_configuration_episode_reward(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     episode_id: str,
     item: AttachRewardRequest,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
@@ -537,13 +537,13 @@ async def attach_workflow_episode_reward(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AuditTrajectory:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     traj = await agent_manager.audit_store.get_episode(episode_id)
     if (
         traj is None
         or traj.episode.account != x_stf_account
         or traj.episode.agent_id != agent_id
-        or traj.episode.workflow_id != workflow_id
+        or traj.episode.config_id != config_id
     ):
         raise HTTPException(status_code=404, detail="Audit episode not found")
     await agent_manager.audit_store.attach_reward(
@@ -559,16 +559,16 @@ async def attach_workflow_episode_reward(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/export",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/audit/export",
     status_code=200,
     description="Export Audited Trajectories as JSONL RL Transition Tuples",
     tags=["Harness Audit & RL"],
 )
 @requires_one([StashRoles.OWNER])
-async def export_workflow_rl_dataset(
+async def export_configuration_rl_dataset(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -578,11 +578,11 @@ async def export_workflow_rl_dataset(
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> PlainTextResponse:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     trajectories = await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
         agent_id=agent_id,
-        workflow_id=workflow_id,
+        config_id=config_id,
         graph_fingerprint=graph_fingerprint,
         min_reward=min_reward,
         limit=limit,
@@ -592,16 +592,16 @@ async def export_workflow_rl_dataset(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/edge-metrics",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/audit/edge-metrics",
     status_code=200,
     description="Compute Per-Edge Empirical Reward, Failure, and Token Metrics",
     tags=["Harness Audit & RL"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_edge_metrics(
+async def get_configuration_edge_metrics(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -609,11 +609,11 @@ async def get_workflow_edge_metrics(
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> list[EdgeEmpiricalMetrics]:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     trajectories = await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
         agent_id=agent_id,
-        workflow_id=workflow_id,
+        config_id=config_id,
         graph_fingerprint=graph_fingerprint,
         limit=limit,
     )
@@ -621,16 +621,16 @@ async def get_workflow_edge_metrics(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/audit/guidance-policy",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/audit/guidance-policy",
     status_code=200,
     description="Estimate Selective Guidance Bandit Policy per Graph Node",
     tags=["Harness Audit & RL"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_guidance_policy(
+async def get_configuration_guidance_policy(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -641,11 +641,11 @@ async def get_workflow_guidance_policy(
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> list[NodeGuidancePolicy]:
     agent_manager: AgentManager = request.app.agent_manager
-    await _ensure_workflow(agent_manager, x_stf_account, agent_id, workflow_id)
+    await _ensure_configuration(agent_manager, x_stf_account, agent_id, config_id)
     trajectories = await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
         agent_id=agent_id,
-        workflow_id=workflow_id,
+        config_id=config_id,
         graph_fingerprint=graph_fingerprint,
         limit=limit,
     )

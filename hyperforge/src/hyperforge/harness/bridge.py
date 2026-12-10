@@ -330,7 +330,7 @@ class HarnessEventBridge:
         await self._extract_contexts(raw_result, tool_name)
         emitted_custom = call_id in self._tool_emitted_step
         self._tool_emitted_step.discard(call_id)
-        if event.payload.get("code_workflow") or emitted_custom:
+        if event.payload.get("code_mode") or emitted_custom:
             return
 
         preview = _summarize_result(raw_result)

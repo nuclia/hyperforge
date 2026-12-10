@@ -156,7 +156,7 @@ async def _run_nucliadb_harness(
     session = EphemeralSessionMemory.from_config(
         config=MemoryConfig(),
         agent_id="default",
-        workflow_id="default",
+        config_id="default",
         rules=Rules(),
     )
     session.init("test-session")

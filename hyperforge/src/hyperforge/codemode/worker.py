@@ -221,7 +221,7 @@ class PythonAgentWorker:
             compiling = False
             harness_globals: Dict[str, Any] = {}
             if self._harness_functions:
-                existing_ctx = global_vars.get("workflow_context")
+                existing_ctx = global_vars.get("agent_context")
                 default_ctx = {
                     "question": question,
                     "arguments": {},
@@ -235,6 +235,7 @@ class PythonAgentWorker:
                     "call": self.make_call_spec,
                     "parallel": self.parallel,
                     "emit_step": self.emit_step,
+                    "agent_context": default_ctx,
                     "workflow_context": default_ctx,
                 }
             global_vars.update(

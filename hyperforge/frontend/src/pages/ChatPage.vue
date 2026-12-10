@@ -6,22 +6,22 @@
         <span class="pg-brand">Playground</span>
         <select
           class="pg-select"
-          :value="workflowStore.activeAgentId"
+          :value="configurationStore.activeAgentId"
           @change="onAgentChange(($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="id in workflowStore.agentIds" :key="id" :value="id">
-            {{ workflowStore.config[id]?.title || id }} ({{ id }})
+          <option v-for="id in configurationStore.agentIds" :key="id" :value="id">
+            {{ configurationStore.config[id]?.title || id }} ({{ id }})
           </option>
         </select>
 
         <select
-          v-if="!workflowStore.activeAgent?.flatConfig"
+          v-if="!configurationStore.activeAgent?.flatConfig"
           class="pg-select"
-          :value="workflowStore.activeWorkflowId"
-          @change="onWorkflowChange(($event.target as HTMLSelectElement).value)"
+          :value="configurationStore.activeConfigurationId"
+          @change="onConfigurationChange(($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="id in workflowStore.workflowIds" :key="id" :value="id">
-            {{ workflowStore.activeAgent?.workflows[id]?.name || id }} ({{ id }})
+          <option v-for="id in configurationStore.configurationIds" :key="id" :value="id">
+            {{ configurationStore.activeAgent?.configurations[id]?.name || id }} ({{ id }})
           </option>
         </select>
 
@@ -38,7 +38,7 @@
             class="sess-input"
             :value="chatStore.sessionId"
             title="Session ID (use non-'ephemeral' ID to persist Harness & runtime memory)"
-            @change="chatStore.setSessionId(($event.target as HTMLInputElement).value, workflowStore.activeAgentId, workflowStore.activeWorkflowId)"
+            @change="chatStore.setSessionId(($event.target as HTMLInputElement).value, configurationStore.activeAgentId, configurationStore.activeConfigurationId)"
           />
           <button class="btn-xs" title="Generate new named session" @click="onNewSession">
             ↺ New
@@ -47,7 +47,7 @@
             class="btn-xs"
             :class="{ active: chatStore.sessionId === 'ephemeral' }"
             title="Switch to ephemeral session"
-            @click="chatStore.setSessionId('ephemeral', workflowStore.activeAgentId, workflowStore.activeWorkflowId)"
+            @click="chatStore.setSessionId('ephemeral', configurationStore.activeAgentId, configurationStore.activeConfigurationId)"
           >
             ephemeral
           </button>
@@ -77,7 +77,7 @@
         <div ref="messagesEl" class="messages-scroll">
           <div v-if="chatStore.messages.length === 0" class="empty-chat">
             <div class="empty-icon">💬</div>
-            <p>Interact with <strong>{{ workflowStore.activeAgentId || 'default' }}</strong> / <code>{{ workflowStore.activeWorkflowId }}</code></p>
+            <p>Interact with <strong>{{ configurationStore.activeAgentId || 'default' }}</strong> / <code>{{ configurationStore.activeConfigurationId }}</code></p>
             <p class="empty-sub">
               Streams live reasoning, token chunks, tool steps, retrieved contexts, citations, feedback & OAuth over <code>/api/v2/</code>.
             </p>
@@ -213,7 +213,7 @@
         <!-- Optional Request Arguments & Headers Drawer -->
         <div v-if="showArgsDrawer" class="args-drawer">
           <div class="args-col">
-            <span class="drawer-title">Workflow Arguments (<code>arguments</code>)</span>
+            <span class="drawer-title">Configuration Arguments (<code>arguments</code>)</span>
             <KeyValueField v-model="requestArgs" />
           </div>
           <div class="args-col">
@@ -227,7 +227,7 @@
           <button
             class="btn-xs"
             :class="{ active: showArgsDrawer }"
-            title="Configure workflow arguments & forwarded headers"
+            title="Configure configuration arguments & forwarded headers"
             @click="showArgsDrawer = !showArgsDrawer"
           >
             { } Args
@@ -442,12 +442,12 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useChatStore } from '@/stores/chat'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import { AnswerOperation } from '@/types/arag'
 import FeedbackForm from '@/components/chat/FeedbackForm.vue'
 import KeyValueField from '@/components/sidebar/KeyValueField.vue'
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 const chatStore = useChatStore()
 
 const inputText = ref('')
@@ -466,27 +466,27 @@ const inspectedContexts = computed(
 )
 
 function onAgentChange(agentId: string) {
-  workflowStore.setActiveAgent(agentId)
-  chatStore.newSession(workflowStore.activeAgentId, workflowStore.activeWorkflowId)
+  configurationStore.setActiveAgent(agentId)
+  chatStore.newSession(configurationStore.activeAgentId, configurationStore.activeConfigurationId)
 }
 
-function onWorkflowChange(workflowId: string) {
-  workflowStore.setActiveWorkflow(workflowId)
-  chatStore.newSession(workflowStore.activeAgentId, workflowStore.activeWorkflowId)
+function onConfigurationChange(configurationId: string) {
+  configurationStore.setActiveConfiguration(configurationId)
+  chatStore.newSession(configurationStore.activeAgentId, configurationStore.activeConfigurationId)
 }
 
 function onNewSession() {
-  chatStore.newSession(workflowStore.activeAgentId, workflowStore.activeWorkflowId)
+  chatStore.newSession(configurationStore.activeAgentId, configurationStore.activeConfigurationId)
 }
 
 async function onSend() {
   const q = inputText.value.trim()
   if (!q || chatStore.streaming) return
-  const agentId = workflowStore.activeAgentId || 'default'
+  const agentId = configurationStore.activeAgentId || 'default'
   inputText.value = ''
   await nextTick()
   if (inputEl.value) inputEl.value.style.height = 'auto'
-  await chatStore.send(agentId, q, workflowStore.activeWorkflowId || 'default', {
+  await chatStore.send(agentId, q, configurationStore.activeConfigurationId || 'default', {
     arguments: { ...requestArgs.value },
     headers: { ...requestHeaders.value },
   })
