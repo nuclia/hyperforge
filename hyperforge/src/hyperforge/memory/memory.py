@@ -86,7 +86,7 @@ class BaseSessionMemory:
     id: str = "invalid"
 
     agent_id: str = ""
-    workflow_id: str = ""
+    config_id: str = ""
     account_id: str = ""
     kbid: Optional[str] = None
 
@@ -99,18 +99,18 @@ class BaseSessionMemory:
 
     @classmethod
     def from_config(
-        cls, config: MemoryConfig, agent_id: str, workflow_id: str, rules: Rules
+        cls, config: MemoryConfig, agent_id: str, config_id: str, rules: Rules
     ):
-        memory = cls(config, agent_id, workflow_id, NoCache())
+        memory = cls(config, agent_id, config_id, NoCache())
         memory.rules = rules.rules
         return memory
 
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.cache = cache
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.user_info = {}
         self.rules = []
         nucliadb_config = config.nucliadb
@@ -167,13 +167,13 @@ class BaseSessionMemory:
 
 class NoMemorySessionMemory(BaseSessionMemory):
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.cache = cache
         self.user_info = {}
         self.rules = []
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.debug = False
 
     def start_question(
@@ -222,24 +222,24 @@ class EphemeralSessionMemory(BaseSessionMemory):
         cls,
         config: MemoryConfig,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         rules: Rules,
         client: Optional[Redis] = None,
     ):
         if client is None:
-            memory = cls(config, agent_id, workflow_id, NoCache())
+            memory = cls(config, agent_id, config_id, NoCache())
         else:
-            memory = cls(config, agent_id, workflow_id, ValkeyCache(client=client))
+            memory = cls(config, agent_id, config_id, ValkeyCache(client=client))
 
         memory.rules = rules.rules
         return memory
 
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.cache = cache
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.user_info = {}
         self.rules = []
         self.debug = False
@@ -303,10 +303,10 @@ class EphemeralSessionMemory(BaseSessionMemory):
 
 class SessionMemory(BaseSessionMemory):
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.internal_nucliadb = (
             config.nucliadb is not None and config.nucliadb.internal
         )
@@ -640,9 +640,9 @@ class QuestionMemory:
         """Returns the agent ID for the current question. The agent ID is a unique identifier that is shared across all questions and interactions that belong to the same agent. This can be used to group related interactions together, and to keep track of the conversation history in a coherent way."""
         return self.session.agent_id
 
-    def get_workflow_id(self) -> str:
+    def get_config_id(self) -> str:
         """Returns the workflow ID for the current question. The workflow ID is a unique identifier that is shared across all questions and interactions that belong to the same workflow. This can be used to group related interactions together, and to keep track of the conversation history in a coherent way."""
-        return self.session.workflow_id
+        return self.session.config_id
 
     def get_account_id(self) -> str:
         """Returns the account ID for the current question."""
@@ -987,7 +987,7 @@ class QuestionMemory:
 
     def get_tracking_session(self) -> str:
         """Returns a composite session key combining workflow and session IDs for activity tracking."""
-        return f"{self.get_workflow_id()}_{self.get_session_id()}"
+        return f"{self.get_config_id()}_{self.get_session_id()}"
 
     def get_streaming(self) -> bool:
         """Returns whether streaming is enabled for this interaction."""

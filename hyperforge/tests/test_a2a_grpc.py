@@ -39,6 +39,7 @@ from hyperforge.a2a.card import build_agent_card, build_agent_skills
 from hyperforge.a2a.executor import HyperforgeA2AExecutor, parse_routing_metadata
 from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import RedisA2ATaskStore
+from hyperforge.agent_configurations import AgentConfiguration
 from hyperforge.broker.local import LocalBroker
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
@@ -53,7 +54,6 @@ from hyperforge.server.session import SessionManager
 from hyperforge.server.settings import Settings as ServerSettings
 from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.standalone.config import StandaloneAgentConfig
-from hyperforge.workflows import WorkflowData
 
 
 async def _a2a_harness_client(
@@ -66,7 +66,7 @@ async def _a2a_harness_client(
     harness_cfg = HarnessAgentConfig(
         execution_mode="code",
         feedback_enabled=feedback_enabled,
-        workflow_code=(
+        code=(
             "res = a2a_remote__ask(question=question)\n"
             "ctxs = res.get('contexts', [])\n"
             "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
@@ -99,11 +99,11 @@ class _FakeAgentManager:
     def __init__(self, workflows: set[str] | None = None):
         self.workflows = workflows or {"default"}
 
-    async def ensure_workflow_active(self, account, agent_id, workflow_id):
-        if workflow_id not in self.workflows:
+    async def ensure_configuration_active(self, account, agent_id, config_id):
+        if config_id not in self.workflows:
             from hyperforge.db import exceptions
 
-            raise exceptions.NotFoundError("Workflow not found")
+            raise exceptions.NotFoundError("Agent configuration not found")
 
 
 class _InMemoryA2ATaskStore:
@@ -336,11 +336,11 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
     captured = {}
 
     async def fake_stream_response(
-        app, websocket, account, agent_id, session, interaction, workflow_id="default"
+        app, websocket, account, agent_id, session, interaction, config_id="default"
     ):
         captured["account"] = account
         captured["agent_id"] = agent_id
-        captured["workflow_id"] = workflow_id
+        captured["config_id"] = config_id
         captured["session"] = session
         captured["question"] = interaction.question
         captured["headers"] = dict(interaction.headers)
@@ -383,7 +383,7 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
         request = build_send_request(
             "what is A2A?",
             {
-                "workflow_id": "wf1",
+                "config_id": "wf1",
                 "headers": {"authorization": "test-header-value"},
             },
         )
@@ -404,7 +404,7 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
     assert all("Calling Logistics" not in text for text in texts)
     assert captured["account"] == "acc"
     assert captured["agent_id"] == "myagent"
-    assert captured["workflow_id"] == "wf1"
+    assert captured["config_id"] == "wf1"
     assert captured["question"] == "what is A2A?"
     assert captured["headers"].get("authorization") == "test-header-value"
 
@@ -415,11 +415,11 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
     captured = {}
 
     async def deterministic_workflow(
-        app, websocket, account, agent_id, session, interaction, workflow_id="default"
+        app, websocket, account, agent_id, session, interaction, config_id="default"
     ):
         captured["account"] = account
         captured["agent_id"] = agent_id
-        captured["workflow_id"] = workflow_id
+        captured["config_id"] = config_id
         captured["headers"] = dict(interaction.headers)
         yield AragAnswer(operation=AnswerOperation.ANSWER, answer="deterministic ")
         yield AragAnswer(operation=AnswerOperation.ANSWER, answer="A2A response")
@@ -449,7 +449,7 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
         client_agent, manager = await _a2a_harness_client(
             f"127.0.0.1:{port}",
             id="local-a2a-client",
-            remote_workflow_id="deterministic-workflow",
+            remote_config_id="deterministic-workflow",
             valid_headers=["authorization"],
         )
         session = NoMemorySessionMemory(
@@ -474,7 +474,7 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
     assert captured == {
         "account": "local",
         "agent_id": "deterministic-agent",
-        "workflow_id": "deterministic-workflow",
+        "config_id": "deterministic-workflow",
         "headers": {},
     }
 
@@ -557,7 +557,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
         client_agent = HarnessAgent(
             HarnessAgentConfig(
                 execution_mode="code",
-                workflow_code=(
+                code=(
                     "res = a2a_remote__remote_agent(question=question)\n"
                     "ctxs = res.get('contexts', [])\n"
                     "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
@@ -602,7 +602,7 @@ async def test_a2a_grpc_feedback_reply_continues_task(monkeypatch, a2a_task_stor
     captured = {}
 
     async def feedback_workflow(
-        app, receiver, account, agent_id, session, interaction, workflow_id="default"
+        app, receiver, account, agent_id, session, interaction, config_id="default"
     ):
         feedback = Feedback(
             request_id="request-1",
@@ -717,7 +717,7 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
     captured = []
 
     async def feedback_workflow(
-        app, receiver, account, agent_id, session, interaction, workflow_id="default"
+        app, receiver, account, agent_id, session, interaction, config_id="default"
     ):
         first_feedback = Feedback(
             request_id="request-1",
@@ -833,7 +833,7 @@ def test_parse_routing_metadata_defaults_and_allowed_headers():
 
     assert routing.account == "account"
     assert routing.agent_id == "research-agent"
-    assert routing.workflow_id == "default"
+    assert routing.config_id == "default"
     assert routing.session == "a2a-context"
     assert routing.headers == {"authorization": "test-header-value"}
     assert routing.arguments == {"limit": "3", "include_archived": "False"}
@@ -925,7 +925,7 @@ async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
 
     try:
         client = build_grpc_client(f"127.0.0.1:{port}", use_tls=False)
-        request = build_send_request("hi", {"workflow_id": "unknown-workflow"})
+        request = build_send_request("hi", {"config_id": "unknown-workflow"})
         texts: list[str] = []
         async for response in client.send_message(request):
             texts.extend(collect_text_from_stream_response(response))
@@ -933,7 +933,7 @@ async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
     finally:
         await server.stop(grace=1)
 
-    assert any("Unknown workflow_id: unknown-workflow" in text for text in texts)
+    assert any("Unknown config_id: unknown-workflow" in text for text in texts)
 
 
 def test_parse_routing_metadata_infers_workflow_from_skill_id():
@@ -942,7 +942,7 @@ def test_parse_routing_metadata_infers_workflow_from_skill_id():
         A2ASettings(a2a_account="account", a2a_agent_id="research-agent"),
         "a2a-context",
     )
-    assert routing.workflow_id == "deep-dive"
+    assert routing.config_id == "deep-dive"
 
 
 def test_build_agent_card_defaults():
@@ -956,15 +956,15 @@ def test_build_agent_card_defaults():
 
 async def test_hosted_agent_card_advertises_configured_workflows():
     agent_manager = SimpleNamespace(
-        workflows_list=AsyncMock(
+        list_configurations=AsyncMock(
             return_value=[
-                WorkflowData(
+                AgentConfiguration(
                     id="answer",
                     name="Answer",
                     description="Answer a question",
                     parameters=None,
                 ),
-                WorkflowData(
+                AgentConfiguration(
                     id="summarize",
                     name="Summarize",
                     description="Summarize context",

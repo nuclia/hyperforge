@@ -64,7 +64,7 @@ export interface PromptConfig {
   prompt_id?: string | null
 }
 
-export interface WorkflowConfig {
+export interface ConfigurationConfig {
   name: string
   description?: string | null
   parameters?: Record<string, unknown> | null
@@ -75,14 +75,14 @@ export interface WorkflowConfig {
   system_prompt?: string | null
   toolkits: ToolkitConfig[]
   skills: HarnessSkill[]
-  workflow_code?: string | null
+  code?: string | null
   feedback_enabled?: boolean
   codemode_enabled?: boolean
   usage_limits?: UsageLimits
   procedural_guidance?: ProceduralGuidanceConfig | null
 }
 
-export interface WorkflowData {
+export interface ConfigurationData {
   id: string
   name: string
   description?: string | null
@@ -91,7 +91,7 @@ export interface WorkflowData {
   required: string[]
   execution_mode: ExecutionMode
   harness_config: Record<string, unknown>
-  workflow_code?: string | null
+  code?: string | null
 }
 
 export interface AgentConfig {
@@ -100,7 +100,7 @@ export interface AgentConfig {
   instructions?: string | null
   drivers: DriverConfig[]
   rules: Rules
-  workflows: Record<string, WorkflowConfig>
+  configurations: Record<string, ConfigurationConfig>
   prompts: PromptConfig[]
   skills: HarnessSkill[]
   flatConfig?: FlatStandaloneAgentConfig
@@ -111,7 +111,7 @@ export type StandaloneConfig = Record<string, AgentConfig>
 
 export interface FlatStandaloneAgentConfig
   extends Pick<AgentConfig, 'title' | 'description' | 'drivers' | 'prompts' | 'rules' | 'skills'>,
-    Pick<WorkflowConfig, 'execution_mode' | 'system_prompt' | 'toolkits' | 'feedback_enabled' | 'codemode_enabled' | 'usage_limits' | 'procedural_guidance'> {
+    Pick<ConfigurationConfig, 'execution_mode' | 'system_prompt' | 'toolkits' | 'feedback_enabled' | 'codemode_enabled' | 'usage_limits' | 'procedural_guidance'> {
   model?: string
   code?: string | null
   mcp?: { tool_name: string; description?: string | null; input_schema?: JsonSchema | null; auth?: Record<string, unknown> | null } | null
@@ -234,7 +234,7 @@ export interface ProceduralGraphVersion {
   id: string
   account: string
   agent_id: string
-  workflow_id: string
+  config_id: string
   version_number: number
   fingerprint: string
   parent_version_id?: string | null
@@ -254,7 +254,7 @@ export interface ProceduralGraphVersion {
 export interface ProceduralGraphBinding {
   account: string
   agent_id: string
-  workflow_id: string
+  config_id: string
   active_version_id?: string | null
   active_version?: ProceduralGraphVersion | null
   guidance_settings: GuidanceRuntimeSettings
@@ -281,7 +281,7 @@ export interface ProceduralEvolutionRun {
   id: string
   account: string
   agent_id: string
-  workflow_id: string
+  config_id: string
   mode: 'llm_refiner' | 'rl_offline' | 'hybrid'
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
   base_version_id?: string | null
@@ -359,7 +359,7 @@ export interface AuditEpisode {
   id: string
   account: string
   agent_id: string
-  workflow_id: string
+  config_id: string
   conversation_id: string
   turn_id: string
   execution_mode: ExecutionMode
@@ -438,7 +438,7 @@ export interface RuntimeInteractionSnapshot {
 export interface RuntimeSessionSnapshot {
   session_id: string
   agent_id: string
-  workflow_id: string
+  config_id: string
   user_info: Record<string, string>
   rules: Array<Rule | string>
   qa_history: Array<{ question: string; answer: string }>

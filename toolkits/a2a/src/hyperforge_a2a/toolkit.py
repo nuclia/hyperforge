@@ -139,10 +139,10 @@ class A2AToolkitConfig(ToolkitConfig):
         title="A2A driver identifier",
         description="Identifier of the configured A2A driver.",
     )
-    remote_workflow_id: str = Field(
+    remote_config_id: str = Field(
         default="default",
-        title="Remote workflow id",
-        description="'workflow_id' routing metadata override sent to the remote A2A agent.",
+        title="Remote configuration ID",
+        description="Configuration ID sent to the remote A2A agent as routing metadata.",
     )
     extra_metadata: dict[str, str] = Field(
         default_factory=dict,
@@ -199,14 +199,14 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             return headers.get("authorization")
         return None
 
-    def _resolve_workflow_id(self, skill_id: str) -> str:
-        if self.config.remote_workflow_id != "default":
-            return self.config.remote_workflow_id
+    def _resolve_config_id(self, skill_id: str) -> str:
+        if self.config.remote_config_id != "default":
+            return self.config.remote_config_id
         if ":" in skill_id:
             candidate = skill_id.split(":", 1)[1].strip()
             if candidate:
                 return candidate
-        return self.config.remote_workflow_id
+        return self.config.remote_config_id
 
     def _build_metadata(
         self,
@@ -221,7 +221,7 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
             if h != "authorization" and h in headers
         }
         metadata: dict[str, Any] = {
-            "workflow_id": self._resolve_workflow_id(skill_id or ""),
+            "config_id": self._resolve_config_id(skill_id or ""),
         }
         if skill_id:
             metadata["skill_id"] = skill_id

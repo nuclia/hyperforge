@@ -10,6 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import Request
 
+from hyperforge.agent_configurations import validate_agent_code
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
 from hyperforge.db import exceptions
@@ -22,18 +23,17 @@ from hyperforge.harness_sdk import (
     HarnessMemoryProtocol,
     HarnessStorageProtocol,
 )
-from hyperforge.workflows import validate_workflow_code
 
 router = APIRouter()
 
 
-class ValidateWorkflowCodeRequest(BaseModel):
+class ValidateAgentCodeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str
 
 
-class ValidateWorkflowCodeResponse(BaseModel):
+class ValidateAgentCodeResponse(BaseModel):
     valid: bool
     error: str | None = None
     calls: list[str] = Field(default_factory=list)
@@ -67,7 +67,7 @@ class RuntimeInteractionSnapshot(BaseModel):
 class RuntimeSessionSnapshot(BaseModel):
     session_id: str
     agent_id: str
-    workflow_id: str
+    config_id: str
     user_info: dict[str, str] = Field(default_factory=dict)
     rules: list[Any] = Field(default_factory=list)
     qa_history: list[dict[str, str]] = Field(default_factory=list)
@@ -117,26 +117,26 @@ async def _ensure_agent(request: Request, account: str, agent_id: str) -> None:
 
 
 @router.post(
-    "/api/v2/workflows/validate-code",
+    "/api/v2/configurations/validate-code",
     status_code=200,
-    description="Validate Code Mode Python workflow_code with RestrictedPython and AST analysis",
-    tags=["Workflows"],
+    description="Validate Code Mode Python agent code with RestrictedPython and AST analysis",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER, StashRoles.CONTRIBUTOR, StashRoles.MEMBER])
-async def post_validate_workflow_code(
+async def post_validate_agent_code(
     request: Request,
-    item: ValidateWorkflowCodeRequest,
+    item: ValidateAgentCodeRequest,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> ValidateWorkflowCodeResponse:
+) -> ValidateAgentCodeResponse:
     del request, x_stf_user, x_stf_account, x_stf_account_type
     try:
-        validate_workflow_code(item.code)
+        validate_agent_code(item.code)
     except ValueError as exc:
-        return ValidateWorkflowCodeResponse(valid=False, error=str(exc))
+        return ValidateAgentCodeResponse(valid=False, error=str(exc))
 
-    tree = ast.parse(item.code, filename="<workflow_code>", mode="exec")
+    tree = ast.parse(item.code, filename="<agent-code>", mode="exec")
     calls: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
@@ -147,7 +147,7 @@ async def post_validate_workflow_code(
                 target_fn = node.args[0].id
                 if target_fn not in calls:
                     calls.append(target_fn)
-    return ValidateWorkflowCodeResponse(
+    return ValidateAgentCodeResponse(
         valid=True,
         calls=calls,
         uses_parallel="parallel" in calls,
@@ -340,7 +340,7 @@ async def list_runtime_sessions(
             RuntimeSessionSnapshot(
                 session_id=str(session_id),
                 agent_id=session_mem.agent_id,
-                workflow_id=session_mem.workflow_id,
+                config_id=session_mem.config_id,
                 user_info=dict(session_mem.user_info),
                 rules=[
                     r.model_dump(mode="json") if hasattr(r, "model_dump") else r

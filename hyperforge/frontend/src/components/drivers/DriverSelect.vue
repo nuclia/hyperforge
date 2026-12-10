@@ -58,7 +58,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 
 const props = defineProps<{
   modelValue: string | string[]
@@ -70,9 +70,9 @@ const emit = defineEmits<{
   (e: 'update:modelValue', val: string | string[]): void
 }>()
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 
-const availableDrivers = computed(() => workflowStore.allDrivers)
+const availableDrivers = computed(() => configurationStore.allDrivers)
 
 const selected = computed((): string[] => {
   if (!props.multiple) return []

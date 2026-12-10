@@ -77,14 +77,14 @@ class EvolutionSettings(BaseModel):
 
 
 class ProceduralGraphVersion(BaseModel):
-    """Immutable historical snapshot of a workflow's Procedural Graph."""
+    """Immutable historical snapshot of a configuration's procedural graph."""
 
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     account: str
     agent_id: str
-    workflow_id: str
+    config_id: str
     version_number: int = Field(ge=1)
     fingerprint: str
     parent_version_id: str | None = None
@@ -102,13 +102,13 @@ class ProceduralGraphVersion(BaseModel):
 
 
 class ProceduralGraphBinding(BaseModel):
-    """Workflow-level Procedural Graph attachment and runtime settings."""
+    """Procedural graph attachment and runtime settings for a configuration."""
 
     model_config = ConfigDict(extra="forbid")
 
     account: str
     agent_id: str
-    workflow_id: str
+    config_id: str
     active_version_id: str | None = None
     active_version: ProceduralGraphVersion | None = None
     guidance_settings: GuidanceRuntimeSettings = Field(
@@ -127,7 +127,7 @@ class ProceduralEvolutionRun(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     account: str
     agent_id: str
-    workflow_id: str
+    config_id: str
     base_version_id: str
     retained_version_id: str | None = None
     status: EvolutionRunStatus = "pending"
@@ -253,34 +253,34 @@ class ProceduralGraphStoreProtocol(Protocol):
     """Storage interface for workflow-bound Procedural Graphs and version history."""
 
     async def get_binding(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> ProceduralGraphBinding | None: ...
 
     async def upsert_settings(
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         guidance_settings: GuidanceRuntimeSettings | None = None,
         evolution_settings: EvolutionSettings | None = None,
     ) -> ProceduralGraphBinding: ...
 
     async def get_active_guidance_config(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> tuple[ProceduralGraphVersion, ProceduralGuidanceConfig] | None: ...
 
     async def get_version(self, version_id: str) -> ProceduralGraphVersion | None: ...
 
     async def get_version_by_fingerprint(
-        self, account: str, agent_id: str, workflow_id: str, fingerprint: str
+        self, account: str, agent_id: str, config_id: str, fingerprint: str
     ) -> ProceduralGraphVersion | None: ...
 
     async def list_versions(
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         status: GraphVersionStatus | None = None,
         limit: int = 50,
@@ -291,7 +291,7 @@ class ProceduralGraphStoreProtocol(Protocol):
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         graph: ProceduralGraph,
         *,
         parent_version_id: str | None = None,
@@ -311,7 +311,7 @@ class ProceduralGraphStoreProtocol(Protocol):
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         parent_version_id: str,
         edits: GraphEdits,
@@ -326,7 +326,7 @@ class ProceduralGraphStoreProtocol(Protocol):
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         parent_version_id: str,
         fallback_graph: ProceduralGraph,
@@ -341,14 +341,14 @@ class ProceduralGraphStoreProtocol(Protocol):
     ) -> ProceduralGraphVersion: ...
 
     async def promote_version(
-        self, account: str, agent_id: str, workflow_id: str, version_id: str
+        self, account: str, agent_id: str, config_id: str, version_id: str
     ) -> ProceduralGraphVersion: ...
 
     async def rollback_to_version(
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         target_version_id: str,
         *,
         created_by: str | None = None,
@@ -359,7 +359,7 @@ class ProceduralGraphStoreProtocol(Protocol):
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         limit: int = 10,
         max_chars: int = 16000,
@@ -374,7 +374,7 @@ class ProceduralGraphStoreProtocol(Protocol):
     ) -> ProceduralEvolutionRun: ...
 
     async def list_evolution_runs(
-        self, account: str, agent_id: str, workflow_id: str, *, limit: int = 20
+        self, account: str, agent_id: str, config_id: str, *, limit: int = 20
     ) -> list[ProceduralEvolutionRun]: ...
 
 
@@ -388,21 +388,21 @@ class InMemoryProceduralGraphStore:
         self._runs: dict[str, ProceduralEvolutionRun] = {}
 
     def _ensure_binding(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> ProceduralGraphBinding:
-        key = (account, agent_id, workflow_id)
+        key = (account, agent_id, config_id)
         binding = self._bindings.get(key)
         if binding is None:
             binding = ProceduralGraphBinding(
-                account=account, agent_id=agent_id, workflow_id=workflow_id
+                account=account, agent_id=agent_id, config_id=config_id
             )
             self._bindings[key] = binding
         return binding
 
     async def get_binding(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> ProceduralGraphBinding | None:
-        binding = self._bindings.get((account, agent_id, workflow_id))
+        binding = self._bindings.get((account, agent_id, config_id))
         if binding is None:
             return None
         result = binding.model_copy(deep=True)
@@ -415,25 +415,25 @@ class InMemoryProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         guidance_settings: GuidanceRuntimeSettings | None = None,
         evolution_settings: EvolutionSettings | None = None,
     ) -> ProceduralGraphBinding:
-        binding = self._ensure_binding(account, agent_id, workflow_id)
+        binding = self._ensure_binding(account, agent_id, config_id)
         if guidance_settings is not None:
             binding.guidance_settings = guidance_settings.model_copy(deep=True)
         if evolution_settings is not None:
             binding.evolution_settings = evolution_settings.model_copy(deep=True)
         binding.modified_at = _utcnow()
-        res = await self.get_binding(account, agent_id, workflow_id)
+        res = await self.get_binding(account, agent_id, config_id)
         assert res is not None
         return res
 
     async def get_active_guidance_config(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> tuple[ProceduralGraphVersion, ProceduralGuidanceConfig] | None:
-        binding = await self.get_binding(account, agent_id, workflow_id)
+        binding = await self.get_binding(account, agent_id, config_id)
         if binding is None or binding.active_version is None:
             return None
         cfg = binding.guidance_settings.to_guidance_config(binding.active_version.graph)
@@ -444,9 +444,9 @@ class InMemoryProceduralGraphStore:
         return ver.model_copy(deep=True) if ver is not None else None
 
     async def get_version_by_fingerprint(
-        self, account: str, agent_id: str, workflow_id: str, fingerprint: str
+        self, account: str, agent_id: str, config_id: str, fingerprint: str
     ) -> ProceduralGraphVersion | None:
-        ids = self._versions_by_wf.get((account, agent_id, workflow_id), [])
+        ids = self._versions_by_wf.get((account, agent_id, config_id), [])
         for vid in reversed(ids):
             ver = self._versions_by_id[vid]
             if ver.fingerprint == fingerprint and ver.status != "rejected":
@@ -457,13 +457,13 @@ class InMemoryProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         status: GraphVersionStatus | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[ProceduralGraphVersion]:
-        ids = self._versions_by_wf.get((account, agent_id, workflow_id), [])
+        ids = self._versions_by_wf.get((account, agent_id, config_id), [])
         items = [self._versions_by_id[vid] for vid in reversed(ids)]
         if status is not None:
             items = [v for v in items if v.status == status]
@@ -474,7 +474,7 @@ class InMemoryProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         graph: ProceduralGraph,
         *,
         parent_version_id: str | None = None,
@@ -489,8 +489,8 @@ class InMemoryProceduralGraphStore:
         comment: str | None = None,
         promote: bool = False,
     ) -> ProceduralGraphVersion:
-        self._ensure_binding(account, agent_id, workflow_id)
-        key = (account, agent_id, workflow_id)
+        self._ensure_binding(account, agent_id, config_id)
+        key = (account, agent_id, config_id)
         seq_list = self._versions_by_wf.setdefault(key, [])
         next_num = len(seq_list) + 1
         edits_payload = (
@@ -503,7 +503,7 @@ class InMemoryProceduralGraphStore:
         ver = ProceduralGraphVersion(
             account=account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             version_number=next_num,
             fingerprint=graph.fingerprint,
             parent_version_id=parent_version_id,
@@ -521,14 +521,14 @@ class InMemoryProceduralGraphStore:
         self._versions_by_id[ver.id] = ver
         seq_list.append(ver.id)
         if promote:
-            return await self.promote_version(account, agent_id, workflow_id, ver.id)
+            return await self.promote_version(account, agent_id, config_id, ver.id)
         return ver.model_copy(deep=True)
 
     async def apply_edits(
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         parent_version_id: str,
         edits: GraphEdits,
@@ -543,7 +543,7 @@ class InMemoryProceduralGraphStore:
             parent is None
             or parent.account != account
             or parent.agent_id != agent_id
-            or parent.workflow_id != workflow_id
+            or parent.config_id != config_id
         ):
             raise ValueError(f"Parent graph version not found: {parent_version_id}")
         candidate = prepare_candidate(
@@ -552,7 +552,7 @@ class InMemoryProceduralGraphStore:
         return await self.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             candidate,
             parent_version_id=parent.id,
             edits_from_parent=edits,
@@ -567,7 +567,7 @@ class InMemoryProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         parent_version_id: str,
         fallback_graph: ProceduralGraph,
@@ -593,7 +593,7 @@ class InMemoryProceduralGraphStore:
         return await self.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             stored_graph,
             parent_version_id=parent_version_id,
             edits_from_parent=edits_dict,
@@ -608,20 +608,20 @@ class InMemoryProceduralGraphStore:
         )
 
     async def promote_version(
-        self, account: str, agent_id: str, workflow_id: str, version_id: str
+        self, account: str, agent_id: str, config_id: str, version_id: str
     ) -> ProceduralGraphVersion:
         ver = self._versions_by_id.get(version_id)
         if (
             ver is None
             or ver.account != account
             or ver.agent_id != agent_id
-            or ver.workflow_id != workflow_id
+            or ver.config_id != config_id
         ):
             raise ValueError(f"Procedural graph version not found: {version_id}")
         if ver.status == "rejected":
             raise ValueError("Cannot promote a rejected procedural graph version")
 
-        binding = self._ensure_binding(account, agent_id, workflow_id)
+        binding = self._ensure_binding(account, agent_id, config_id)
         if binding.active_version_id and binding.active_version_id != version_id:
             prev = self._versions_by_id.get(binding.active_version_id)
             if prev is not None and prev.status == "active":
@@ -636,7 +636,7 @@ class InMemoryProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         target_version_id: str,
         *,
         created_by: str | None = None,
@@ -647,12 +647,12 @@ class InMemoryProceduralGraphStore:
             target is None
             or target.account != account
             or target.agent_id != agent_id
-            or target.workflow_id != workflow_id
+            or target.config_id != config_id
         ):
             raise ValueError(f"Target graph version not found: {target_version_id}")
         if target.status == "rejected":
             raise ValueError("Cannot rollback to a rejected procedural graph version")
-        binding = await self.get_binding(account, agent_id, workflow_id)
+        binding = await self.get_binding(account, agent_id, config_id)
         parent_id = (
             binding.active_version_id
             if binding and binding.active_version_id
@@ -662,7 +662,7 @@ class InMemoryProceduralGraphStore:
         return await self.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             target.graph,
             parent_version_id=parent_id,
             status="active",
@@ -678,12 +678,12 @@ class InMemoryProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         limit: int = 10,
         max_chars: int = 16000,
     ) -> list[dict[str, Any]]:
-        ids = self._versions_by_wf.get((account, agent_id, workflow_id), [])
+        ids = self._versions_by_wf.get((account, agent_id, config_id), [])
         rejected = [
             self._versions_by_id[vid]
             for vid in ids
@@ -709,14 +709,14 @@ class InMemoryProceduralGraphStore:
         return run.model_copy(deep=True)
 
     async def list_evolution_runs(
-        self, account: str, agent_id: str, workflow_id: str, *, limit: int = 20
+        self, account: str, agent_id: str, config_id: str, *, limit: int = 20
     ) -> list[ProceduralEvolutionRun]:
         matched = [
             r.model_copy(deep=True)
             for r in self._runs.values()
             if r.account == account
             and r.agent_id == agent_id
-            and r.workflow_id == workflow_id
+            and r.config_id == config_id
         ]
         matched.sort(key=lambda item: item.started_at, reverse=True)
         return matched[: max(1, limit)]

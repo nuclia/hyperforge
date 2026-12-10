@@ -46,7 +46,7 @@ class AuditDecisionRecord(BaseModel):
     episode_id: str
     account: str = "default"
     agent_id: str = "default"
-    workflow_id: str = "default"
+    config_id: str = "default"
     step_index: int = Field(ge=0)
     decision_id: str = ""
     decision_type: DecisionType
@@ -77,14 +77,14 @@ class AuditDecisionRecord(BaseModel):
 
 
 class AuditEpisode(BaseModel):
-    """Turn-level episode header linking workflow, Procedural Graph version, and reward."""
+    """Turn-level episode header linking agent configuration, graph version, and reward."""
 
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     account: str = "default"
     agent_id: str = "default"
-    workflow_id: str = "default"
+    config_id: str = "default"
     conversation_id: str
     turn_id: str
     execution_mode: Literal["loop", "code"] = "loop"
@@ -124,7 +124,7 @@ class RLTransitionTuple(BaseModel):
 
     episode_id: str
     step_index: int
-    workflow_id: str
+    config_id: str
     graph_fingerprint: str | None
     query: str
     prior_actions: tuple[str, ...]
@@ -207,7 +207,7 @@ class HarnessAuditProtocol(Protocol):
         *,
         account: str | None = None,
         agent_id: str | None = None,
-        workflow_id: str | None = None,
+        config_id: str | None = None,
         graph_fingerprint: str | None = None,
         outcome_status: str | None = None,
         min_reward: float | None = None,
@@ -264,7 +264,7 @@ class NoopAuditSink:
         *,
         account: str | None = None,
         agent_id: str | None = None,
-        workflow_id: str | None = None,
+        config_id: str | None = None,
         graph_fingerprint: str | None = None,
         outcome_status: str | None = None,
         min_reward: float | None = None,
@@ -363,7 +363,7 @@ class InMemoryAuditStore:
         *,
         account: str | None = None,
         agent_id: str | None = None,
-        workflow_id: str | None = None,
+        config_id: str | None = None,
         graph_fingerprint: str | None = None,
         outcome_status: str | None = None,
         min_reward: float | None = None,
@@ -377,7 +377,7 @@ class InMemoryAuditStore:
                 continue
             if agent_id is not None and ep.agent_id != agent_id:
                 continue
-            if workflow_id is not None and ep.workflow_id != workflow_id:
+            if config_id is not None and ep.config_id != config_id:
                 continue
             if (
                 graph_fingerprint is not None
@@ -439,7 +439,7 @@ def trajectories_to_rl_transitions(
                 RLTransitionTuple(
                     episode_id=ep.id,
                     step_index=dec.step_index,
-                    workflow_id=ep.workflow_id,
+                    config_id=ep.config_id,
                     graph_fingerprint=ep.graph_fingerprint,
                     query=ep.query,
                     prior_actions=tuple(prior_actions),
@@ -576,7 +576,7 @@ class HarnessAuditObserver:
         *,
         account: str = "default",
         agent_id: str = "default",
-        workflow_id: str = "default",
+        config_id: str = "default",
         graph: ProceduralGraph | None = None,
         graph_version_id: str | None = None,
         max_observation_chars: int = 4000,
@@ -584,7 +584,7 @@ class HarnessAuditObserver:
         self.sink = sink
         self.account = account
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.graph = graph
         self.graph_version_id = graph_version_id
         self.max_observation_chars = max_observation_chars
@@ -635,7 +635,7 @@ class HarnessAuditObserver:
             ep_meta: dict[str, Any] = {
                 k: v
                 for k, v in event.metadata.items()
-                if k not in {"account", "agent_id", "workflow_id"}
+                if k not in {"account", "agent_id", "config_id"}
             }
             ep_meta.update(
                 {
@@ -649,7 +649,7 @@ class HarnessAuditObserver:
             ep = AuditEpisode(
                 account=self.account,
                 agent_id=self.agent_id,
-                workflow_id=self.workflow_id,
+                config_id=self.config_id,
                 conversation_id=event.conversation_id,
                 turn_id=event.turn_id or "",
                 execution_mode=execution_mode,
@@ -763,7 +763,7 @@ class HarnessAuditObserver:
             return
 
         if etype in {HarnessEventType.TOOL_COMPLETED, HarnessEventType.TOOL_FAILED}:
-            if payload.get("code_workflow"):
+            if payload.get("code_mode") or payload.get("code_workflow"):
                 return
             call_id = str(payload.get("call_id", ""))
             tool_name = str(payload.get("tool", "tool"))
@@ -947,7 +947,7 @@ class HarnessAuditObserver:
             episode_id=self._episode_id,
             account=self.account,
             agent_id=self.agent_id,
-            workflow_id=self.workflow_id,
+            config_id=self.config_id,
             step_index=idx,
             **kwargs,
         )

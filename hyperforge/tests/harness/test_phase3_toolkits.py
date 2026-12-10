@@ -401,10 +401,7 @@ chunk_text = res["contexts"][0]["chunks"][0]["text"]
 output({"answer": chunk_text, "contexts": res["contexts"]})
 """
         events = [
-            e
-            async for e in harness.run_code_workflow(
-                code, "Find HYP issues", codemode_tool=cm
-            )
+            e async for e in harness.run_code(code, "Find HYP issues", codemode_tool=cm)
         ]
 
     assert events[-1].type == HarnessEventType.TURN_COMPLETED

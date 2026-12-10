@@ -49,7 +49,7 @@ def ensure_harness_config(
         names = ", ".join(sorted(legacy_present))
         raise ValueError(
             f"Legacy 4-stage workflow fields ({names}) are no longer supported; "
-            "configure `HarnessAgentConfig` (`execution_mode`, `toolkits`, `skills`, `workflow_code`)."
+            "configure `HarnessAgentConfig` (`execution_mode`, `toolkits`, `skills`, `code`)."
         )
     return HarnessAgentConfig.model_validate(raw_dict)
 
@@ -102,7 +102,7 @@ async def init(
     session_memory = memory_klass.from_config(
         resolved_config.memory,
         agent_id=agent_id,
-        workflow_id="default",
+        config_id="default",
         rules=resolved_config.rules,
     )
     session_memory.init(session_id)

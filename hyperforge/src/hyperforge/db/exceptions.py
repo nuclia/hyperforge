@@ -10,7 +10,7 @@ class DriverNotFoundError(NotFoundError):
     """Exception raised when the specified driver is not found."""
 
 
-class ProtectedWorkflowError(RetrievalAgentError):
+class ProtectedConfigurationError(RetrievalAgentError):
     """Exception raised when a protected workflow is modified."""
 
 

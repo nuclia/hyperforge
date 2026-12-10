@@ -92,7 +92,7 @@ class HarnessAgent:
             for rule in memory.get_rules()
             if isinstance(rule, str) or rule.prompt
         ]
-        workflow_context = {
+        agent_context = {
             "question": memory.original_question,
             "arguments": dict(memory.arguments),
             "history": [
@@ -108,7 +108,7 @@ class HarnessAgent:
         conv_metadata: dict[str, Any] = {
             "account": self.account,
             "agent_id": memory.get_agent_id(),
-            "workflow_id": memory.get_workflow_id(),
+            "config_id": memory.get_config_id(),
             "question_id": memory.original_question_uuid,
         }
         if self.config.description:
@@ -120,7 +120,7 @@ class HarnessAgent:
             "manager": manager,
             "drivers": manager.drivers,
             "nua_client": manager.nua,
-            "workflow_context": workflow_context,
+            "agent_context": agent_context,
         }
         runtime = ToolkitRuntime(
             drivers=manager.drivers,
@@ -180,9 +180,9 @@ class HarnessAgent:
         bridge = HarnessEventBridge(harness, memory)
         async with harness:
             if self.config.execution_mode == "code":
-                assert self.config.workflow_code is not None
-                event_stream = harness.run_code_workflow(
-                    self.config.workflow_code,
+                assert self.config.code is not None
+                event_stream = harness.run_code(
+                    self.config.code,
                     memory.original_question,
                     codemode_tool=configured_codemode,
                     arguments=memory.arguments,

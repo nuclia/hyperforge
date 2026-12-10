@@ -116,7 +116,7 @@ async def build_grpc_server_from_runtime(
     )
     if not skills:
         raise ValueError(
-            "A2A server agent must have at least one workflow to advertise"
+            "A2A server agent must have at least one configuration to advertise"
         )
     agent_card = build_agent_card(settings, skills)
     task_owner = f"{settings.a2a_account}:{settings.a2a_agent_id}"

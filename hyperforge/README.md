@@ -1,6 +1,6 @@
 # Hyperforge
 
-Hyperforge is an **Agentic Framework for Orchestrated Runtime, Governance, and Execution** — the core runtime powering AI agent workflows at Nuclia. It provides the infrastructure for defining, deploying, and running agentic pipelines backed by NucliaDB for memory and retrieval, Redis/Valkey for pub/sub and session state, PostgreSQL for persistence, and a FastAPI HTTP/WebSocket API surface.
+Hyperforge is an **Agentic Framework for Orchestrated Runtime, Governance, and Execution** — the core runtime powering AI agents at Nuclia. It provides the infrastructure for defining, deploying, and running agents backed by NucliaDB for memory and retrieval, Redis/Valkey for pub/sub and session state, PostgreSQL for persistence, and a FastAPI HTTP/WebSocket API surface.
 
 ## Architecture Overview
 
@@ -17,7 +17,7 @@ hyperforge/
 ├── agent.py      # Base Agent and AgentConfig abstractions
 ├── engine.py     # Initialization and state wiring
 ├── manager.py    # Agent lifecycle manager
-├── workflows.py  # Workflow data models
+├── agent_configurations.py  # Agent configuration models
 └── settings.py   # Pydantic settings (env-driven)
 ```
 
@@ -30,9 +30,8 @@ Key components:
 
 Internal NucliaDB history searches send the session's `account_id` as
 `X-NUCLIADB-ACCOUNT`. External connections continue to use their configured API key.
-- **Broker** — pub/sub layer (Redis or in-process) for streaming workflow events
-- **API** — FastAPI app exposing REST and WebSocket endpoints for agents, workflows, sessions, MCP, and OAuth
-- **Workflows** — structured workflow definitions with parameters, rules, and required fields
+- **Broker** — pub/sub layer (Redis or in-process) for streaming agent events
+- **API** — FastAPI app exposing REST and WebSocket endpoints for agent configurations, sessions, MCP, and OAuth
 
 ## Install
 
@@ -60,7 +59,7 @@ uv run hyperforge-api
 | `hyperforge-standalone` | All-in-one HTTP, MCP, and optional A2A gRPC mode |
 | `hyperforge-a2a-grpc` | Database-backed SaaS A2A gRPC server |
 | `hyperforge-downloads-cronjob` | Downloads cleanup cron job |
-| `hyperforge-workflows-cleanup-cronjob` | Stale workflow cleanup cron job |
+| `hyperforge-configurations-cleanup-cronjob` | Purge expired deleted agent configurations |
 | `hyperforge-extract-openapi` | Extract OpenAPI schema to file |
 
 ### Health and observability endpoints
@@ -88,6 +87,24 @@ All settings are provided through environment variables consumed by Pydantic `Ba
 | `MCP_MAX_SERVERS` | Maximum cached MCP managers (default `100`) |
 | `MCP_MAX_SESSIONS_PER_SERVER` | Maximum concurrent connections per MCP manager (default `100`) |
 | `MCP_SESSION_IDLE_TTL_SECONDS` | Idle lifetime of each MCP connection and cached manager (default `1800`) |
+
+### Hosted agent configurations
+
+Use `GET` or `POST /api/v2/agent/{agent_id}/configurations` to list or create
+named configurations. To read, update, or delete one, use `GET`, `PATCH`, or
+`DELETE /api/v2/agent/{agent_id}/configurations/{config_id}`. Existing named
+configurations retain their IDs and settings. For code execution, the request
+and response field is `code`.
+
+`POST /api/v2/agent/{agent_id}/session/{session}` runs the `default`
+configuration. Add `/configurations/{config_id}` before `/session` to run a
+named one. The hosted MCP endpoint exposes the agent's saved configurations;
+existing tool names are stable.
+
+For an existing hosted database, apply the schema migration before starting
+the updated services. It renames configuration tables and identifiers in
+place. Upgrade API servers and workers together because their interaction
+messages now use `config_id`.
 
 ### MCP connections
 
@@ -145,7 +162,7 @@ token or a pod. Deleting a session cancels its requests on all replicas without
 affecting other clients.
 
 Declined or cancelled URL/form elicitations fail the tool instead of resuming
-the workflow with an empty response.
+the agent run with an empty response.
 
 Sync Service Ask Agent OAuth is supported over MCP for ShareFile
 (`sharefile_oauth`), Google Drive (`google_oauth`) and SharePoint/OneDrive
@@ -227,7 +244,7 @@ for independent Standalone installations sharing one Valkey cluster. TLS and
 mTLS use the `A2A_TLS_*` variables supported by the SaaS A2A server. If the
 owner process restarts while a task awaits feedback, the client must resend the
 request; Redis keeps protocol task visibility but does not serialize live
-workflow continuations.
+agent run continuations.
 
 ## Loading Agent Packages
 

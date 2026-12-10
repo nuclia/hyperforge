@@ -2,6 +2,7 @@ import datetime
 from typing import Any, Literal
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     Field,
     TypeAdapter,
@@ -10,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from hyperforge.agent_configurations import validate_agent_code
 from hyperforge.configure import (
     get_driver_config_klass,
     get_toolkit_config_klass,
@@ -26,14 +28,13 @@ from hyperforge.harness_sdk import (
 from hyperforge.models import MemoryConfig, Rules
 from hyperforge.procedural import ProceduralGuidanceConfig
 from hyperforge.prompts import PromptConfig
-from hyperforge.workflows import validate_workflow_code
 
 
 class HarnessAgentConfig(BaseModel):
     execution_mode: Literal["loop", "code"] = "loop"
     model: str = ""
     description: str | None = None
-    workflow_code: str | None = None
+    code: str | None = None
     toolkits: list[ToolkitConfig] = Field(default_factory=list)
     drivers: list[DriverConfig] = Field(default_factory=list)
     skills: list[AgentSkill] = Field(default_factory=list)
@@ -57,11 +58,9 @@ class HarnessAgentConfig(BaseModel):
         if self.execution_mode == "loop" and not self.model.strip():
             raise ValueError("model is required when execution_mode is 'loop'")
         if self.execution_mode == "code":
-            if self.workflow_code is None or not self.workflow_code.strip():
-                raise ValueError(
-                    "workflow_code is required when execution_mode is 'code'"
-                )
-            validate_workflow_code(self.workflow_code)
+            if self.code is None or not self.code.strip():
+                raise ValueError("code is required when execution_mode is 'code'")
+            validate_agent_code(self.code)
         return self
 
     @field_validator("toolkits", mode="before")
@@ -94,14 +93,17 @@ class HarnessAgentConfig(BaseModel):
             and len(self.toolkits) == 0
             and len(self.skills) == 0
             and self.procedural_guidance is None
-            and not (self.workflow_code and self.workflow_code.strip())
+            and not (self.code and self.code.strip())
         )
 
 
 class HarnessAgentExportV2(BaseModel):
     version: Literal["2"] = Field(default="2")
     agent_config: HarnessAgentConfig | None = None
-    agent_config_workflows: dict[str, HarnessAgentConfig] = Field(default_factory=dict)
+    agent_configurations: dict[str, HarnessAgentConfig] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("agent_configurations", "agent_config_workflows"),
+    )
     skills: list[AgentSkill] = Field(default_factory=list)
     prompts: list[PromptConfig] = Field(default_factory=list)
     timestamp: str = Field(

@@ -5,6 +5,13 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BeforeValidator
 from starlette.requests import Request
 
+from hyperforge.agent_configurations import (
+    AgentConfiguration,
+    AgentConfigurationCreate,
+    AgentConfigurationUpdate,
+    AgentHarnessUpdate,
+    default_configuration_parameters,
+)
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import SkillID, StashRoles, ToolkitID
 from hyperforge.configure import validate_toolkit
@@ -12,13 +19,6 @@ from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
 from hyperforge.harness_sdk import AgentSkill, ToolkitConfig
 from hyperforge.models import Rules
-from hyperforge.workflows import (
-    WorkflowData,
-    WorkflowHarnessUpdate,
-    WorkflowInput,
-    WorkflowUpdate,
-    default_workflow_parameters,
-)
 
 if TYPE_CHECKING:
     from hyperforge.api.app import HTTPApplication
@@ -34,20 +34,20 @@ async def _not_found_as_404(awaitable):
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflows",
+    "/api/v2/agent/{agent_id}/configurations",
     status_code=200,
     description=(
-        "Add Harness Workflow Configuration (`loop` mode with toolkits or `code` mode "
-        "with `workflow_code`). If parameters are omitted, null, or empty, the MCP tool "
+        "Create an agent configuration (`loop` mode with toolkits or `code` mode "
+        "with `code`). If parameters are omitted, null, or empty, the MCP tool "
         "gets an optional string parameter `query` (User question)."
     ),
-    tags=["Workflows"],
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
-async def add_workflow(
+async def add_configuration(
     request: Request,
     agent_id: str,
-    item: WorkflowInput,
+    item: AgentConfigurationCreate,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -56,72 +56,74 @@ async def add_workflow(
     agent_manager: AgentManager = app.agent_manager
 
     if not item.parameters:
-        item.parameters = default_workflow_parameters()
+        item.parameters = default_configuration_parameters()
 
-    await agent_manager.add_workflow(
+    await agent_manager.add_configuration(
         agent_id=agent_id, item=item, account=x_stf_account
     )
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflows",
+    "/api/v2/agent/{agent_id}/configurations",
     status_code=200,
-    description="List Harness Workflows",
-    tags=["Workflows"],
+    description="List Harness Agent Configurations",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER, StashRoles.CONTRIBUTOR, StashRoles.MEMBER])
-async def get_workflows(
+async def list_configurations(
     request: Request,
     agent_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> List[WorkflowData]:
+) -> List[AgentConfiguration]:
     app: HTTPApplication = request.app
     agent_manager: AgentManager = app.agent_manager
 
-    return await agent_manager.workflows_list(agent_id=agent_id, account=x_stf_account)
+    return await agent_manager.list_configurations(
+        agent_id=agent_id, account=x_stf_account
+    )
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}",
     status_code=200,
-    description="Get Harness Workflow Configuration",
-    tags=["Workflows"],
+    description="Get Agent Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER, StashRoles.CONTRIBUTOR, StashRoles.MEMBER])
-async def get_workflow(
+async def get_configuration(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> WorkflowData:
+) -> AgentConfiguration:
     app: HTTPApplication = request.app
     agent_manager: AgentManager = app.agent_manager
 
     return await _not_found_as_404(
-        agent_manager.get_workflow(
+        agent_manager.get_configuration(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
     )
 
 
 @router.patch(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}",
     status_code=200,
-    description="Update Harness Workflow Configuration",
-    tags=["Workflows"],
+    description="Update Agent Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
-async def set_workflow(
+async def update_configuration(
     request: Request,
     agent_id: str,
-    workflow_id: str,
-    item: WorkflowUpdate,
+    config_id: str,
+    item: AgentConfigurationUpdate,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -130,8 +132,8 @@ async def set_workflow(
     agent_manager: AgentManager = app.agent_manager
 
     await _not_found_as_404(
-        agent_manager.set_workflow(
-            workflow_id=workflow_id,
+        agent_manager.update_configuration(
+            config_id=config_id,
             agent_id=agent_id,
             item=item,
             account=x_stf_account,
@@ -140,16 +142,16 @@ async def set_workflow(
 
 
 @router.delete(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}",
     status_code=200,
-    description="Delete Workflow Configuration",
-    tags=["Workflows"],
+    description="Delete Agent Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
-async def delete_workflow(
+async def delete_configuration(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -158,29 +160,29 @@ async def delete_workflow(
     agent_manager: AgentManager = app.agent_manager
 
     try:
-        await agent_manager.delete_workflow(
-            workflow_id=workflow_id,
+        await agent_manager.delete_configuration(
+            config_id=config_id,
             agent_id=agent_id,
             account=x_stf_account,
             deleted_by=x_stf_user,
         )
-    except exceptions.ProtectedWorkflowError as exc:
+    except exceptions.ProtectedConfigurationError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     except exceptions.NotFoundError:
-        raise HTTPException(status_code=404, detail="Workflow not found")
+        raise HTTPException(status_code=404, detail="Agent configuration not found")
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/rules",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/rules",
     status_code=200,
-    description="Set Workflow Rules Configuration",
-    tags=["Workflows"],
+    description="Set Configuration Rules Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
 async def set_rules(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     item: Rules,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
@@ -190,9 +192,9 @@ async def set_rules(
     agent_manager: AgentManager = app.agent_manager
 
     await _not_found_as_404(
-        agent_manager.set_workflow_rules(
+        agent_manager.set_configuration_rules(
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             account=x_stf_account,
             rules=item,
         )
@@ -200,16 +202,16 @@ async def set_rules(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/rules",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/rules",
     status_code=200,
-    description="Get Workflow Rules Configuration",
-    tags=["Workflows"],
+    description="Get Configuration Rules Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
 async def get_rules(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -218,75 +220,75 @@ async def get_rules(
     agent_manager: AgentManager = app.agent_manager
 
     return await _not_found_as_404(
-        agent_manager.get_workflow_rules(
-            agent_id=agent_id, workflow_id=workflow_id, account=x_stf_account
+        agent_manager.get_configuration_rules(
+            agent_id=agent_id, config_id=config_id, account=x_stf_account
         )
     )
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/harness",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/harness",
     status_code=200,
-    description="Get Workflow Harness Configuration",
-    tags=["Workflows"],
+    description="Get Configuration Harness Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_harness(
+async def get_configuration_harness(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> WorkflowHarnessUpdate:
+) -> AgentHarnessUpdate:
     agent_manager: AgentManager = request.app.agent_manager
     return await _not_found_as_404(
-        agent_manager.get_workflow_harness(
+        agent_manager.get_configuration_harness(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
     )
 
 
 @router.patch(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/harness",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/harness",
     status_code=200,
-    description="Update Workflow Harness Configuration",
-    tags=["Workflows"],
+    description="Update Configuration Harness Configuration",
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
-async def patch_workflow_harness(
+async def patch_configuration_harness(
     request: Request,
     agent_id: str,
-    workflow_id: str,
-    item: WorkflowHarnessUpdate,
+    config_id: str,
+    item: AgentHarnessUpdate,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> None:
     agent_manager: AgentManager = request.app.agent_manager
     await _not_found_as_404(
-        agent_manager.set_workflow_harness(
+        agent_manager.set_configuration_harness(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             item=item,
         )
     )
 
 
 @router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/toolkits",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/toolkits",
     status_code=200,
-    description="Attach Toolkit to Workflow",
-    tags=["Workflow Toolkits"],
+    description="Attach Toolkit to Configuration",
+    tags=["Configuration Toolkits"],
 )
 @requires_one([StashRoles.OWNER])
-async def add_workflow_toolkit(
+async def add_configuration_toolkit(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     item: Annotated[ToolkitConfig, BeforeValidator(validate_toolkit)],
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
@@ -297,7 +299,7 @@ async def add_workflow_toolkit(
         agent_manager.add_toolkit(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             toolkit=item,
         )
     )
@@ -305,16 +307,16 @@ async def add_workflow_toolkit(
 
 
 @router.get(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/toolkits",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/toolkits",
     status_code=200,
-    description="List Workflow Toolkits",
-    tags=["Workflow Toolkits"],
+    description="List Configuration Toolkits",
+    tags=["Configuration Toolkits"],
 )
 @requires_one([StashRoles.OWNER])
-async def get_workflow_toolkits(
+async def get_configuration_toolkits(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
@@ -324,22 +326,22 @@ async def get_workflow_toolkits(
         agent_manager.get_toolkits(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
     )
 
 
 @router.patch(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/toolkits/{toolkit_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/toolkits/{toolkit_id}",
     status_code=200,
-    description="Update Workflow Toolkit",
-    tags=["Workflow Toolkits"],
+    description="Update Configuration Toolkit",
+    tags=["Configuration Toolkits"],
 )
 @requires_one([StashRoles.OWNER])
-async def patch_workflow_toolkit(
+async def patch_configuration_toolkit(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     toolkit_id: UUID,
     item: Annotated[ToolkitConfig, BeforeValidator(validate_toolkit)],
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
@@ -351,7 +353,7 @@ async def patch_workflow_toolkit(
         agent_manager.patch_toolkit(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             toolkit_id=toolkit_id,
             toolkit=item,
         )
@@ -359,16 +361,16 @@ async def patch_workflow_toolkit(
 
 
 @router.delete(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/toolkits/{toolkit_id}",
+    "/api/v2/agent/{agent_id}/configurations/{config_id}/toolkits/{toolkit_id}",
     status_code=200,
-    description="Delete Workflow Toolkit",
-    tags=["Workflow Toolkits"],
+    description="Delete Configuration Toolkit",
+    tags=["Configuration Toolkits"],
 )
 @requires_one([StashRoles.OWNER])
-async def delete_workflow_toolkit(
+async def delete_configuration_toolkit(
     request: Request,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     toolkit_id: UUID,
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
@@ -379,7 +381,7 @@ async def delete_workflow_toolkit(
         agent_manager.delete_toolkit(
             account=x_stf_account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             toolkit_id=toolkit_id,
         )
     )

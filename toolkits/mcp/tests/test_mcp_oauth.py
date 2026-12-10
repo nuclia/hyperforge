@@ -35,7 +35,7 @@ def _make_provider(**kwargs) -> _RoutedOAuthClientProvider:
         routing=MCPOAuthRoutingParams(
             account_id="account",
             agent_id="agent",
-            workflow_id="workflow",
+            config_id="workflow",
             session_id="session",
             question_id="question",
             oauth_uuid="base-oauth",
