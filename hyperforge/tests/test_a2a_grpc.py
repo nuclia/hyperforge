@@ -9,6 +9,8 @@ import socket
 from concurrent import futures
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import grpc
@@ -50,7 +52,8 @@ from hyperforge.server.cache import NoCache
 from hyperforge.server.session import SessionManager
 from hyperforge.server.settings import Settings as ServerSettings
 from hyperforge.standalone.agent import StaticAgentManager
-from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
+from hyperforge.standalone.config import StandaloneAgentConfig
+from hyperforge.workflows import WorkflowData
 
 
 async def _a2a_harness_client(
@@ -488,34 +491,26 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
 
     broker = LocalBroker(keepalive_ms=1_000)
     remote_agent_id = "remote-agent"
-    workflow_id = "default"
     agent_manager = StaticAgentManager(
         {
-            remote_agent_id: StandAloneAgentConfig(
-                workflows={
-                    workflow_id: WorkflowConfig(
-                        name="A2A E2E",
-                        execution_mode="code",
-                        toolkits=[
-                            {
-                                "toolkit": "static",
-                                "namespace": "docs",
-                                "title": "Release status",
-                                "context": "The A2A release is ready for production.",
-                            },
-                            {
-                                "toolkit": "synthesis",
-                                "namespace": "synth",
-                            },
-                        ],
-                        workflow_code=(
-                            "fetched = docs__get_static_context()\n"
-                            "ctxs = fetched.get('contexts', [])\n"
-                            "gen = synth__synthesize_answer(question=question, contexts=ctxs)\n"
-                            "output({'answer': gen['answer'], 'contexts': ctxs})\n"
-                        ),
-                    )
-                }
+            remote_agent_id: StandaloneAgentConfig(
+                title="A2A E2E",
+                execution_mode="code",
+                toolkits=[
+                    {
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "title": "Release status",
+                        "context": "The A2A release is ready for production.",
+                    },
+                    {"toolkit": "synthesis", "namespace": "synth"},
+                ],
+                code=(
+                    "fetched = docs__get_static_context()\n"
+                    "ctxs = fetched.get('contexts', [])\n"
+                    "gen = synth__synthesize_answer(question=question, contexts=ctxs)\n"
+                    "output({'answer': gen['answer'], 'contexts': ctxs})\n"
+                ),
             )
         }
     )
@@ -563,7 +558,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
             HarnessAgentConfig(
                 execution_mode="code",
                 workflow_code=(
-                    "res = a2a_remote__default(question=question)\n"
+                    "res = a2a_remote__remote_agent(question=question)\n"
                     "ctxs = res.get('contexts', [])\n"
                     "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
                     "output({'answer': ans, 'contexts': ctxs})\n"
@@ -959,20 +954,24 @@ def test_build_agent_card_defaults():
     assert card.supported_interfaces[0].protocol_binding == "GRPC"
 
 
-async def test_agent_card_advertises_configured_workflows():
-    agent_manager = StaticAgentManager(
-        {
-            "research-agent": StandAloneAgentConfig(
-                workflows={
-                    "answer": WorkflowConfig(
-                        name="Answer", description="Answer a question"
-                    ),
-                    "summarize": WorkflowConfig(
-                        name="Summarize", description="Summarize context"
-                    ),
-                }
-            )
-        }
+async def test_hosted_agent_card_advertises_configured_workflows():
+    agent_manager = SimpleNamespace(
+        workflows_list=AsyncMock(
+            return_value=[
+                WorkflowData(
+                    id="answer",
+                    name="Answer",
+                    description="Answer a question",
+                    parameters=None,
+                ),
+                WorkflowData(
+                    id="summarize",
+                    name="Summarize",
+                    description="Summarize context",
+                    parameters=None,
+                ),
+            ]
+        ),
     )
 
     skills = await build_agent_skills(agent_manager, "account", "research-agent")

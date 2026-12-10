@@ -34,14 +34,8 @@ def local_agents_config(load_agents):
         {
             _AGENT_ID: {
                 "title": "Memory Test Agent",
-                "instructions": "Test agent for cache tests.",
-                "workflows": {
-                    "default": {
-                        "name": "Default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    },
-                },
+                "system_prompt": "Test agent for cache tests.",
+                "model": "chatgpt-4.1",
             }
         }
     )

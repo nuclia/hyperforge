@@ -27,6 +27,8 @@ for _module in (
 ):
     router.include_router(_module.router)
 
+router.include_router(interaction.hosted_router)
+
 __all__ = [
     "agents",
     "interaction",

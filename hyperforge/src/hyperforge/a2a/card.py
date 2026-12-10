@@ -1,10 +1,4 @@
-"""Agent card construction for the Hyperforge A2A gRPC interface.
-
-The A2A agent card advertises the service, its transport interface and the
-skills it exposes. Hyperforge exposes each configured *workflow* of an agent as
-an A2A :class:`AgentSkill`, mirroring how the MCP interface exposes workflows as
-tools (see ``hyperforge.api.v2.mcp_interaction.list_tools``).
-"""
+"""Agent card construction for the Hyperforge A2A gRPC interface."""
 
 from typing import Any, Optional
 
@@ -12,6 +6,7 @@ from a2a.types import a2a_pb2
 from a2a.utils import TransportProtocol
 
 from hyperforge.a2a.settings import A2ASettings
+from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.workflows import WorkflowData
 
 
@@ -42,7 +37,20 @@ def skill_from_workflow(agent_id: str, workflow: WorkflowData) -> a2a_pb2.AgentS
 async def build_agent_skills(
     agent_manager: Any, account: str, agent_id: str
 ) -> list[a2a_pb2.AgentSkill]:
-    """Enumerate the workflows of an agent as A2A skills."""
+    """Advertise a standalone agent or list a hosted agent's workflow skills."""
+    if isinstance(agent_manager, StaticAgentManager):
+        agent = await agent_manager.get_agent_config_basic(account, agent_id)
+        name = agent.title or agent_id
+        return [
+            a2a_pb2.AgentSkill(
+                id=agent_id,
+                name=name,
+                description=agent.description or name,
+                tags=["hyperforge", agent_id],
+                input_modes=["text/plain"],
+                output_modes=["text/plain"],
+            )
+        ]
     workflows = await agent_manager.workflows_list(account=account, agent_id=agent_id)
     return [skill_from_workflow(agent_id, workflow) for workflow in workflows]
 
@@ -54,7 +62,7 @@ def build_agent_card(
     """Build the A2A agent card advertised by the gRPC server.
 
     Callers without a configured agent may omit ``skills`` to create a generic
-    card. The production server always supplies workflow-derived skills.
+    card. The production server supplies the skills for the configured agent.
     """
     url = _public_url(settings)
 

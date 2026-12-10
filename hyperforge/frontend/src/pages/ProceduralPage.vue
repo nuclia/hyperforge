@@ -13,6 +13,7 @@
         </select>
         <select
           class="select-sm"
+          v-if="!workflowStore.activeAgent?.flatConfig"
           :value="workflowStore.activeWorkflowId"
           @change="onWorkflowChange(($event.target as HTMLSelectElement).value)"
         >
@@ -61,7 +62,7 @@
       <!-- Vue Flow Canvas -->
       <div class="flow-container">
         <div v-if="draftGraph.nodes.length === 0" class="empty-canvas">
-          <p>No Procedural Graph configured for workflow <code>{{ workflowStore.activeWorkflowId }}</code>.</p>
+          <p>No procedural graph configured for <code>{{ workflowStore.activeAgent?.flatConfig ? workflowStore.activeAgentId : workflowStore.activeWorkflowId }}</code>.</p>
           <p class="desc">Initialize a skeleton graph (`Start` → `Answer`) or add nodes manually.</p>
           <button class="btn-primary" @click="initSkeleton">Initialize Skeleton Graph</button>
         </div>
