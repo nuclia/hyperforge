@@ -72,11 +72,10 @@ procedural_graphs = sa.Table(
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("modified_at", sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(
-        ["account", "agent_id", "config_id"],
+        ["account", "agent_id"],
         [
-            "harness_agent_configurations.account",
-            "harness_agent_configurations.agent_id",
-            "harness_agent_configurations.config_id",
+            "harness_agents.account",
+            "harness_agents.agent_id",
         ],
         onupdate="CASCADE",
         ondelete="CASCADE",

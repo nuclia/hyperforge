@@ -206,7 +206,6 @@ async def agent_has_nucliadb_memory(
     agent_manager: AgentManager,
     account: str,
     agent_id: str,
-    config_id: str = "default",
 ) -> bool:
     """Check if an agent has NucliaDB memory configured.
 
@@ -224,7 +223,6 @@ async def agent_has_nucliadb_memory(
         account=account,
         agent_id=agent_id,
         internal_nucliadb_url="fake",
-        config_id=config_id,
     )
     return agent.memory.nucliadb is not None
 
@@ -325,7 +323,6 @@ def requires_nucliadb_memory(func: Callable) -> Callable:
         # Extract required parameters from kwargs
         request: Request = kwargs.get("request")  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
         agent_id: str = kwargs.get("agent_id")  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
-        config_id: str = kwargs.get("config_id", "default")  # type: ignore[assignment]
         x_stf_account: str = kwargs.get("x_stf_account")  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
 
         if not request or not agent_id or not x_stf_account:
@@ -337,7 +334,7 @@ def requires_nucliadb_memory(func: Callable) -> Callable:
         agent_manager: AgentManager = request.app.agent_manager
         try:
             if not await agent_has_nucliadb_memory(
-                agent_manager, x_stf_account, agent_id, config_id
+                agent_manager, x_stf_account, agent_id
             ):
                 raise HTTPException(
                     status_code=400,
@@ -346,7 +343,7 @@ def requires_nucliadb_memory(func: Callable) -> Callable:
         except exceptions.NotFoundError:
             raise HTTPException(
                 status_code=404,
-                detail=f"Agent '{agent_id}' or Workflow '{config_id}' not found for account '{x_stf_account}'",
+                detail=f"Agent '{agent_id}' not found for account '{x_stf_account}'",
             )
 
         return await func(*args, **kwargs)

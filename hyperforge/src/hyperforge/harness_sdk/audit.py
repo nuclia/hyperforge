@@ -46,7 +46,7 @@ class AuditDecisionRecord(BaseModel):
     episode_id: str
     account: str = "default"
     agent_id: str = "default"
-    config_id: str = "default"
+    config_id: str = Field(default="default", exclude=True)
     step_index: int = Field(ge=0)
     decision_id: str = ""
     decision_type: DecisionType
@@ -84,7 +84,7 @@ class AuditEpisode(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     account: str = "default"
     agent_id: str = "default"
-    config_id: str = "default"
+    config_id: str = Field(default="default", exclude=True)
     conversation_id: str
     turn_id: str
     execution_mode: Literal["loop", "code"] = "loop"
@@ -124,7 +124,7 @@ class RLTransitionTuple(BaseModel):
 
     episode_id: str
     step_index: int
-    config_id: str
+    config_id: str = Field(default="default", exclude=True)
     graph_fingerprint: str | None
     query: str
     prior_actions: tuple[str, ...]
@@ -576,7 +576,7 @@ class HarnessAuditObserver:
         *,
         account: str = "default",
         agent_id: str = "default",
-        config_id: str = "default",
+        config_id: str = Field(default="default", exclude=True),
         graph: ProceduralGraph | None = None,
         graph_version_id: str | None = None,
         max_observation_chars: int = 4000,

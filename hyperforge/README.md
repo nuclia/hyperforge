@@ -59,7 +59,6 @@ uv run hyperforge-api
 | `hyperforge-standalone` | All-in-one HTTP, MCP, and optional A2A gRPC mode |
 | `hyperforge-a2a-grpc` | Database-backed SaaS A2A gRPC server |
 | `hyperforge-downloads-cronjob` | Downloads cleanup cron job |
-| `hyperforge-configurations-cleanup-cronjob` | Purge expired deleted agent configurations |
 | `hyperforge-extract-openapi` | Extract OpenAPI schema to file |
 
 ### Health and observability endpoints
@@ -90,21 +89,18 @@ All settings are provided through environment variables consumed by Pydantic `Ba
 
 ### Hosted agent configurations
 
-Use `GET` or `POST /api/v2/agent/{agent_id}/configurations` to list or create
-named configurations. To read, update, or delete one, use `GET`, `PATCH`, or
-`DELETE /api/v2/agent/{agent_id}/configurations/{config_id}`. Existing named
-configurations retain their IDs and settings. For code execution, the request
-and response field is `code`.
+Each hosted agent has one flat configuration. Read or replace its execution
+settings with `GET` or `PUT /api/v2/agent/{agent_id}/config`. Manage its
+toolkits at `/api/v2/agent/{agent_id}/toolkits`. HTTP and WebSocket sessions
+run the agent identified in the URL. An `mcp` block opts the agent into
+exporting one MCP tool.
 
-`POST /api/v2/agent/{agent_id}/session/{session}` runs the `default`
-configuration. Pass `?config_id=...` on the agent-scoped HTTP or WebSocket
-session URL to run a named one. The hosted MCP endpoint exposes the agent's
-saved configurations; existing tool names are stable.
-
-For an existing hosted database, apply the schema migration before starting
-the updated services. It renames configuration tables and identifiers in
-place. Upgrade API servers and workers together because their interaction
-messages now use `config_id`.
+For an existing hosted database, back it up and apply the schema migration
+before starting the updated services. It moves the existing default settings
+onto the agent, preserving the MCP tool name and schema. The migration stops
+if additional configuration records still exist or A2A toolkits still select
+a non-default remote configuration. Move those behaviors to separate agents
+and update their callers before retrying. The merge has no automatic downgrade.
 
 ### MCP connections
 

@@ -161,7 +161,7 @@ class SessionManager:
                 message.agent_id,
                 message.session,
                 message.question_id,
-                message.config_id,
+                "default",
             )
 
             # Get or load session
@@ -169,7 +169,6 @@ class SessionManager:
                 account=message.account,
                 agent_id=message.agent_id,
                 internal_nucliadb_url=self.settings.internal_nucliadb_url,
-                config_id=message.config_id,
             )
 
             harness_storage: HarnessStorageProtocol | None = None
@@ -218,7 +217,7 @@ class SessionManager:
                     cache=self.cache,
                     config=config.memory,
                     agent=message.agent_id,
-                    config_id=message.config_id,
+                    config_id="default",
                     account_id=message.account,
                 )
                 # Ephemeral sessions are short-lived and should not be persisted in
@@ -243,7 +242,7 @@ class SessionManager:
                 self.answer(
                     message.account,
                     message.agent_id,
-                    message.config_id,
+                    "default",
                     topic,
                     state,
                     question,

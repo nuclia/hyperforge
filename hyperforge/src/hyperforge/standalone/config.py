@@ -1,16 +1,16 @@
 """Standalone agent configuration."""
 
-from typing import Any, Self
+from typing import Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     TypeAdapter,
-    field_validator,
     model_validator,
 )
 
+from hyperforge.agent_configurations import MCPExport
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.llm_config import llm_defaults
 
@@ -45,22 +45,8 @@ class StandaloneMCPAuthConfig(BaseModel):
         return self
 
 
-class StandaloneMCPExport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    tool_name: str = Field(min_length=1)
-    description: str | None = None
-    input_schema: dict[str, Any] | None = None
+class StandaloneMCPExport(MCPExport):
     auth: StandaloneMCPAuthConfig | None = None
-
-    @field_validator("input_schema")
-    @classmethod
-    def validate_input_schema(
-        cls, schema: dict[str, Any] | None
-    ) -> dict[str, Any] | None:
-        if schema is not None and schema.get("type") != "object":
-            raise ValueError("An MCP tool input schema must have type 'object'")
-        return schema
 
 
 class StandaloneAgentConfig(HarnessAgentConfig):

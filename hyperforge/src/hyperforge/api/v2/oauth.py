@@ -104,7 +104,6 @@ def _build_oauth_subject(
     settings: Settings,
     account_id: str,
     agent_id: str,
-    config_id: str,
     session: str,
     question_id: str,
     oauth_uuid: str,
@@ -115,12 +114,12 @@ def _build_oauth_subject(
         session=session,
         question=question_id,
         oauth_uuid=oauth_uuid,
-        config_id=config_id,
+        config_id="default",
     )
 
 
 @router.get(
-    "/api/auth/agent/{agent_id}/configurations/{config_id}/session/{session}/oauth/{oauth_uuid}/callback",
+    "/api/auth/agent/{agent_id}/session/{session}/oauth/{oauth_uuid}/callback",
     status_code=200,
     description="OAuth callback",
     tags=["Harness Agent"],
@@ -130,7 +129,6 @@ async def oauth_callback(
     request: Request,
     agent_id: str,
     session: str,
-    config_id: str,
     oauth_uuid: str,
     question_id: Annotated[str, Query(include_in_schema=False)],
     state: Annotated[str, Query(include_in_schema=False)],
@@ -147,7 +145,6 @@ async def oauth_callback(
         settings,
         callback_account_id,
         agent_id,
-        config_id,
         session,
         question_id,
         oauth_uuid,
@@ -208,7 +205,6 @@ async def mcp_oauth_callback_generic(
         settings,
         routing.account_id,
         routing.agent_id,
-        routing.config_id,
         routing.session_id,
         routing.question_id,
         routing.oauth_uuid,
@@ -228,9 +224,8 @@ async def mcp_oauth_callback_generic(
 
     with tracer().start_as_current_span("MCP generic OAuth callback"):
         logger.info(
-            "MCP generic OAuth callback: agent=%s config=%s session=%s question_id=%s oauth_uuid=%s sdk_state_fp=%s has_code=%s has_error=%s",
+            "MCP generic OAuth callback: agent=%s session=%s question_id=%s oauth_uuid=%s sdk_state_fp=%s has_code=%s has_error=%s",
             routing.agent_id,
-            routing.config_id,
             routing.session_id,
             routing.question_id,
             routing.oauth_uuid,

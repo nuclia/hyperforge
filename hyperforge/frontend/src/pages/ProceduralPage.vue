@@ -11,14 +11,7 @@
         >
           <option v-for="id in configurationStore.agentIds" :key="id" :value="id">{{ id }}</option>
         </select>
-        <select
-          class="select-sm"
-          v-if="!configurationStore.activeAgent?.flatConfig"
-          :value="configurationStore.activeConfigurationId"
-          @change="onConfigurationChange(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="id in configurationStore.configurationIds" :key="id" :value="id">{{ id }}</option>
-        </select>
+
         <span v-if="binding?.active_version" class="ver-badge">
           Active v{{ binding.active_version.version_number }} · {{ binding.active_version.fingerprint.slice(0, 8) }}
         </span>
@@ -62,7 +55,7 @@
       <!-- Vue Flow Canvas -->
       <div class="flow-container">
         <div v-if="draftGraph.nodes.length === 0" class="empty-canvas">
-          <p>No procedural graph configured for <code>{{ configurationStore.activeAgent?.flatConfig ? configurationStore.activeAgentId : configurationStore.activeConfigurationId }}</code>.</p>
+          <p>No procedural graph configured for <code>{{ configurationStore.activeAgentId }}</code>.</p>
           <p class="desc">Initialize a skeleton graph (`Start` → `Answer`) or add nodes manually.</p>
           <button class="btn-primary" @click="initSkeleton">Initialize Skeleton Graph</button>
         </div>
@@ -520,17 +513,16 @@ function applyGraphToDraft(g: ProceduralGraph) {
 
 async function reloadAll() {
   const agentId = configurationStore.activeAgentId
-  const wfId = configurationStore.activeConfigurationId
-  if (!agentId || !wfId) return
+  if (!agentId) return
   loading.value = true
   banner.value = null
   try {
     const [b, vers, em, gp, runs] = await Promise.all([
-      getProceduralBinding(agentId, wfId).catch(() => null),
-      listProceduralVersions(agentId, wfId).catch(() => []),
-      getEdgeMetrics(agentId, wfId).catch(() => []),
-      getGuidancePolicy(agentId, wfId).catch(() => []),
-      listEvolutionRuns(agentId, wfId).catch(() => []),
+      getProceduralBinding(agentId).catch(() => null),
+      listProceduralVersions(agentId).catch(() => []),
+      getEdgeMetrics(agentId).catch(() => []),
+      getGuidancePolicy(agentId).catch(() => []),
+      listEvolutionRuns(agentId).catch(() => []),
     ])
     binding.value = b
     versions.value = vers
@@ -560,7 +552,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [configurationStore.activeAgentId, configurationStore.activeConfigurationId],
+  () => [configurationStore.activeAgentId],
   () => {
     void reloadAll()
   },
@@ -570,9 +562,6 @@ function onAgentChange(id: string) {
   configurationStore.setActiveAgent(id)
 }
 
-function onConfigurationChange(id: string) {
-  configurationStore.setActiveConfiguration(id)
-}
 
 // ── Automatic Layered Layout for VueFlow ──────────────────────────────────
 
@@ -704,7 +693,6 @@ async function initSkeleton() {
   try {
     await putProceduralGraph(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       { skeleton: true, promote: true, comment: 'Initialized skeleton from Studio' },
     )
     await reloadAll()
@@ -744,7 +732,6 @@ async function saveGraphVersion(promote: boolean) {
     }
     const ver = await putProceduralGraph(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       {
         graph: cleanGraph,
         promote,
@@ -777,7 +764,6 @@ async function showVersionDiff(ver: ProceduralGraphVersion) {
   try {
     activeDiff.value = await diffProceduralVersion(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       ver.id,
     )
   } catch (e: unknown) {
@@ -789,7 +775,6 @@ async function onPromote(versionId: string) {
   try {
     await promoteProceduralVersion(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       versionId,
     )
     await reloadAll()
@@ -803,7 +788,6 @@ async function onRollback(versionId: string) {
   try {
     await rollbackProceduralVersion(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       versionId,
       'Rollback from Studio',
     )
@@ -822,7 +806,6 @@ async function saveSettings() {
     }
     await patchProceduralSettings(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       {
         guidance_settings: cleanGuidance,
         evolution_settings: evolutionSettings,

@@ -6,8 +6,6 @@ from a2a.types import a2a_pb2
 from a2a.utils import TransportProtocol
 
 from hyperforge.a2a.settings import A2ASettings
-from hyperforge.agent_configurations import AgentConfiguration
-from hyperforge.standalone.agent import StaticAgentManager
 
 
 def _public_url(settings: A2ASettings) -> str:
@@ -22,41 +20,22 @@ def _public_url(settings: A2ASettings) -> str:
     return f"{settings.a2a_grpc_host}:{settings.a2a_grpc_port}"
 
 
-def skill_from_configuration(
-    agent_id: str, config: AgentConfiguration
-) -> a2a_pb2.AgentSkill:
-    """Map a named agent configuration onto an A2A skill."""
-    return a2a_pb2.AgentSkill(
-        id=f"{agent_id}:{config.id}",
-        name=config.name,
-        description=config.description or config.name,
-        tags=["hyperforge", "configuration", agent_id],
-        input_modes=["text/plain"],
-        output_modes=["text/plain"],
-    )
-
-
 async def build_agent_skills(
     agent_manager: Any, account: str, agent_id: str
 ) -> list[a2a_pb2.AgentSkill]:
-    """Advertise a standalone agent or a hosted agent's named configurations."""
-    if isinstance(agent_manager, StaticAgentManager):
-        agent = await agent_manager.get_agent_config_basic(account, agent_id)
-        name = agent.title or agent_id
-        return [
-            a2a_pb2.AgentSkill(
-                id=agent_id,
-                name=name,
-                description=agent.description or name,
-                tags=["hyperforge", agent_id],
-                input_modes=["text/plain"],
-                output_modes=["text/plain"],
-            )
-        ]
-    configurations = await agent_manager.list_configurations(
-        account=account, agent_id=agent_id
-    )
-    return [skill_from_configuration(agent_id, config) for config in configurations]
+    """Expose the agent as one A2A skill."""
+    agent = await agent_manager.get_agent_config_basic(account, agent_id)
+    name = agent.title or agent_id
+    return [
+        a2a_pb2.AgentSkill(
+            id=agent_id,
+            name=name,
+            description=agent.description or name,
+            tags=["hyperforge", agent_id],
+            input_modes=["text/plain"],
+            output_modes=["text/plain"],
+        )
+    ]
 
 
 def build_agent_card(
@@ -75,10 +54,7 @@ def build_agent_card(
             a2a_pb2.AgentSkill(
                 id="ask",
                 name="ask",
-                description=(
-                    "Ask a question to this Hyperforge agent. Optionally provide "
-                    "'config_id' in the message metadata."
-                ),
+                description="Ask a question to this Hyperforge agent.",
                 tags=["hyperforge", "rag"],
                 input_modes=["text/plain"],
                 output_modes=["text/plain"],

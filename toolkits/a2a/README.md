@@ -23,7 +23,6 @@ drivers:
 context:
   - module: a2a
     source: remote-a2a
-    remote_config_id: default
     valid_headers:
       - authorization
 ```

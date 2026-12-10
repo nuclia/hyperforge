@@ -24,7 +24,6 @@ from starlette.authentication import AuthCredentials
 from starlette.middleware.authentication import AuthenticationMiddleware
 
 import hyperforge
-from hyperforge.agent_configurations import AgentConfigurationCreate
 from hyperforge.api.authentication import User
 from hyperforge.api.models import StashRoles
 from hyperforge.api.v2.router import router as v2_router
@@ -216,32 +215,16 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             description TEXT,
             title TEXT,
             instructions TEXT,
-            PRIMARY KEY (account, agent_id)
-        );
-        CREATE TABLE harness_agent_configurations (
-            account TEXT NOT NULL,
-            agent_id TEXT NOT NULL,
-            config_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            description TEXT,
-            parameters TEXT,
-            required TEXT,
-            rules TEXT,
             execution_mode TEXT NOT NULL DEFAULT 'loop',
             harness_config TEXT NOT NULL DEFAULT '{}',
             code TEXT,
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            modified TIMESTAMP,
-            is_deleted BOOLEAN NOT NULL DEFAULT 0,
-            deleted_by TEXT,
-            deleted_at TIMESTAMP,
-            PRIMARY KEY (account, agent_id, config_id)
+            mcp TEXT,
+            PRIMARY KEY (account, agent_id)
         );
-        CREATE TABLE agent_configuration_toolkits (
+        CREATE TABLE agent_toolkits (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            config_id TEXT NOT NULL,
             namespace TEXT NOT NULL,
             toolkit TEXT NOT NULL,
             title TEXT,
@@ -250,7 +233,7 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             config TEXT NOT NULL DEFAULT '{}',
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP,
-            UNIQUE (account, agent_id, config_id, namespace)
+            UNIQUE (account, agent_id, namespace)
         );
         CREATE TABLE agent_skills (
             id TEXT PRIMARY KEY,
@@ -985,7 +968,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
 
         # Add toolkit via REST endpoint
         tk_resp = await client.post(
-            "/api/v2/agent/agent-1/configurations/default/toolkits",
+            "/api/v2/agent/agent-1/toolkits",
             headers=headers,
             json={
                 "toolkit": "static",
@@ -996,44 +979,35 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         assert tk_resp.status_code == 200
         tk_id = tk_resp.json()["id"]
 
-        list_tk = await client.get(
-            "/api/v2/agent/agent-1/configurations/default/toolkits", headers=headers
-        )
+        list_tk = await client.get("/api/v2/agent/agent-1/toolkits", headers=headers)
         assert list_tk.status_code == 200
         assert len(list_tk.json()) == 1
         assert list_tk.json()[0]["namespace"] == "kb_static"
 
         # Update workflow harness configuration to Code Mode via REST endpoint
-        patch_h = await client.patch(
-            "/api/v2/agent/agent-1/configurations/default/harness",
+        patch_h = await client.put(
+            "/api/v2/agent/agent-1/config",
             headers=headers,
             json={
                 "execution_mode": "code",
-                "harness_config": {"model": ""},
+                "model": "",
                 "code": "res = kb_static__get_static_context()\noutput(res['contexts'][0]['chunks'][0]['text'])\n",
             },
         )
         assert patch_h.status_code == 200
 
-        get_h = await client.get(
-            "/api/v2/agent/agent-1/configurations/default/harness", headers=headers
-        )
+        get_h = await client.get("/api/v2/agent/agent-1/config", headers=headers)
         assert get_h.status_code == 200
         assert get_h.json()["execution_mode"] == "code"
 
         # Verify unified `get_agent_config()` returns executable `HarnessAgentConfig`
-        cfg = await manager.get_agent_config("acc", "agent-1", config_id="default")
+        cfg = await manager.get_agent_config("acc", "agent-1")
         assert isinstance(cfg, HarnessAgentConfig)
         assert cfg.execution_mode == "code"
         assert len(cfg.toolkits) == 1
         assert any(s.name == "domain-sop" for s in cfg.skills)
 
         # Legacy 4-stage endpoints are removed in v2 (404)
-        await manager.add_configuration(
-            "acc",
-            "agent-1",
-            AgentConfigurationCreate(id="extra_wf", name="Extra Workflow"),
-        )
         stage_resp = await client.post(
             "/api/v2/agent/agent-1/configurations/extra_wf/context",
             headers=headers,
@@ -1042,7 +1016,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         assert stage_resp.status_code == 404
 
         del_tk = await client.delete(
-            f"/api/v2/agent/agent-1/configurations/default/toolkits/{tk_id}",
+            f"/api/v2/agent/agent-1/toolkits/{tk_id}",
             headers=headers,
         )
         assert del_tk.status_code == 200
