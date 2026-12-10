@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from hyperforge.definition import FunctionDefinition
 from hyperforge.harness_sdk import (
     AgentHarness,
+    HarnessContextType,
     HarnessEvent,
     HarnessEventType,
     HarnessMessage,
@@ -1564,6 +1565,57 @@ async def test_call_tool_rejects_inactive_and_non_lazy_tools() -> None:
             context,
             CallToolInput(tool_name="regular", arguments={"value": "x"}).model_dump(),
         )
+
+
+@pytest.mark.asyncio
+async def test_call_tool_applies_target_tool_context_formatting() -> None:
+    class RetrievalOutput(BaseModel):
+        items: list[dict[str, object]]
+        images: list[str]
+
+    async def search(
+        _context: ToolCallContext, value: ToolInput
+    ) -> RetrievalOutput:
+        return RetrievalOutput(
+            items=[{"text": value.value, "images": ["b64-item"], "empty": ""}],
+            images=["b64-root"],
+        )
+
+    lazy_retrieval = HarnessTool(
+        "lazy_search",
+        search,
+        context_type=HarnessContextType.RETRIEVAL,
+        lazy_load=True,
+    )
+    harness = AgentHarness(
+        model="test-model",
+        model_client=Model(),
+        tools=[lazy_retrieval],
+    )
+    await harness.load()
+    await harness.activate_tools(["lazy_search"])
+
+    message = await harness._execute_tool_call(
+        HarnessToolCall(
+            id="call-ret-1",
+            name="call_tool",
+            arguments={"tool_name": "lazy_search", "arguments": {"value": "hello"}},
+        )
+    )
+
+    assert message.context is not None
+    assert message.context.type == HarnessContextType.RETRIEVAL
+    assert "b64-root" not in message.content
+    assert "b64-item" not in message.content
+    assert '"text":"hello"' in message.content
+
+    completed = [
+        event
+        async for event in harness.history()
+        if event.type == HarnessEventType.TOOL_COMPLETED
+    ]
+    assert len(completed) == 1
+    assert completed[0].payload["result"]["value"]["images"] == ["b64-root"]
 
 
 @pytest.mark.asyncio
