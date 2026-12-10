@@ -763,11 +763,11 @@ class HarnessAuditObserver:
             return
 
         if etype in {HarnessEventType.TOOL_COMPLETED, HarnessEventType.TOOL_FAILED}:
-            if payload.get("code_mode") or payload.get("code_workflow"):
-                return
             call_id = str(payload.get("call_id", ""))
             tool_name = str(payload.get("tool", "tool"))
             req_entry = self._pending_tools.pop(call_id, None)
+            if payload.get("direct_code_run") is True:
+                return
             args_dict = (
                 dict(req_entry[0].get("arguments") or {})
                 if req_entry is not None
