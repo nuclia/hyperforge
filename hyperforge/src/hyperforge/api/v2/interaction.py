@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from hyperforge.standalone.app import StandaloneApplication
 
 router = APIRouter()
-hosted_router = APIRouter()
 
 
 async def ensure_session_exists(
@@ -304,9 +303,6 @@ async def close_websocket_with_error(
 
 
 @router.websocket("/api/v2/agent/{agent_id}/session/{session}/ws")
-@hosted_router.websocket(
-    "/api/v2/agent/{agent_id}/configurations/{config_id}/session/{session}/ws"
-)
 @requires_one([AgentRole.MEMBER])
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -389,12 +385,6 @@ async def websocket_endpoint(
 
 @router.post(
     "/api/v2/agent/{agent_id}/session/{session}",
-    status_code=200,
-    description="Interact session",
-    tags=["Sessions"],
-)
-@hosted_router.post(
-    "/api/v2/agent/{agent_id}/configurations/{config_id}/session/{session}",
     status_code=200,
     description="Interact session",
     tags=["Sessions"],

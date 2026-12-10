@@ -602,8 +602,8 @@ export async function* streamChatNdjson(
 ): AsyncGenerator<AragAnswer> {
   const url =
     `/api/v2/agent/${encodeURIComponent(agentId)}` +
-    (configurationId === 'default' ? '' : `/configurations/${encodeURIComponent(configurationId)}`) +
-    `/session/${encodeURIComponent(sessionId)}`
+    `/session/${encodeURIComponent(sessionId)}` +
+    (configurationId === 'default' ? '' : `?${new URLSearchParams({ config_id: configurationId })}`)
 
   const res = await fetch(url, {
     method: 'POST',
