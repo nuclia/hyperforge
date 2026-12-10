@@ -4,33 +4,51 @@ import hashlib
 import heapq
 import re
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Any
 
-from nuclia.lib.kb import AsyncNucliaDBClient
-from nuclia.sdk.memory import AsyncNucliaMemory, Entry
+from nucliadb_models import filters
+from nucliadb_models.augment import (
+    AugmentedConversationField,
+    AugmentedConversationMessage,
+    AugmentFields,
+    AugmentRequest,
+)
+from nucliadb_models.common import FieldTypeName
 from nucliadb_models.conversation import (
     Conversation,
     InputConversationField,
     InputMessage,
     InputMessageContent,
+    Message,
     MessageFormat,
 )
-from nucliadb_models.filters import CatalogFilterExpression, Label
+from nucliadb_models.filters import CatalogFilterExpression, FilterExpression, Label
 from nucliadb_models.metadata import Extra, UserClassification, UserMetadata
 from nucliadb_models.search import (
     CatalogRequest,
+    FindOptions,
+    FindRequest,
+    RerankerName,
     ResourceProperties,
     SortField,
     SortOptions,
     SortOrder,
 )
 from nucliadb_models.writer import CreateResourcePayload, UpdateResourcePayload
-from nucliadb_sdk import exceptions
+from nucliadb_sdk import NucliaDBAsync, exceptions
+from pydantic import BaseModel, Field
 
 from ..models import HarnessConversation, HarnessEvent, HarnessMemory
 
-# Memories are NucliaMemory global entries: resource `memory-global-entries-{session}`.
+# Memories use the NucliaMemory (nuclia.sdk.memory) storage layout for global
+# entries so the KB memory data-augmentation task can extract facts from them:
+# resource `memory-global-entries-{session}`, entries in conversation field
+# `__memory__{session}` and facts in `da-facts-memory-c-__memory__{session}`.
 MEMORY_RESOURCE_PREFIX = "memory-global-entries-"
+MEMORY_FIELD_PREFIX = "__memory__"
+FACTS_FIELD_PREFIX = "da-facts-"
+MEMORY_TASK_IDENT = "memory"
 _SCOPE_METADATA_KEY = "harness_scope"
 EVENTS_FIELD_ID = "events"
 _CONVERSATION_EXTRA_KEY = "harness_conversation"
@@ -41,6 +59,22 @@ CONVERSATION_KIND = "conversation"
 MEMORY_KIND = "memory"
 _SAFE_ID = re.compile(r"^[a-zA-Z0-9:_-]+$")
 _CATALOG_PAGE_SIZE = 200
+
+
+class _EntryContent(BaseModel):
+    """JSON payload of a memory entry message (NucliaMemory `EntryContent`)."""
+
+    text: str
+    reasoning: str | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class _FactContent(BaseModel):
+    """JSON payload of a fact message written by the memory task."""
+
+    text: str
+    reasoning: str | None = None
+    related_entry_ids: list[str] = Field(default_factory=list)
 
 
 def _safe_id(value: str) -> str:
@@ -55,31 +89,31 @@ class NucliaDBHarnessStorage:
     - Conversations are resources (`{namespace}-conversation-{id}`); the
       conversation record lives in `extra.metadata` and events are messages
       of the `events` conversation field.
-    - Memories go through `AsyncNucliaMemory` as global entries of session
-      `{namespace}-{scope}`. When the KB memory task has been initialized
-      (`AsyncNucliaMemory.initialize(labels=["hyperforge/{namespace}:memory"])`),
-      facts are extracted from them and `semantic_recall=True` searches those.
+    - Memories are NucliaMemory global entries of session `{namespace}-{scope}`
+      (one resource per scope, one message per memory). When the KB memory task
+      has been initialized separately (nuclia.py `NucliaMemory.initialize(
+      labels=["hyperforge/{namespace}:memory"])`), facts are extracted from them
+      and `semantic_recall=True` searches entries and facts.
     - Resources are labelled `hyperforge/{namespace}:conversation` or
       `hyperforge/{namespace}:memory`; listings filter on that label only.
     """
 
     def __init__(
         self,
-        db: AsyncNucliaDBClient,
+        client: NucliaDBAsync,
+        kbid: str,
         *,
         namespace: str = "harness",
         semantic_recall: bool = False,
     ) -> None:
         if not _SAFE_ID.match(namespace):
             raise ValueError(f"Invalid namespace: {namespace!r}")
-        self.db = db
-        self.client = db.ndb
-        self.kbid = db.kbid
+        self.client = client
+        self.kbid = kbid
         self.namespace = namespace
         # Semantic recall needs a KB with processing (embeddings + facts);
         # otherwise recall is a substring match over the scope's entries.
         self.semantic_recall = semantic_recall
-        self.memory = AsyncNucliaMemory()
         # Instances are per session (one conversation), so keep its last known
         # record for `append_event` to bump `updated_datetime` without a read.
         self._conversation: HarnessConversation | None = None
@@ -188,10 +222,10 @@ class NucliaDBHarnessStorage:
             )
 
     async def iter_events(self, conversation_id: str) -> AsyncIterator[HarnessEvent]:
-        async for text in self._iter_messages(
+        async for message in self._iter_messages(
             self._conversation_slug(conversation_id), EVENTS_FIELD_ID
         ):
-            yield HarnessEvent.model_validate_json(text)
+            yield HarnessEvent.model_validate_json(message.content.text or "")
 
     # Memories
 
@@ -199,15 +233,38 @@ class NucliaDBHarnessStorage:
         return f"{self.namespace}-{_safe_id(scope)}"
 
     async def remember(self, memory: HarnessMemory) -> None:
-        await self.memory.remember(
+        session = self._memory_session(memory.scope)
+        slug = _memory_slug(session)
+        field_id = _entries_field_id(session)
+        content = _EntryContent(
             text=memory.text,
-            session_id=self._memory_session(memory.scope),
-            entry_id=memory.id,
-            timestamp=memory.created_datetime,
             metadata={**memory.metadata, _SCOPE_METADATA_KEY: memory.scope},
-            resource_labels=[f"{LABELSET}/{self.namespace}:{MEMORY_KIND}"],
-            ndb=self.db,
-        )
+        ).model_dump_json(exclude_none=True)
+        message = _message(memory.id, memory.created_datetime, content)
+        try:
+            await self.client.add_conversation_message_by_slug(
+                kbid=self.kbid, slug=slug, field_id=field_id, content=[message]
+            )
+            return
+        except exceptions.NotFoundError:
+            pass
+        try:
+            await self.client.create_resource(
+                kbid=self.kbid,
+                content=CreateResourcePayload(
+                    slug=slug,
+                    title=f"Memory global entries - {session}",
+                    usermetadata=self._labelled(MEMORY_KIND),
+                    conversations={
+                        field_id: InputConversationField(messages=[message])
+                    },
+                ),
+            )
+        except exceptions.ConflictError:
+            # Another writer created the scope's resource first; append instead.
+            await self.client.add_conversation_message_by_slug(
+                kbid=self.kbid, slug=slug, field_id=field_id, content=[message]
+            )
 
     async def recall(
         self,
@@ -219,34 +276,88 @@ class NucliaDBHarnessStorage:
         if not self.semantic_recall or not query.strip():
             return await self.list_memories(scope=scope, query=query, limit=limit)
         session = self._memory_session(scope)
-        blocks = await self.memory.recall(
-            query,
-            resource=f"{MEMORY_RESOURCE_PREFIX}{session}",
-            session_id=session,
-            top_k=max(1, limit),
-            ndb=self.db,
+        entries_field = _entries_field_id(session)
+        facts_field = _facts_field_id(session)
+        response = await self.client.find(
+            kbid=self.kbid,
+            content=FindRequest(
+                query=query,
+                features=[FindOptions.SEMANTIC, FindOptions.KEYWORD],
+                filter_expression=FilterExpression(
+                    field=filters.And(
+                        operands=[
+                            filters.Resource(slug=_memory_slug(session)),
+                            filters.Or(
+                                operands=[
+                                    filters.Field(
+                                        type=FieldTypeName.CONVERSATION,
+                                        name=entries_field,
+                                    ),
+                                    filters.Field(
+                                        type=FieldTypeName.CONVERSATION,
+                                        name=facts_field,
+                                    ),
+                                ]
+                            ),
+                        ]
+                    )
+                ),
+                top_k=max(1, limit),
+                rephrase=False,
+                reranker=RerankerName.NOOP,
+            ),
         )
-        results: dict[str, HarnessMemory] = {}
-        for block in blocks:
-            if block.entry is not None:
-                item = _memory_from_entry(block.entry, scope)
-            elif block.fact is not None:
+        # Paragraph ids are `{rid}/c/{field}/{message}/{start-end}`; matches
+        # are ranked, so keep the first paragraph per message.
+        message_ids = list(
+            dict.fromkeys("/".join(pid.split("/")[:4]) for pid in response.best_matches)
+        )
+        if not message_ids:
+            return []
+        augmented = await self.client.augment(
+            kbid=self.kbid,
+            content=AugmentRequest(
+                fields=[
+                    AugmentFields(
+                        given=message_ids, conversation_message_content_text=True
+                    )
+                ]
+            ),
+        )
+        messages: dict[str, AugmentedConversationMessage] = {}
+        for field_key, field in augmented.fields.items():
+            if not isinstance(field, AugmentedConversationField):
+                continue
+            for augmented_message in field.messages or []:
+                messages[f"{field_key}/{augmented_message.ident}"] = augmented_message
+        results: list[HarnessMemory] = []
+        for message_id in message_ids:
+            item = messages.get(message_id)
+            if item is None or not item.text:
+                continue
+            field_name = message_id.split("/")[2]
+            timestamp = item.timestamp or datetime.now(timezone.utc)
+            if field_name == facts_field:
                 # Facts are derived by the KB memory task; they are forgotten
                 # together with their source entries (`related_entry_ids`).
-                item = HarnessMemory(
-                    id=block.fact.id,
-                    scope=scope,
-                    text=block.fact.content.text,
-                    metadata={
-                        "kind": "fact",
-                        "related_entry_ids": block.fact.content.related_entry_ids,
-                    },
-                    created_datetime=block.fact.timestamp,
+                fact = _FactContent.model_validate_json(item.text)
+                results.append(
+                    HarnessMemory(
+                        id=item.ident,
+                        scope=scope,
+                        text=fact.text,
+                        metadata={
+                            "kind": "fact",
+                            "related_entry_ids": fact.related_entry_ids,
+                        },
+                        created_datetime=timestamp,
+                    )
                 )
             else:
-                continue
-            results.setdefault(item.id, item)
-        return list(results.values())
+                results.append(
+                    _memory_from_entry(item.ident, timestamp, item.text, scope)
+                )
+        return results
 
     async def list_memories(
         self,
@@ -267,10 +378,15 @@ class NucliaDBHarnessStorage:
         counter = 0
         async for session in sessions:
             matched = 0
-            async for entry in self.memory.entries(
-                session_id=session, recent_first=True, ndb=self.db
+            async for message in self._iter_messages(
+                _memory_slug(session), _entries_field_id(session), recent_first=True
             ):
-                memory = _memory_from_entry(entry, session)
+                memory = _memory_from_entry(
+                    message.ident or "",
+                    message.timestamp or datetime.now(timezone.utc),
+                    message.content.text or "",
+                    session,
+                )
                 if scope is not None and memory.scope != scope:
                     continue
                 if needle and needle not in memory.text.casefold():
@@ -289,9 +405,28 @@ class NucliaDBHarnessStorage:
         return [memory for _, _, memory in sorted(newest)]
 
     async def forget(self, memory_id: str, *, scope: str) -> None:
-        await self.memory.forget_entry(
-            session_id=self._memory_session(scope), entry_id=memory_id, ndb=self.db
-        )
+        session = self._memory_session(scope)
+        slug = _memory_slug(session)
+        try:
+            await self.client.delete_conversation_message_by_slug(
+                kbid=self.kbid,
+                slug=slug,
+                field_id=_entries_field_id(session),
+                message_id=memory_id,
+            )
+        except exceptions.NotFoundError:
+            return
+        # Drop facts the memory task derived solely from this entry.
+        facts_field = _facts_field_id(session)
+        async for message in self._iter_messages(slug, facts_field):
+            fact = _FactContent.model_validate_json(message.content.text or "")
+            if fact.related_entry_ids == [memory_id]:
+                await self.client.delete_conversation_message_by_slug(
+                    kbid=self.kbid,
+                    slug=slug,
+                    field_id=facts_field,
+                    message_id=message.ident,
+                )
 
     async def _iter_memory_sessions(
         self, *, limit: int | None = None
@@ -325,45 +460,73 @@ class NucliaDBHarnessStorage:
 
     # Helpers
 
-    async def _iter_messages(self, slug: str, field_id: str) -> AsyncIterator[str]:
-        page = 1
-        while True:
-            try:
-                field = await self.client.get_resource_field_by_slug(
-                    kbid=self.kbid,
-                    slug=slug,
-                    field_type="conversation",
-                    field_id=field_id,
-                    query_params={"show": ["value"], "page": page},
-                )
-            except exceptions.NotFoundError:
+    async def _get_conversation_page(
+        self, slug: str, field_id: str, page: int
+    ) -> Conversation | None:
+        try:
+            field = await self.client.get_resource_field_by_slug(
+                kbid=self.kbid,
+                slug=slug,
+                field_type="conversation",
+                field_id=field_id,
+                query_params={"show": ["value"], "page": page},
+            )
+        except exceptions.NotFoundError:
+            return None
+        return field.value if isinstance(field.value, Conversation) else None
+
+    async def _iter_messages(
+        self, slug: str, field_id: str, *, recent_first: bool = False
+    ) -> AsyncIterator[Message]:
+        first = await self._get_conversation_page(slug, field_id, 1)
+        if first is None:
+            return
+        pages = max(1, first.pages or 0)
+        order = range(pages, 0, -1) if recent_first else range(1, pages + 1)
+        for page in order:
+            value = (
+                first
+                if page == 1
+                else await self._get_conversation_page(slug, field_id, page)
+            )
+            if value is None:
                 return
-            value = field.value
-            if not isinstance(value, Conversation):
-                return
-            for message in value.messages or []:
+            messages = value.messages or []
+            for message in reversed(messages) if recent_first else messages:
                 # Deleted messages are kept as tombstones with empty content.
                 if message.content is None or not message.content.text:
                     continue
-                yield message.content.text
-            if page >= (value.pages or 0):
-                return
-            page += 1
+                yield message
 
 
 async def _single(value: str) -> AsyncIterator[str]:
     yield value
 
 
-def _memory_from_entry(entry: Entry, default_scope: str) -> HarnessMemory:
-    metadata = dict(entry.content.metadata or {})
+def _memory_slug(session: str) -> str:
+    return f"{MEMORY_RESOURCE_PREFIX}{session}"
+
+
+def _entries_field_id(session: str) -> str:
+    return f"{MEMORY_FIELD_PREFIX}{session}"
+
+
+def _facts_field_id(session: str) -> str:
+    return f"{FACTS_FIELD_PREFIX}{MEMORY_TASK_IDENT}-c-{MEMORY_FIELD_PREFIX}{session}"
+
+
+def _memory_from_entry(
+    ident: str, timestamp: datetime, text: str, default_scope: str
+) -> HarnessMemory:
+    content = _EntryContent.model_validate_json(text)
+    metadata = dict(content.metadata or {})
     scope = metadata.pop(_SCOPE_METADATA_KEY, default_scope)
     return HarnessMemory(
-        id=entry.id,
+        id=ident,
         scope=scope,
-        text=entry.content.text,
+        text=content.text,
         metadata=metadata,
-        created_datetime=entry.timestamp,
+        created_datetime=timestamp,
     )
 
 

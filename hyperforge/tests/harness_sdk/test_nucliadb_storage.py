@@ -2,7 +2,6 @@ import uuid
 from collections.abc import AsyncIterator
 
 import pytest
-from nuclia.lib.kb import AsyncNucliaDBClient, Environment
 from nucliadb_models.conversation import (
     InputConversationField,
     InputMessage,
@@ -11,7 +10,6 @@ from nucliadb_models.conversation import (
 from nucliadb_models.resource import KnowledgeBoxObj
 from nucliadb_models.writer import CreateResourcePayload
 from nucliadb_sdk import NucliaDBAsync
-from nucliadb_sdk.tests.fixtures import NucliaFixture
 
 from hyperforge.harness_sdk import (
     AgentHarness,
@@ -31,7 +29,7 @@ class EchoModel:
 
 @pytest.fixture
 async def storage(
-    nucliadb: NucliaFixture, sdk_async: NucliaDBAsync, kb: KnowledgeBoxObj
+    sdk_async: NucliaDBAsync, kb: KnowledgeBoxObj
 ) -> NucliaDBHarnessStorage:
     # Non-agent resources whose slugs collide with the harness prefixes must be
     # ignored: only `hyperforge/*` labelled resources belong to the harness.
@@ -50,11 +48,7 @@ async def storage(
                 conversations={field_id: InputConversationField(messages=[message])},
             ),
         )
-    return NucliaDBHarnessStorage(
-        AsyncNucliaDBClient(
-            environment=Environment.OSS, url=f"{nucliadb.url}/v1/kb/{kb.uuid}"
-        )
-    )
+    return NucliaDBHarnessStorage(sdk_async, kb.uuid)
 
 
 async def test_conversation_resumes_from_nucliadb(
@@ -120,7 +114,9 @@ async def test_memories_roundtrip(storage: NucliaDBHarnessStorage) -> None:
         "odd scope / spaces",
     }
 
-    other_namespace = NucliaDBHarnessStorage(storage.db, namespace="other")
+    other_namespace = NucliaDBHarnessStorage(
+        storage.client, storage.kbid, namespace="other"
+    )
     assert await other_namespace.list_memories() == []
 
     await storage.forget(likes.id, scope="user_project")
