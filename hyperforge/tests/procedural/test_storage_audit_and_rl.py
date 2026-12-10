@@ -167,32 +167,16 @@ def _init_sqlite_tables(conn: sa.Connection) -> None:
             description TEXT,
             title TEXT,
             instructions TEXT,
-            PRIMARY KEY (account, agent_id)
-        );
-        CREATE TABLE harness_agent_configurations (
-            account TEXT NOT NULL,
-            agent_id TEXT NOT NULL,
-            config_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            description TEXT,
-            parameters TEXT,
-            required TEXT,
-            rules TEXT,
             execution_mode TEXT NOT NULL DEFAULT 'loop',
             harness_config TEXT NOT NULL DEFAULT '{}',
             code TEXT,
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            modified TIMESTAMP,
-            is_deleted BOOLEAN NOT NULL DEFAULT 0,
-            deleted_by TEXT,
-            deleted_at TIMESTAMP,
-            PRIMARY KEY (account, agent_id, config_id)
+            mcp TEXT,
+            PRIMARY KEY (account, agent_id)
         );
-        CREATE TABLE agent_configuration_toolkits (
+        CREATE TABLE agent_toolkits (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            config_id TEXT NOT NULL,
             namespace TEXT NOT NULL,
             toolkit TEXT NOT NULL,
             title TEXT,
@@ -432,12 +416,6 @@ async def test_procedural_graph_versioning_lineage_diff_and_rollback(backend: st
                 text(
                     "INSERT INTO harness_agents (account, agent_id, rules, memory) "
                     "VALUES ('acc', 'ag', '{\"rules\": []}', '{}')"
-                )
-            )
-            conn.execute(
-                text(
-                    "INSERT INTO harness_agent_configurations (account, agent_id, config_id, name) "
-                    "VALUES ('acc', 'ag', 'default', 'Default')"
                 )
             )
         db = _SQLiteAsyncDatabase(engine)
@@ -883,7 +861,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
     ) as client:
         # 1) Initialize skeleton via PUT
         put_resp = await client.put(
-            "/api/v2/agent/ag1/configurations/default/procedural-graph",
+            "/api/v2/agent/ag1/procedural-graph",
             headers=headers,
             json={
                 "skeleton": True,
@@ -900,7 +878,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
         # 2) Apply GraphEdits via POST .../edits
         edit_resp = await client.post(
-            "/api/v2/agent/ag1/configurations/default/procedural-graph/edits",
+            "/api/v2/agent/ag1/procedural-graph/edits",
             headers=headers,
             json={
                 "edits": {
@@ -928,15 +906,19 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
         # 3) Inspect diff via GET .../diff
         diff_resp = await client.get(
-            f"/api/v2/agent/ag1/configurations/default/procedural-graph/versions/{v2_id}/diff",
+            f"/api/v2/agent/ag1/procedural-graph/versions/{v2_id}/diff",
             headers=headers,
         )
         assert diff_resp.status_code == 200
         assert [n["id"] for n in diff_resp.json()["added_nodes"]] == ["lookup"]
 
-        # 4) Verify AgentManager.get_agent_config() automatically wires active ProceduralGraph + description!
-        runtime_cfg = await manager.get_agent_config("acc", "ag1", config_id="default")
-        assert runtime_cfg.description == "Default agent configuration"
+        # Saving execution settings leaves the active procedural graph in use.
+        config_resp = await client.put(
+            "/api/v2/agent/ag1/config", headers=headers, json={"model": "chatgpt-4.1"}
+        )
+        assert config_resp.status_code == 200
+        runtime_cfg = await manager.get_agent_config("acc", "ag1")
+        assert runtime_cfg.description is None
         assert runtime_cfg.procedural_guidance is not None
         assert runtime_cfg.procedural_guidance.hops == 2
         assert runtime_cfg.procedural_guidance.window == 4
@@ -1027,7 +1009,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         )
 
         rew_resp = await client.post(
-            f"/api/v2/agent/ag1/configurations/default/audit/episodes/{ep_id}/reward",
+            f"/api/v2/agent/ag1/audit/episodes/{ep_id}/reward",
             headers=headers,
             json={"reward": 0.9, "source": "human_label", "step_rewards": {"0": 0.05}},
         )
@@ -1035,7 +1017,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         assert rew_resp.json()["episode"]["reward"] == 0.9
 
         metrics_resp = await client.get(
-            "/api/v2/agent/ag1/configurations/default/audit/edge-metrics",
+            "/api/v2/agent/ag1/audit/edge-metrics",
             headers=headers,
         )
         assert metrics_resp.status_code == 200
@@ -1043,7 +1025,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         assert metrics_resp.json()[0]["mean_episode_reward"] == 0.9
 
         export_resp = await client.get(
-            "/api/v2/agent/ag1/configurations/default/audit/export",
+            "/api/v2/agent/ag1/audit/export",
             headers=headers,
         )
         assert export_resp.status_code == 200
@@ -1090,7 +1072,7 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
 
         # 7) Rollback via REST API to v1
         rb_resp = await client.post(
-            f"/api/v2/agent/ag1/configurations/default/procedural-graph/versions/{v1_id}/rollback",
+            f"/api/v2/agent/ag1/procedural-graph/versions/{v1_id}/rollback",
             headers=headers,
             json={"comment": "Revert to skeleton"},
         )

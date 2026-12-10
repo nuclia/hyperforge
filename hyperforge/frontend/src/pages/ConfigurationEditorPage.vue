@@ -46,53 +46,10 @@
         </button>
       </div>
 
-      <div class="sidebar-section configurations-section">
-        <button
-          v-if="configurationStore.activeAgent?.flatConfig"
-          class="agent-meta-btn"
-          :class="{ active: activeTab !== 'agent' }"
-          @click="selectConfiguration('default')"
-        >
+      <div class="sidebar-section">
+        <button class="agent-meta-btn" :class="{ active: activeTab !== 'agent' }" @click="activeTab = 'overview'">
           Harness Settings
         </button>
-        <template v-else>
-        <div class="section-header">
-          <span class="section-label">Configurations</span>
-          <button class="mini-btn" @click="showNewConfigurationModal = true">+ Configuration</button>
-        </div>
-
-        <div class="configuration-list">
-          <div
-            v-for="wfId in configurationStore.configurationIds"
-            :key="wfId"
-            class="configuration-item"
-            :class="{ active: wfId === configurationStore.activeConfigurationId && activeTab !== 'agent' }"
-            @click="selectConfiguration(wfId)"
-          >
-            <div class="wf-item-top">
-              <span class="wf-name">{{ configurationStore.activeAgent?.configurations[wfId]?.name || wfId }}</span>
-              <span
-                class="mode-pill"
-                :class="configurationStore.activeAgent?.configurations[wfId]?.execution_mode === 'code' ? 'mode-code' : 'mode-loop'"
-              >
-                {{ configurationStore.activeAgent?.configurations[wfId]?.execution_mode || 'loop' }}
-              </span>
-            </div>
-            <div class="wf-item-sub">
-              <code>{{ wfId }}</code>
-              <span>{{ (configurationStore.activeAgent?.configurations[wfId]?.toolkits ?? []).length }} toolkits</span>
-              <button
-                v-if="wfId !== 'default'"
-                class="wf-del-btn"
-                title="Delete configuration"
-                @click.stop="onDeleteConfiguration(wfId)"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        </div>
-        </template>
       </div>
     </aside>
 
@@ -108,8 +65,8 @@
             <code class="id-badge">{{ configurationStore.activeAgentId }}</code>
           </template>
           <template v-else-if="wf">
-            <h2 class="topbar-title">{{ configurationStore.activeAgent?.flatConfig ? 'Harness Settings' : wf.name || configurationStore.activeConfigurationId }}</h2>
-            <code class="id-badge">{{ configurationStore.activeAgent?.flatConfig ? configurationStore.activeAgentId : configurationStore.activeConfigurationId }}</code>
+            <h2 class="topbar-title">Harness Settings</h2>
+            <code class="id-badge">{{ configurationStore.activeAgentId }}</code>
             <span
               class="mode-pill"
               :class="wf.execution_mode === 'code' ? 'mode-code' : 'mode-loop'"
@@ -132,7 +89,7 @@
             :disabled="configurationStore.saving || configurationStore.resolvedMode === 'interaction_only'"
             @click="onSave"
           >
-            {{ configurationStore.saving ? 'Saving…' : configurationStore.activeAgent?.flatConfig ? 'Save Agent' : 'Save Configuration' }}
+            {{ configurationStore.saving ? 'Saving…' : 'Save Agent' }}
           </button>
         </div>
       </header>
@@ -184,28 +141,16 @@
               </div>
             </div>
 
-            <div v-if="!configurationStore.activeAgent.flatConfig" class="field">
-              <label class="label">Default System Instructions</label>
-              <span class="desc">Fallback system prompt inherited by configurations without an explicit system_prompt.</span>
-              <textarea
-                class="input textarea"
-                rows="5"
-                :value="configurationStore.activeAgent.instructions ?? ''"
-                placeholder="You are a domain specialist assistant…"
-                @input="configurationStore.updateAgentMeta(configurationStore.activeAgentId, { instructions: ($event.target as HTMLTextAreaElement).value })"
-              />
-            </div>
           </section>
 
           <section class="studio-card">
             <h3 class="card-title">Agent-Wide Rules</h3>
-            <span v-if="!configurationStore.activeAgent.flatConfig" class="desc">Applied across configurations when configuration-specific rules are empty.</span>
             <ArrayStringField
               :model-value="normalizeRuleStrings(configurationStore.activeAgent.rules?.rules ?? [])"
               @update:model-value="(vals) => configurationStore.updateAgentMeta(configurationStore.activeAgentId, { rules: vals.map((prompt) => ({ prompt })) })"
             />
           </section>
-          <section v-if="configurationStore.activeAgent.flatConfig" class="studio-card">
+          <section class="studio-card">
             <h3 class="card-title">MCP Export</h3>
             <label class="inline-check">
               <input
@@ -215,11 +160,11 @@
               />
               Expose this agent as an MCP tool
             </label>
-            <label v-if="configurationStore.activeAgent.mcpExportEnabled && configurationStore.activeAgent.flatConfig.mcp" class="field">
+            <label v-if="configurationStore.activeAgent.mcpExportEnabled && configurationStore.activeAgent.mcp" class="field">
               <span class="label">Tool Name</span>
               <input
                 class="input"
-                :value="configurationStore.activeAgent.flatConfig.mcp.tool_name"
+                :value="configurationStore.activeAgent.mcp.tool_name"
                 @input="configurationStore.updateMcpToolName(($event.target as HTMLInputElement).value)"
               />
             </label>
@@ -255,23 +200,6 @@
             </div>
 
             <div class="grid-3">
-              <div v-if="!configurationStore.activeAgent?.flatConfig" class="field">
-                <label class="label">Configuration Name</label>
-                <input
-                  class="input"
-                  :value="wf.name"
-                  @input="configurationStore.updateActiveConfiguration({ name: ($event.target as HTMLInputElement).value })"
-                />
-              </div>
-              <div v-if="!configurationStore.activeAgent?.flatConfig" class="field">
-                <label class="label">Description (MCP / A2A Skill)</label>
-                <input
-                  class="input"
-                  :value="wf.description ?? ''"
-                  placeholder="Describe when callers should invoke this configuration"
-                  @input="configurationStore.updateActiveConfiguration({ description: ($event.target as HTMLInputElement).value })"
-                />
-              </div>
               <div class="field">
                 <label class="label">
                   Primary LLM Model
@@ -290,7 +218,7 @@
               </div>
             </div>
 
-            <div v-if="wf.execution_mode === 'loop' || configurationStore.activeAgent?.flatConfig" class="field">
+            <div class="field">
               <label class="label">System Prompt</label>
               <textarea
                 class="input textarea"
@@ -615,59 +543,6 @@ output({
           </section>
         </div>
 
-        <!-- TAB 4: RULES & MCP SCHEMA -->
-        <div v-else-if="activeTab === 'rules' && wf" class="card-stack">
-          <section class="studio-card">
-            <h3 class="card-title">Configuration Generation Rules</h3>
-            <span class="desc">Injected into synthesis and Harness execution context for this configuration.</span>
-            <ArrayStringField
-              :model-value="normalizeRuleStrings(wf.rules?.rules ?? [])"
-              @update:model-value="(vals) => configurationStore.updateActiveConfiguration({ rules: { rules: vals.map((prompt) => ({ prompt })) } })"
-            />
-          </section>
-
-          <section class="studio-card">
-            <h3 class="card-title">Configuration Input Parameters (MCP Tool Schema)</h3>
-            <span class="desc">
-              JSON Schema properties exposed when this configuration is called as an MCP tool or parameterized request.
-            </span>
-            <div class="field">
-              <label class="label">Parameters Object (JSON)</label>
-              <textarea
-                class="input textarea mono"
-                rows="8"
-                :value="JSON.stringify(wf.parameters ?? { query: { type: 'string', description: 'User question' } }, null, 2)"
-                @blur="onParametersBlur(($event.target as HTMLTextAreaElement).value)"
-              />
-            </div>
-            <div class="field">
-              <label class="label">Required Parameter Names</label>
-              <ArrayStringField
-                :model-value="wf.required ?? []"
-                @update:model-value="(vals) => configurationStore.updateActiveConfiguration({ required: vals })"
-              />
-            </div>
-          </section>
-        </div>
-
-        <!-- TAB 5: RAW JSON -->
-        <div v-else-if="activeTab === 'json' && wf" class="card-stack">
-          <section class="studio-card">
-            <div class="card-header-row">
-              <div>
-                <h3 class="card-title">Raw Configuration Configuration JSON</h3>
-                <span class="desc">Inspect or paste a complete v2 <code>ConfigurationConfig</code> JSON object.</span>
-              </div>
-              <button class="btn-secondary" @click="applyRawConfigurationJson">Apply JSON</button>
-            </div>
-            <textarea
-              v-model="rawJsonDraft"
-              class="input textarea mono"
-              rows="22"
-              spellcheck="false"
-            />
-          </section>
-        </div>
       </div>
     </main>
 
@@ -694,32 +569,6 @@ output({
         <div class="modal-actions">
           <button class="btn-secondary" @click="showNewAgentModal = false">Cancel</button>
           <button class="btn-primary" :disabled="!newAgentId.trim()" @click="onCreateAgent">Create</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- New Configuration Modal -->
-    <div v-if="showNewConfigurationModal" class="modal-backdrop" @click.self="showNewConfigurationModal = false">
-      <div class="modal-card">
-        <h3 class="modal-title">Create Configuration</h3>
-        <div class="field">
-          <label class="label">Configuration ID</label>
-          <input v-model="newWfId" class="input" placeholder="deep_research" />
-        </div>
-        <div class="field">
-          <label class="label">Display Name</label>
-          <input v-model="newWfName" class="input" placeholder="Deep Research" />
-        </div>
-        <div class="field">
-          <label class="label">Execution Mode</label>
-          <select v-model="newWfMode" class="input">
-            <option value="loop">Agentic Tool Loop (loop)</option>
-            <option value="code">Deterministic Python Code Mode (code)</option>
-          </select>
-        </div>
-        <div class="modal-actions">
-          <button class="btn-secondary" @click="showNewConfigurationModal = false">Cancel</button>
-          <button class="btn-primary" :disabled="!newWfId.trim()" @click="onCreateConfiguration">Create</button>
         </div>
       </div>
     </div>
@@ -800,7 +649,7 @@ import type {
 import ArrayStringField from '@/components/sidebar/ArrayStringField.vue'
 import ToolkitEditPanel from '@/components/toolkits/ToolkitEditPanel.vue'
 
-type StudioTab = 'overview' | 'toolkits' | 'skills' | 'rules' | 'json' | 'agent'
+type StudioTab = 'overview' | 'toolkits' | 'skills' | 'agent'
 
 const configurationStore = useConfigurationStore()
 const schemaStore = useSchemaStore()
@@ -809,15 +658,13 @@ const activeTab = ref<StudioTab>('overview')
 const agentIdInput = ref(configurationStore.activeAgentId || 'default')
 const statusBanner = ref<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
-const wf = computed(() => configurationStore.activeConfiguration)
+const wf = computed(() => configurationStore.activeAgent)
 
 watch(
   () => configurationStore.activeAgentId,
   (id) => {
     if (id) agentIdInput.value = id
-    if (configurationStore.activeAgent?.flatConfig && ['rules', 'json'].includes(activeTab.value)) {
-      activeTab.value = 'overview'
-    }
+
   },
   { immediate: true },
 )
@@ -832,16 +679,8 @@ const WORKFLOW_TABS = computed(() => [
       (configurationStore.activeAgent?.skills.length ?? 0) +
       (configurationStore.activeAgent?.prompts.length ?? 0),
   },
-  ...(configurationStore.activeAgent?.flatConfig ? [] : [
-    { id: 'rules' as const, label: 'Rules & MCP Schema' },
-    { id: 'json' as const, label: 'Raw JSON' },
-  ]),
-])
 
-function selectConfiguration(wfId: string) {
-  configurationStore.setActiveConfiguration(wfId)
-  if (activeTab.value === 'agent') activeTab.value = 'overview'
-}
+])
 
 async function switchRestAgent() {
   const id = agentIdInput.value.trim()
@@ -881,41 +720,6 @@ function updateLimit(key: keyof UsageLimits, raw: string) {
 
 function normalizeRuleStrings(rules: Array<Rule | string>): string[] {
   return rules.map((r) => (typeof r === 'string' ? r : r.prompt))
-}
-
-function onParametersBlur(raw: string) {
-  try {
-    const parsed = JSON.parse(raw)
-    configurationStore.updateActiveConfiguration({ parameters: parsed })
-  } catch {
-    statusBanner.value = { kind: 'err', text: 'Invalid JSON in Parameters schema.' }
-  }
-}
-
-// ── Raw JSON sync ─────────────────────────────────────────────────────────
-
-const rawJsonDraft = ref('')
-watch(
-  [wf, activeTab],
-  () => {
-    if (activeTab.value === 'json' && wf.value) {
-      rawJsonDraft.value = JSON.stringify(wf.value, null, 2)
-    }
-  },
-  { immediate: true },
-)
-
-function applyRawConfigurationJson() {
-  try {
-    const parsed = JSON.parse(rawJsonDraft.value)
-    configurationStore.updateActiveConfiguration(parsed)
-    statusBanner.value = { kind: 'ok', text: 'Applied raw JSON to active configuration (click Save Configuration to persist).' }
-  } catch (e: unknown) {
-    statusBanner.value = {
-      kind: 'err',
-      text: `Invalid JSON: ${e instanceof Error ? e.message : String(e)}`,
-    }
-  }
 }
 
 // ── Code Mode Editor & Validation ─────────────────────────────────────────
@@ -1146,30 +950,6 @@ function onCreateAgent() {
   newAgentId.value = ''
   newAgentTitle.value = ''
   showNewAgentModal.value = false
-}
-
-const showNewConfigurationModal = ref(false)
-const newWfId = ref('')
-const newWfName = ref('')
-const newWfMode = ref<ExecutionMode>('loop')
-
-async function onCreateConfiguration() {
-  try {
-    await configurationStore.addConfiguration(newWfId.value, newWfName.value, newWfMode.value)
-    newWfId.value = ''
-    newWfName.value = ''
-    showNewConfigurationModal.value = false
-  } catch (e: unknown) {
-    statusBanner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
-  }
-}
-
-async function onDeleteConfiguration(wfId: string) {
-  try {
-    await configurationStore.removeConfiguration(wfId)
-  } catch (e: unknown) {
-    statusBanner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
-  }
 }
 
 // ── Skill & Prompt Modals ─────────────────────────────────────────────────

@@ -31,7 +31,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from hyperforge.agent_configurations import (
-    AgentConfiguration,
     default_configuration_parameters,
 )
 from hyperforge.api import logger
@@ -51,10 +50,10 @@ from hyperforge.api.settings import Settings as ApiSettings
 from hyperforge.api.v2.interaction import WebsocketReceiver, stream_response
 from hyperforge.api.v2.mcp_content import convert_arag_answer_to_content
 from hyperforge.db.agents import AgentManager
+from hyperforge.db.exceptions import NotFoundError
 from hyperforge.interaction import AnswerOperation, Provider
 from hyperforge.prompts import PromptConfig
 from hyperforge.pubsub import UserToAgentInteraction
-from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.standalone.oauth import force_https_metadata, get_enabled_mcp_auth
 from hyperforge.standalone.settings import StandaloneSettings
 
@@ -71,38 +70,16 @@ SUPPORTED_OAUTH_CREDENTIAL_PROVIDERS = frozenset(
 )
 
 
-async def list_tools(configurations: list[AgentConfiguration]) -> list[Tool]:
-    return [
-        Tool(
-            name=configuration.name,
-            description=configuration.description,
-            inputSchema={
-                "type": "object",
-                "required": configuration.required,
-                "properties": (
-                    configuration.parameters
-                    if configuration.parameters is not None
-                    else default_configuration_parameters()
-                ),
-            },
-        )
-        for configuration in configurations
-    ]
-
-
-def get_standalone_mcp_tool(app: "MCPApplication", agent_id: str) -> Tool | None:
-    if not isinstance(app.mcp_settings, StandaloneSettings):
-        return None
-
-    agent = app._agents_cfg.get(agent_id)
-    if not isinstance(agent, StandaloneAgentConfig) or agent.mcp is None:
+async def get_mcp_tool(app: "MCPApplication", account: str, agent_id: str) -> Tool:
+    try:
+        export = await app.agent_manager.get_mcp_export(account, agent_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if export is None:
         raise HTTPException(status_code=404, detail="MCP is not enabled for this agent")
-    export = agent.mcp
     return Tool(
         name=export.tool_name,
-        description=export.description
-        if export.description is not None
-        else agent.description,
+        description=export.description,
         inputSchema=export.input_schema
         or {
             "type": "object",
@@ -122,26 +99,15 @@ async def call_tool(
     x_stf_account: str,
     agent_id: str,
     session: str,
-    configurations: list[AgentConfiguration],
+    exported_tool: Tool,
     name: str,
     arguments: dict[str, Any],
-    *,
-    exported_tool: Tool | None = None,
 ) -> Sequence[TextContent | ImageContent | EmbeddedResource]:
-    """Call a tool by name with arguments."""
-    if exported_tool is not None:
-        if name != exported_tool.name:
-            raise ResourceError(f"Unknown tool: {name}")
-        config_id = "default"
-        required = exported_tool.inputSchema.get("required", [])
-        description = exported_tool.description
-    else:
-        configuration = next((w for w in configurations if w.name == name), None)
-        if configuration is None:
-            raise ResourceError(f"Unknown tool: {name}")
-        config_id = configuration.id
-        required = configuration.required
-        description = configuration.description
+    """Run the agent through its exported MCP tool."""
+    if name != exported_tool.name:
+        raise ResourceError(f"Unknown tool: {name}")
+    required = exported_tool.inputSchema.get("required", [])
+    description = exported_tool.description
 
     for parameter in required:
         if parameter not in arguments:
@@ -173,7 +139,6 @@ async def call_tool(
         agent_id=agent_id,
         session=session,
         interaction=interaction,
-        config_id=config_id,
     ):
         if msg.operation == AnswerOperation.AGENT_REQUEST and msg.oauth:
             result = await mcp_session.elicit_url(
@@ -355,17 +320,8 @@ async def _create_mcp_server(
     runtime_settings = app.mcp_settings
 
     agent_manager: AgentManager = request.app.agent_manager
-    exported_tool = get_standalone_mcp_tool(app, agent_id)
-
-    async def load_hosted_configurations() -> list[AgentConfiguration]:
-        if exported_tool is not None:
-            return []
-        return await agent_manager.list_configurations(
-            account=account, agent_id=agent_id
-        )
-
-    configurations, agent_config, prompts = await asyncio.gather(
-        load_hosted_configurations(),
+    exported_tool, agent_config, prompts = await asyncio.gather(
+        get_mcp_tool(app, account, agent_id),
         agent_manager.get_agent_config_basic(account=account, agent_id=agent_id),
         agent_manager.get_prompts(account=account, agent_id=agent_id),
     )
@@ -377,9 +333,7 @@ async def _create_mcp_server(
 
     @mcp_server.list_tools()
     async def exported_tools() -> list[Tool]:
-        if exported_tool is not None:
-            return [exported_tool]
-        return await list_tools(configurations)
+        return [exported_tool]
 
     mcp_server.call_tool()(
         partial(
@@ -389,8 +343,7 @@ async def _create_mcp_server(
             account,
             agent_id,
             session,
-            configurations,
-            exported_tool=exported_tool,
+            exported_tool,
         )
     )
     mcp_server.list_prompts()(partial(list_prompts, prompts=prompts))
@@ -503,7 +456,8 @@ async def mcp_interaction_protected_resource_metadata(
     See https://datatracker.ietf.org/doc/html/rfc9728 for details on the OAuth-protected resource metadata format and discovery process.
     """
     app: "HTTPApplication" = request.app
-    get_standalone_mcp_tool(app, agent_id)
+    if isinstance(app.mcp_settings, StandaloneSettings):
+        await get_mcp_tool(app, "standalone", agent_id)
     mcp_url = request.url_for(
         "interaction_mcp_handler", agent_id=agent_id, session=session
     )
@@ -549,7 +503,7 @@ async def interaction_mcp_handler(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     app: HTTPApplication = request.app
-    get_standalone_mcp_tool(app, agent_id)
+    await get_mcp_tool(app, x_stf_account, agent_id)
     if request.method in {"GET", "DELETE"} and not request.headers.get(
         "mcp-session-id"
     ):

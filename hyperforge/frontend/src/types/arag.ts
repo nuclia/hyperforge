@@ -64,60 +64,31 @@ export interface PromptConfig {
   prompt_id?: string | null
 }
 
-export interface ConfigurationConfig {
-  name: string
+export interface AgentExecutionConfig {
+  title?: string | null
   description?: string | null
-  parameters?: Record<string, unknown> | null
-  required: string[]
   rules: Rules
   execution_mode: ExecutionMode
   model?: string | null
   system_prompt?: string | null
-  toolkits: ToolkitConfig[]
-  skills: HarnessSkill[]
   code?: string | null
   feedback_enabled?: boolean
   codemode_enabled?: boolean
   usage_limits?: UsageLimits
   procedural_guidance?: ProceduralGuidanceConfig | null
+  mcp?: { tool_name: string; description?: string | null; input_schema?: JsonSchema | null; auth?: Record<string, unknown> | null } | null
 }
 
-export interface ConfigurationData {
-  id: string
-  name: string
-  description?: string | null
-  parameters?: Record<string, unknown> | null
-  rules?: Rules | null
-  required: string[]
-  execution_mode: ExecutionMode
-  harness_config: Record<string, unknown>
-  code?: string | null
-}
-
-export interface AgentConfig {
-  title?: string | null
-  description?: string | null
-  instructions?: string | null
+export interface AgentConfig extends AgentExecutionConfig {
   drivers: DriverConfig[]
-  rules: Rules
-  configurations: Record<string, ConfigurationConfig>
-  prompts: PromptConfig[]
+  toolkits: ToolkitConfig[]
   skills: HarnessSkill[]
-  flatConfig?: FlatStandaloneAgentConfig
+  prompts: PromptConfig[]
   mcpExportEnabled?: boolean
 }
 
 export type StandaloneConfig = Record<string, AgentConfig>
-
-export interface FlatStandaloneAgentConfig
-  extends Pick<AgentConfig, 'title' | 'description' | 'drivers' | 'prompts' | 'rules' | 'skills'>,
-    Pick<ConfigurationConfig, 'execution_mode' | 'system_prompt' | 'toolkits' | 'feedback_enabled' | 'codemode_enabled' | 'usage_limits' | 'procedural_guidance'> {
-  model?: string
-  code?: string | null
-  mcp?: { tool_name: string; description?: string | null; input_schema?: JsonSchema | null; auth?: Record<string, unknown> | null } | null
-}
-
-export type StandaloneConfigFile = Record<string, FlatStandaloneAgentConfig>
+export type StandaloneConfigFile = Record<string, Omit<AgentConfig, 'mcpExportEnabled'>>
 
 // ── Schema registry (/api/v2/ui/schema & /api/v2/agent/{id}/schema) ───────
 
@@ -234,7 +205,6 @@ export interface ProceduralGraphVersion {
   id: string
   account: string
   agent_id: string
-  config_id: string
   version_number: number
   fingerprint: string
   parent_version_id?: string | null
@@ -254,7 +224,6 @@ export interface ProceduralGraphVersion {
 export interface ProceduralGraphBinding {
   account: string
   agent_id: string
-  config_id: string
   active_version_id?: string | null
   active_version?: ProceduralGraphVersion | null
   guidance_settings: GuidanceRuntimeSettings
@@ -281,7 +250,6 @@ export interface ProceduralEvolutionRun {
   id: string
   account: string
   agent_id: string
-  config_id: string
   mode: 'llm_refiner' | 'rl_offline' | 'hybrid'
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
   base_version_id?: string | null
@@ -359,7 +327,6 @@ export interface AuditEpisode {
   id: string
   account: string
   agent_id: string
-  config_id: string
   conversation_id: string
   turn_id: string
   execution_mode: ExecutionMode
@@ -438,7 +405,6 @@ export interface RuntimeInteractionSnapshot {
 export interface RuntimeSessionSnapshot {
   session_id: string
   agent_id: string
-  config_id: string
   user_info: Record<string, string>
   rules: Array<Rule | string>
   qa_history: Array<{ question: string; answer: string }>

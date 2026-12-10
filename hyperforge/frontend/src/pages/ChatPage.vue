@@ -14,16 +14,7 @@
           </option>
         </select>
 
-        <select
-          v-if="!configurationStore.activeAgent?.flatConfig"
-          class="pg-select"
-          :value="configurationStore.activeConfigurationId"
-          @change="onConfigurationChange(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="id in configurationStore.configurationIds" :key="id" :value="id">
-            {{ configurationStore.activeAgent?.configurations[id]?.name || id }} ({{ id }})
-          </option>
-        </select>
+
 
         <select v-model="chatStore.transportMode" class="pg-select">
           <option value="websocket">WebSocket (Interactive + Feedback)</option>
@@ -38,7 +29,7 @@
             class="sess-input"
             :value="chatStore.sessionId"
             title="Session ID (use non-'ephemeral' ID to persist Harness & runtime memory)"
-            @change="chatStore.setSessionId(($event.target as HTMLInputElement).value, configurationStore.activeAgentId, configurationStore.activeConfigurationId)"
+            @change="chatStore.setSessionId(($event.target as HTMLInputElement).value, configurationStore.activeAgentId)"
           />
           <button class="btn-xs" title="Generate new named session" @click="onNewSession">
             ↺ New
@@ -47,7 +38,7 @@
             class="btn-xs"
             :class="{ active: chatStore.sessionId === 'ephemeral' }"
             title="Switch to ephemeral session"
-            @click="chatStore.setSessionId('ephemeral', configurationStore.activeAgentId, configurationStore.activeConfigurationId)"
+            @click="chatStore.setSessionId('ephemeral', configurationStore.activeAgentId)"
           >
             ephemeral
           </button>
@@ -77,7 +68,7 @@
         <div ref="messagesEl" class="messages-scroll">
           <div v-if="chatStore.messages.length === 0" class="empty-chat">
             <div class="empty-icon">💬</div>
-            <p>Interact with <strong>{{ configurationStore.activeAgentId || 'default' }}</strong> / <code>{{ configurationStore.activeConfigurationId }}</code></p>
+            <p>Interact with <strong>{{ configurationStore.activeAgentId || 'default' }}</strong></p>
             <p class="empty-sub">
               Streams live reasoning, token chunks, tool steps, retrieved contexts, citations, feedback & OAuth over <code>/api/v2/</code>.
             </p>
@@ -467,16 +458,12 @@ const inspectedContexts = computed(
 
 function onAgentChange(agentId: string) {
   configurationStore.setActiveAgent(agentId)
-  chatStore.newSession(configurationStore.activeAgentId, configurationStore.activeConfigurationId)
+  chatStore.newSession(configurationStore.activeAgentId)
 }
 
-function onConfigurationChange(configurationId: string) {
-  configurationStore.setActiveConfiguration(configurationId)
-  chatStore.newSession(configurationStore.activeAgentId, configurationStore.activeConfigurationId)
-}
 
 function onNewSession() {
-  chatStore.newSession(configurationStore.activeAgentId, configurationStore.activeConfigurationId)
+  chatStore.newSession(configurationStore.activeAgentId)
 }
 
 async function onSend() {
@@ -486,7 +473,7 @@ async function onSend() {
   inputText.value = ''
   await nextTick()
   if (inputEl.value) inputEl.value.style.height = 'auto'
-  await chatStore.send(agentId, q, configurationStore.activeConfigurationId || 'default', {
+  await chatStore.send(agentId, q, {
     arguments: { ...requestArgs.value },
     headers: { ...requestHeaders.value },
   })

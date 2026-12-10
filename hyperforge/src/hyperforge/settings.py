@@ -1,7 +1,9 @@
 from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
-_REDIRECT_PATH = "/api/auth/agent/{agent_id}/configurations/{config_id}/session/{session_id}/oauth/{oauth_uuid}/callback"
+_REDIRECT_PATH = (
+    "/api/auth/agent/{agent_id}/session/{session_id}/oauth/{oauth_uuid}/callback"
+)
 _MCP_CALLBACK_PATH = "/api/auth/mcp/callback"
 
 

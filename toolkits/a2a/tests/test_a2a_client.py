@@ -230,7 +230,6 @@ def test_response_text_accumulator_reconciles_snapshots_and_ignores_status():
 
 def test_build_metadata_routes_authorization_outside_message_payload():
     tk = _make_toolkit(
-        remote_config_id="wf",
         valid_headers=["authorization", "x-trace-id"],
         extra_metadata={"custom": "1"},
     )
@@ -242,7 +241,7 @@ def test_build_metadata_routes_authorization_outside_message_payload():
     metadata = tk._build_metadata(headers, skill_id="ask")
     assert "account" not in metadata
     assert "agent_id" not in metadata
-    assert metadata["config_id"] == "wf"
+    assert "config_id" not in metadata
     assert metadata["skill_id"] == "ask"
     assert metadata["headers"] == {"x-trace-id": "trace-1"}
     assert tk._authorization(headers) == "Bearer token"
@@ -616,7 +615,6 @@ async def test_a2a_toolkit_executes_stream_steps_and_nested_feedback():
         A2AToolkitConfig(
             source="remote-a2a",
             namespace="sales_partner",
-            remote_config_id="sales-wf",
             valid_headers=["authorization", "x-trace"],
         ),
         runtime=ToolkitRuntime(
@@ -652,14 +650,14 @@ async def test_a2a_toolkit_executes_stream_steps_and_nested_feedback():
     assert emitted_steps[0]["title"] == "Remote lookup"
     assert len(feedback_calls) == 1
     assert feedback_calls[0]["data"]["a2a_feedback_id"] == "fb-1"
-    assert sent_requests[0].metadata["config_id"] == "sales-wf"
+    assert "config_id" not in sent_requests[0].metadata
     assert sent_requests[0].metadata["skill_id"] == "regional_sales"
     assert sent_requests[0].metadata["headers"]["x-trace"] == "t-9"
     assert sent_requests[1].message.parts[0].text == "EMEA"
 
 
 @pytest.mark.asyncio
-async def test_a2a_toolkit_infers_hyperforge_config_id_from_skill_id():
+async def test_a2a_toolkit_forwards_skill_id_without_configuration_selector():
     from types import SimpleNamespace
 
     from hyperforge.harness_sdk import ToolCallContext, ToolkitRuntime
@@ -719,6 +717,6 @@ async def test_a2a_toolkit_infers_hyperforge_config_id_from_skill_id():
         {"question": "Check Q3 invoices", "arguments": {"quarter": "Q3"}},
     )
     assert out.contexts[0]["summary"] == "Audit passed"
-    assert sent_requests[0].metadata["config_id"] == "billing_audit"
+    assert "config_id" not in sent_requests[0].metadata
     assert sent_requests[0].metadata["skill_id"] == "finance-agent:billing_audit"
     assert sent_requests[0].metadata["arguments"]["quarter"] == "Q3"

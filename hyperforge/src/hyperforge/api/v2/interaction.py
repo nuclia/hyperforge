@@ -178,13 +178,12 @@ async def stream_response(
     agent_id: str,
     session: str,
     interaction: InteractionRequest,
-    config_id: str = "default",
 ) -> AsyncIterator[AragAnswer]:
     settings = app.settings
     agent_manager: AgentManager = app.agent_manager
 
     try:
-        await agent_manager.ensure_configuration_active(account, agent_id, config_id)
+        await agent_manager.ensure_agent_exists(account, agent_id)
     except exceptions.NotFoundError as exc:
         yield AragAnswer(
             exception=ARAGException(detail=str(exc)),
@@ -198,7 +197,7 @@ async def stream_response(
         agent_id=agent_id,
         session=session,
         question=question_id,
-        config_id=config_id,
+        config_id="default",
     )
 
     request = StartInteraction(
@@ -210,7 +209,6 @@ async def stream_response(
         headers=interaction.headers,
         arguments=interaction.arguments,
         chat_history=interaction.chat_history,
-        config_id=config_id,
         streaming=interaction.streaming,
     )
 
@@ -312,7 +310,6 @@ async def websocket_endpoint(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     keep_open: bool = False,
-    config_id: str = "default",
     create_session_if_not_exists: Annotated[bool, Query()] = True,
 ):
     await websocket.accept()
@@ -321,11 +318,9 @@ async def websocket_endpoint(
 
     agent_manager: AgentManager = websocket.app.agent_manager
     try:
-        await agent_manager.ensure_configuration_active(
-            x_stf_account, agent_id, config_id
-        )
+        await agent_manager.ensure_agent_exists(x_stf_account, agent_id)
         if session != "ephemeral" and await agent_has_nucliadb_memory(
-            agent_manager, x_stf_account, agent_id, config_id
+            agent_manager, x_stf_account, agent_id
         ):
             ndb: NucliaDBAsync = websocket.app.arag_reader
             session, error_message = await ensure_session_exists(
@@ -369,7 +364,6 @@ async def websocket_endpoint(
             agent_id,
             session,
             interaction,
-            config_id=config_id,
         ):
             try:
                 await websocket.send_text(msg.model_dump_json())
@@ -398,7 +392,6 @@ async def interaction(
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-    config_id: str = "default",
 ):
     async def responder():
         async for msg in stream_response(
@@ -408,7 +401,6 @@ async def interaction(
             agent_id,
             session,
             item,
-            config_id=config_id,
         ):
             yield msg.model_dump_json() + "\n"
 

@@ -157,16 +157,10 @@ function usagesForDriver(agentId: string, identifier: string): string[] {
   const agent = configurationStore.config[agentId]
   if (!agent) return []
   const refs: string[] = []
-  const toolkitsByRun = agent.flatConfig
-    ? [[agentId, agent.flatConfig.toolkits] as const]
-    : Object.entries(agent.configurations).map(([id, config]) => [id, config.toolkits] as const)
-  for (const [id, toolkits] of toolkitsByRun) {
-    for (const tk of toolkits) {
-      const src = tk.source
-      const srcs = Array.isArray(tk.sources) ? tk.sources : []
-      if (src === identifier || srcs.includes(identifier)) {
-        refs.push(`${id}/${tk.namespace || tk.toolkit}`)
-      }
+  for (const toolkit of agent.toolkits) {
+    const sources = Array.isArray(toolkit.sources) ? toolkit.sources : []
+    if (toolkit.source === identifier || sources.includes(identifier)) {
+      refs.push(toolkit.namespace || toolkit.toolkit)
     }
   }
   return refs

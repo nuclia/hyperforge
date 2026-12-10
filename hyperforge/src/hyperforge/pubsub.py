@@ -27,7 +27,6 @@ class StartInteraction(BaseModel):
         default=None,
         description="Client-managed chat history. When set (even to an empty list), overrides any server-side session history for agents that use previous Q&A context. Omit the field entirely to use server-side session history.",
     )
-    config_id: str = "default"
     streaming: bool = False
     op: Literal["start"] = "start"
 

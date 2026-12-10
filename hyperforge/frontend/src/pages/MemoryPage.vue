@@ -10,13 +10,7 @@
         >
           <option v-for="id in configurationStore.agentIds" :key="id" :value="id">{{ id }}</option>
         </select>
-        <select
-          class="select-sm"
-          :value="configurationStore.activeConfigurationId"
-          @change="configurationStore.setActiveConfiguration(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="id in configurationStore.configurationIds" :key="id" :value="id">{{ id }}</option>
-        </select>
+
       </div>
       <div class="header-right">
         <button class="btn-secondary" :disabled="loading" @click="refreshAll">
@@ -62,7 +56,7 @@
             <code>{{ sess.session_id }}</code>
             <span class="pill">{{ sess.interactions.length }} turns</span>
           </div>
-          <div class="sub-line">configuration: {{ sess.config_id }} · Q&A: {{ sess.qa_history.length }}</div>
+          <div class="sub-line">Q&A: {{ sess.qa_history.length }}</div>
         </div>
       </aside>
 
@@ -342,7 +336,6 @@ const activeTrajectory = computed(
 
 async function refreshAll() {
   const agentId = configurationStore.activeAgentId
-  const wfId = configurationStore.activeConfigurationId
   if (!agentId) return
   loading.value = true
   banner.value = null
@@ -354,7 +347,7 @@ async function refreshAll() {
         scope: memScopeFilter.value.trim() || undefined,
         query: memQueryFilter.value.trim() || undefined,
       }).catch(() => []),
-      listAuditEpisodes(agentId, wfId, {
+      listAuditEpisodes(agentId, {
         outcome_status: auditOutcomeFilter.value || undefined,
       }).catch(() => []),
     ])
@@ -427,7 +420,6 @@ async function loadAudit() {
   if (!configurationStore.activeAgentId) return
   auditEpisodes.value = await listAuditEpisodes(
     configurationStore.activeAgentId,
-    configurationStore.activeConfigurationId,
     { outcome_status: auditOutcomeFilter.value || undefined },
   )
 }
@@ -437,7 +429,6 @@ async function onAttachReward(episodeId: string) {
   try {
     const updated = await attachEpisodeReward(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
       episodeId,
       rewardInput.value,
     )
@@ -454,13 +445,12 @@ async function downloadRlJsonl() {
   try {
     const jsonl = await exportRlTransitionsJsonl(
       configurationStore.activeAgentId,
-      configurationStore.activeConfigurationId,
     )
     const blob = new Blob([jsonl], { type: 'application/x-ndjson' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `rl-transitions-${configurationStore.activeAgentId}-${configurationStore.activeConfigurationId}.jsonl`
+    a.download = `rl-transitions-${configurationStore.activeAgentId}.jsonl`
     a.click()
     URL.revokeObjectURL(url)
   } catch (e: unknown) {
@@ -473,7 +463,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [configurationStore.activeAgentId, configurationStore.activeConfigurationId],
+  () => [configurationStore.activeAgentId],
   () => {
     selectedSessionId.value = null
     selectedConvId.value = null

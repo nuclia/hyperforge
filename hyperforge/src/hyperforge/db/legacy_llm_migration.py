@@ -113,6 +113,7 @@ def migrate_legacy_llm_fields(conn: Connection) -> int:
         if not inspector.has_table(table) or table in {
             "agent_workflow_toolkits",
             "agent_configuration_toolkits",
+            "agent_toolkits",
         }:
             continue
         last_id = "00000000-0000-0000-0000-000000000000"

@@ -153,12 +153,14 @@ class StaticAgentManager:
             ).decode()
         self._oauth_credentials.update(encrypted_credentials)
 
-    async def ensure_configuration_active(
-        self, account: str, agent_id: str, config_id: str
-    ) -> None:
+    async def ensure_agent_exists(self, account: str, agent_id: str) -> None:
         self._get_agent(agent_id)
-        if config_id != "default":
-            raise exceptions.NotFoundError("Agent configuration not found")
+
+    async def get_mcp_export(self, account: str, agent_id: str):
+        agent = self._get_agent(agent_id)
+        if agent.mcp is not None and agent.mcp.description is None:
+            return agent.mcp.model_copy(update={"description": agent.description})
+        return agent.mcp
 
     async def get_driver(self, account: str, agent_id: str, driver: str) -> Any:
         agent_config = self._get_agent(agent_id)
@@ -173,10 +175,7 @@ class StaticAgentManager:
         agent_config = self._get_agent(agent_id)
         return list(agent_config.drivers)
 
-    async def get_toolkits(
-        self, account: str, agent_id: str, config_id: str = "default"
-    ) -> List[ToolkitConfig]:
-        await self.ensure_configuration_active(account, agent_id, config_id)
+    async def get_toolkits(self, account: str, agent_id: str) -> List[ToolkitConfig]:
         return list(self._get_agent(agent_id).toolkits)
 
     async def get_skills(self, account: str, agent_id: str) -> List[AgentSkill]:
@@ -203,14 +202,12 @@ class StaticAgentManager:
         agent_id: str,
         internal_nucliadb_url: str | None = None,
         default_memory: bool = False,
-        config_id: str = "default",
     ) -> HarnessAgentConfig:
-        await self.ensure_configuration_active(account, agent_id, config_id)
         built = self._get_agent(agent_id).to_harness_config()
         active = await self.procedural_store.get_active_guidance_config(
-            account, agent_id, config_id
+            account, agent_id, "default"
         ) or await self.procedural_store.get_active_guidance_config(
-            "standalone", agent_id, config_id
+            "standalone", agent_id, "default"
         )
         if active is not None:
             pg_ver, pg_cfg = active

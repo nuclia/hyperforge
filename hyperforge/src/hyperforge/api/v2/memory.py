@@ -67,7 +67,6 @@ class RuntimeInteractionSnapshot(BaseModel):
 class RuntimeSessionSnapshot(BaseModel):
     session_id: str
     agent_id: str
-    config_id: str
     user_info: dict[str, str] = Field(default_factory=dict)
     rules: list[Any] = Field(default_factory=list)
     qa_history: list[dict[str, str]] = Field(default_factory=list)
@@ -117,7 +116,7 @@ async def _ensure_agent(request: Request, account: str, agent_id: str) -> None:
 
 
 @router.post(
-    "/api/v2/configurations/validate-code",
+    "/api/v2/agents/validate-code",
     status_code=200,
     description="Validate Code Mode Python agent code with RestrictedPython and AST analysis",
     tags=["Agent Configurations"],
@@ -340,7 +339,6 @@ async def list_runtime_sessions(
             RuntimeSessionSnapshot(
                 session_id=str(session_id),
                 agent_id=session_mem.agent_id,
-                config_id=session_mem.config_id,
                 user_info=dict(session_mem.user_info),
                 rules=[
                     r.model_dump(mode="json") if hasattr(r, "model_dump") else r

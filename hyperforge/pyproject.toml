@@ -94,7 +94,6 @@ hyperforge-server = "hyperforge.server:run.run"
 hyperforge-a2a-grpc = "hyperforge.a2a.run:run"
 hyperforge-sandbox = "hyperforge.server:sandbox.run"
 hyperforge-extract-openapi = "hyperforge.api.commands:extract_openapi"
-hyperforge-configurations-cleanup-cronjob = "hyperforge.db.configuration_cleanup:run"
 hyperforge-standalone = "hyperforge.standalone:run.run"
 
 [tool.ruff]

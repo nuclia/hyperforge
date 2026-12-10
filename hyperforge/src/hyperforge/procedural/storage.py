@@ -84,7 +84,7 @@ class ProceduralGraphVersion(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     account: str
     agent_id: str
-    config_id: str
+    config_id: str = Field(default="default", exclude=True)
     version_number: int = Field(ge=1)
     fingerprint: str
     parent_version_id: str | None = None
@@ -108,7 +108,7 @@ class ProceduralGraphBinding(BaseModel):
 
     account: str
     agent_id: str
-    config_id: str
+    config_id: str = Field(default="default", exclude=True)
     active_version_id: str | None = None
     active_version: ProceduralGraphVersion | None = None
     guidance_settings: GuidanceRuntimeSettings = Field(
@@ -127,7 +127,7 @@ class ProceduralEvolutionRun(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     account: str
     agent_id: str
-    config_id: str
+    config_id: str = Field(default="default", exclude=True)
     base_version_id: str
     retained_version_id: str | None = None
     status: EvolutionRunStatus = "pending"
