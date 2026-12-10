@@ -15,6 +15,7 @@
         </select>
 
         <select
+          v-if="!workflowStore.activeAgent?.flatConfig"
           class="pg-select"
           :value="workflowStore.activeWorkflowId"
           @change="onWorkflowChange(($event.target as HTMLSelectElement).value)"

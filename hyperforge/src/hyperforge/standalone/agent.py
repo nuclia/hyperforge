@@ -23,7 +23,7 @@ from hyperforge.llm_config import llm_defaults
 from hyperforge.models import MemoryConfig, Rules
 from hyperforge.procedural import GuidanceRuntimeSettings, InMemoryProceduralGraphStore
 from hyperforge.prompts import PromptConfig
-from hyperforge.standalone.config import StandAloneAgentConfig
+from hyperforge.standalone.config import FlatAgentConfig, StandaloneAgentConfig
 from hyperforge.standalone.const import STANDALONE_ACCOUNT
 from hyperforge.workflows import HarnessAgentRecord, WorkflowData
 
@@ -31,9 +31,9 @@ _EPOCH = datetime.datetime.now()
 
 
 class StaticAgentManager:
-    _config: dict[str, StandAloneAgentConfig]
+    _config: dict[str, StandaloneAgentConfig]
 
-    def __init__(self, config: dict[str, StandAloneAgentConfig]) -> None:
+    def __init__(self, config: dict[str, StandaloneAgentConfig]) -> None:
         self._config = config
         self._oauth_fernet = Fernet(Fernet.generate_key())
         self._oauth_credentials: dict[tuple[str, str, str, str, str], str] = {}
@@ -65,7 +65,12 @@ class StaticAgentManager:
 
     async def sync_procedural_from_config(self) -> None:
         for agent_id, agent_cfg in self._config.items():
-            for wf_id, wf_cfg in agent_cfg.workflows.items():
+            runs = (
+                [("default", agent_cfg)]
+                if isinstance(agent_cfg, FlatAgentConfig)
+                else agent_cfg.workflows.items()
+            )
+            for wf_id, wf_cfg in runs:
                 if wf_cfg.procedural_guidance is not None:
                     existing = await self.procedural_store.get_binding(
                         STANDALONE_ACCOUNT, agent_id, wf_id
@@ -92,7 +97,7 @@ class StaticAgentManager:
     async def finalize(self) -> None:
         pass
 
-    def _get_agent(self, agent_id: str) -> StandAloneAgentConfig:
+    def _get_agent(self, agent_id: str) -> StandaloneAgentConfig:
         agent_config = self._config.get(agent_id)
         if not agent_config:
             raise exceptions.NotFoundError(f"Agent '{agent_id}' not found")
@@ -161,12 +166,23 @@ class StaticAgentManager:
         self, account: str, agent_id: str, workflow_id: str
     ) -> None:
         agent_config = self._get_agent(agent_id)
-        if workflow_id not in agent_config.workflows:
+        workflow_ids = (
+            ("default",)
+            if isinstance(agent_config, FlatAgentConfig)
+            else agent_config.workflows
+        )
+        if workflow_id not in workflow_ids:
             raise exceptions.NotFoundError("Workflow not found")
 
     def _build_harness_config(
-        self, agent_config: StandAloneAgentConfig, workflow_id: str = "default"
+        self, agent_config: StandaloneAgentConfig, workflow_id: str = "default"
     ) -> HarnessAgentConfig:
+        if isinstance(agent_config, FlatAgentConfig):
+            if workflow_id != "default":
+                raise exceptions.NotFoundError(
+                    f"Workflow '{workflow_id}' not found in agent"
+                )
+            return agent_config.to_harness_config()
         workflow = agent_config.workflows.get(workflow_id)
         if workflow is None:
             raise exceptions.NotFoundError(
@@ -223,6 +239,18 @@ class StaticAgentManager:
         self, account: str, agent_id: str, workflow_id: str
     ) -> WorkflowData:
         agent_config = self._get_agent(agent_id)
+        if isinstance(agent_config, FlatAgentConfig):
+            if workflow_id != "default":
+                raise exceptions.NotFoundError("Workflow not found")
+            return WorkflowData(
+                id="default",
+                name=agent_config.title or agent_id,
+                description=agent_config.description,
+                parameters=None,
+                rules=agent_config.rules,
+                execution_mode=agent_config.execution_mode,
+                workflow_code=agent_config.workflow_code,
+            )
         workflow = agent_config.workflows.get(workflow_id)
         if workflow is None:
             raise exceptions.NotFoundError("Workflow not found")
@@ -230,6 +258,8 @@ class StaticAgentManager:
 
     async def workflows_list(self, account: str, agent_id: str) -> List[WorkflowData]:
         agent_config = self._get_agent(agent_id)
+        if isinstance(agent_config, FlatAgentConfig):
+            return [await self.get_workflow(account, agent_id, "default")]
         return [
             workflow.as_workflow_data(workflow_id)
             for workflow_id, workflow in agent_config.workflows.items()
@@ -239,7 +269,8 @@ class StaticAgentManager:
         self, account: str, agent_id: str
     ) -> HarnessAgentRecord:
         agent_config = self._get_agent(agent_id)
-        default_workflow = agent_config.workflows.get("default")
+        is_flat = isinstance(agent_config, FlatAgentConfig)
+        default_workflow = None if is_flat else agent_config.workflows.get("default")
         description = agent_config.description or (
             default_workflow.description if default_workflow else None
         )
@@ -250,7 +281,9 @@ class StaticAgentManager:
             memory=None,
             description=description,
             title=title,
-            instructions=agent_config.instructions,
+            instructions=agent_config.system_prompt
+            if is_flat
+            else agent_config.instructions,
             created=_EPOCH,
             modified=_EPOCH,
         )

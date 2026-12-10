@@ -213,6 +213,15 @@ class MCPServerPool:
         if creating_task is not None:
             await asyncio.gather(creating_task, return_exceptions=True)
 
+    async def remove_agents(self, agent_ids: set[str]) -> None:
+        async with self._lock:
+            keys = [
+                key
+                for key in self._servers.keys() | self._creating.keys()
+                if key[3] in agent_ids
+            ]
+        await asyncio.gather(*(self.remove(key) for key in keys))
+
     async def shutdown(self) -> None:
         async with self._lock:
             if self._shutdown_task is None:

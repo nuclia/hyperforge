@@ -374,6 +374,85 @@ async def test_standalone_mcp_call_tool(standalone_http: str):
     assert "42" in full_text
 
 
+async def test_flat_agent_runs_as_one_opt_in_mcp_tool(load_agents, tmp_path):
+    code = (
+        "name = workflow_context['arguments'].get('name', 'local')\n"
+        "output({'answer': 'Hello ' + name, 'is_answered': True})"
+    )
+    agents = StandaloneConfig.validate_python(
+        {
+            "public": {
+                "execution_mode": "code",
+                "code": code,
+                "mcp": {
+                    "tool_name": "greet",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"name": {"type": "string"}},
+                        "required": ["name"],
+                    },
+                },
+            },
+            "private": {"execution_mode": "code", "code": code},
+        }
+    )
+    settings = StandaloneSettings(
+        agents_config=tmp_path / "agents.json",
+        ui_admin_password=SecretStr("local-admin"),
+    )
+    app = StandaloneApplication(agents, settings)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0))
+    server.config.load()
+    server.lifespan = server.config.lifespan_class(server.config)
+    await server.startup()
+    try:
+        port = server.servers[0].sockets[0].getsockname()[1]
+        base_url = f"http://127.0.0.1:{port}/api/v2/agent"
+        async with (
+            asyncio.timeout(10),
+            streamable_http_client(f"{base_url}/public/session/ephemeral/mcp") as (
+                read_stream,
+                write_stream,
+                _,
+            ),
+            ClientSession(read_stream, write_stream) as session,
+        ):
+            await session.initialize()
+            tools = (await session.list_tools()).tools
+            assert [tool.name for tool in tools] == ["greet"]
+            assert tools[0].inputSchema["required"] == ["name"]
+            result = await session.call_tool("greet", arguments={"name": "MCP"})
+            assert not result.isError
+            assert any(
+                isinstance(content, TextContent) and "Hello MCP" in content.text
+                for content in result.content
+            )
+        async with AsyncClient() as client:
+            private_url = f"{base_url}/private/session/ephemeral"
+            response = await client.post(f"{private_url}/mcp")
+            assert response.status_code == 404
+            response = await client.post(private_url, json={"question": "Hello"})
+            assert response.status_code == 200
+            assert "Hello local" in response.text
+
+        async with AsyncClient(auth=("admin", "local-admin")) as client:
+            config_url = f"http://127.0.0.1:{port}/api/v2/ui/config"
+            response = await client.get(config_url)
+            response.raise_for_status()
+            config = response.json()
+            assert config["public"]["code"] == code
+            config["public"]["mcp"] = None
+            response = await client.put(config_url, json=config)
+            response.raise_for_status()
+            assert (
+                json.loads(settings.agents_config.read_text())["public"]["mcp"] is None
+            )
+            response = await client.post(f"{base_url}/public/session/ephemeral/mcp")
+            assert response.status_code == 404
+    finally:
+        await server.shutdown()
+
+
 async def test_standalone_mcp_unknown_tool_returns_protocol_error(
     standalone_http: str,
 ):

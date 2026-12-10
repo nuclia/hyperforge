@@ -85,11 +85,6 @@ async def put_config(request: Request) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    agent_manager = request.app.agent_manager
-    agent_manager._config = new_config
-    if hasattr(agent_manager, "sync_procedural_from_config"):
-        await agent_manager.sync_procedural_from_config()
-
     settings = request.app._standalone_settings
     config_path = settings.agents_config
     try:
@@ -104,6 +99,23 @@ async def put_config(request: Request) -> dict[str, Any]:
         logger.info("Config persisted to %s", config_path)
     except Exception as exc:
         logger.warning("Could not persist config to %s: %s", config_path, exc)
+        raise HTTPException(
+            status_code=500, detail="Could not persist agent config"
+        ) from exc
+
+    agent_manager = request.app.agent_manager
+    current_config = request.app._agents_cfg
+    changed_agents = {
+        agent_id
+        for agent_id in current_config.keys() | new_config.keys()
+        if current_config.get(agent_id) != new_config.get(agent_id)
+    }
+    current_config.clear()
+    current_config.update(new_config)
+    agent_manager._config = current_config
+    await request.app.mcp_server_pool.remove_agents(changed_agents)
+    if hasattr(agent_manager, "sync_procedural_from_config"):
+        await agent_manager.sync_procedural_from_config()
 
     return {"status": "ok", "agents": list(new_config.keys())}
 

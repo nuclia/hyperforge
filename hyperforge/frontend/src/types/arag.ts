@@ -103,9 +103,22 @@ export interface AgentConfig {
   workflows: Record<string, WorkflowConfig>
   prompts: PromptConfig[]
   skills: HarnessSkill[]
+  mcp_auth?: Record<string, unknown> | null
+  flatConfig?: FlatStandaloneAgentConfig
+  mcpExportEnabled?: boolean
 }
 
 export type StandaloneConfig = Record<string, AgentConfig>
+
+export interface FlatStandaloneAgentConfig
+  extends Pick<AgentConfig, 'title' | 'description' | 'drivers' | 'prompts' | 'rules' | 'skills'>,
+    Pick<WorkflowConfig, 'execution_mode' | 'system_prompt' | 'toolkits' | 'feedback_enabled' | 'codemode_enabled' | 'usage_limits' | 'procedural_guidance'> {
+  model?: string
+  code?: string | null
+  mcp?: { tool_name: string; description?: string | null; input_schema?: JsonSchema | null; auth?: Record<string, unknown> | null } | null
+}
+
+export type StandaloneConfigFile = Record<string, AgentConfig | FlatStandaloneAgentConfig>
 
 // ── Schema registry (/api/v2/ui/schema & /api/v2/agent/{id}/schema) ───────
 
