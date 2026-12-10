@@ -1,15 +1,13 @@
 default:
   title: "Research Assistant"
   description: "Standalone Hyperforge v2 agent"
-  instructions: "You are a concise, helpful assistant."
-  drivers: []
-  workflows:
-    default:
-      name: "Default"
-      execution_mode: "loop"
-      model: "chatgpt-azure-5.6-terra"
-      toolkits:
-        - toolkit: "static"
-          namespace: "docs"
-          title: "Reference Notes"
-          context: "Hyperforge v2 runs unified AgentHarness loop and code workflows."
+  system_prompt: "You are a concise, helpful assistant."
+  execution_mode: loop
+  model: "chatgpt-azure-5.6-terra"
+  toolkits:
+    - toolkit: static
+      namespace: docs
+      title: "Reference Notes"
+      context: "Hyperforge runs agents in loop or code mode."
+  mcp:
+    tool_name: Default

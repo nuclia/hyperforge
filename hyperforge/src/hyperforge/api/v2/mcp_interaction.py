@@ -50,6 +50,7 @@ from hyperforge.db.agents import AgentManager
 from hyperforge.interaction import AnswerOperation, Provider
 from hyperforge.prompts import PromptConfig
 from hyperforge.pubsub import UserToAgentInteraction
+from hyperforge.standalone.config import FlatAgentConfig
 from hyperforge.standalone.oauth import force_https_metadata, get_enabled_mcp_auth
 from hyperforge.workflows import WorkflowData, default_workflow_parameters
 
@@ -85,6 +86,26 @@ async def list_tools(workflows: list[WorkflowData]) -> list[Tool]:
     ]
 
 
+def get_flat_mcp_tool(app: "MCPApplication", agent_id: str) -> Tool | None:
+    agent = app._agents_cfg.get(agent_id)
+    if not isinstance(agent, FlatAgentConfig):
+        return None
+    export = agent.mcp
+    if export is None:
+        raise HTTPException(status_code=404, detail="MCP is not enabled for this agent")
+    return Tool(
+        name=export.tool_name,
+        description=export.description
+        if export.description is not None
+        else agent.description,
+        inputSchema=export.input_schema
+        or {
+            "type": "object",
+            "properties": default_workflow_parameters(),
+        },
+    )
+
+
 async def list_prompts(prompts: list[PromptConfig]) -> list[Prompt]:
     """List all available prompts."""
     return [Prompt(**prompt.model_dump()) for prompt in prompts]
@@ -99,17 +120,29 @@ async def call_tool(
     workflows: list[WorkflowData],
     name: str,
     arguments: dict[str, Any],
+    *,
+    exported_tool: Tool | None = None,
 ) -> Sequence[TextContent | ImageContent | EmbeddedResource]:
     """Call a tool by name with arguments."""
-    workflow = next((w for w in workflows if w.name == name), None)
-    if workflow is None:
-        raise ResourceError(f"Unknown tool: {name}")
+    if exported_tool is not None:
+        if name != exported_tool.name:
+            raise ResourceError(f"Unknown tool: {name}")
+        workflow_id = "default"
+        required = exported_tool.inputSchema.get("required", [])
+        description = exported_tool.description
+    else:
+        workflow = next((w for w in workflows if w.name == name), None)
+        if workflow is None:
+            raise ResourceError(f"Unknown tool: {name}")
+        workflow_id = workflow.id
+        required = workflow.required
+        description = workflow.description
 
-    for parameter in workflow.required:
+    for parameter in required:
         if parameter not in arguments:
             raise ResourceError(f"Missing required parameter: {parameter}")
 
-    question = f"Calling tool: {workflow.description or workflow.name} with arguments: {arguments}"
+    question = f"Calling tool: {description or name} with arguments: {arguments}"
     current_request = mcp_server.request_context.request
     if not isinstance(current_request, Request):
         raise ResourceError("Current MCP HTTP request is unavailable")
@@ -135,7 +168,7 @@ async def call_tool(
         agent_id=agent_id,
         session=session,
         interaction=interaction,
-        workflow_id=workflow.id,
+        workflow_id=workflow_id,
     ):
         if msg.operation == AnswerOperation.AGENT_REQUEST and msg.oauth:
             result = await mcp_session.elicit_url(
@@ -317,6 +350,7 @@ async def _create_mcp_server(
     runtime_settings = app.mcp_settings
 
     agent_manager: AgentManager = request.app.agent_manager
+    exported_tool = get_flat_mcp_tool(app, agent_id)
     workflows, agent_config, prompts = await asyncio.gather(
         agent_manager.workflows_list(account=account, agent_id=agent_id),
         agent_manager.get_agent_config_basic(account=account, agent_id=agent_id),
@@ -327,7 +361,13 @@ async def _create_mcp_server(
         version="2.0.0",
         instructions=agent_config.instructions,
     )
-    mcp_server.list_tools()(partial(list_tools, workflows))
+
+    @mcp_server.list_tools()
+    async def exported_tools() -> list[Tool]:
+        if exported_tool is not None:
+            return [exported_tool]
+        return await list_tools(workflows)
+
     mcp_server.call_tool()(
         partial(
             call_tool,
@@ -337,6 +377,7 @@ async def _create_mcp_server(
             agent_id,
             session,
             workflows,
+            exported_tool=exported_tool,
         )
     )
     mcp_server.list_prompts()(partial(list_prompts, prompts=prompts))
@@ -449,6 +490,7 @@ async def mcp_interaction_protected_resource_metadata(
     See https://datatracker.ietf.org/doc/html/rfc9728 for details on the OAuth-protected resource metadata format and discovery process.
     """
     app: "HTTPApplication" = request.app
+    get_flat_mcp_tool(app, agent_id)
     mcp_url = request.url_for(
         "interaction_mcp_handler", agent_id=agent_id, session=session
     )
@@ -494,6 +536,7 @@ async def interaction_mcp_handler(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
     app: HTTPApplication = request.app
+    get_flat_mcp_tool(app, agent_id)
     if request.method in {"GET", "DELETE"} and not request.headers.get(
         "mcp-session-id"
     ):

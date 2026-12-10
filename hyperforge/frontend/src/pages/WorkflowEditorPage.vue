@@ -47,6 +47,15 @@
       </div>
 
       <div class="sidebar-section workflows-section">
+        <button
+          v-if="workflowStore.activeAgent?.flatConfig"
+          class="agent-meta-btn"
+          :class="{ active: activeTab !== 'agent' }"
+          @click="selectWorkflow('default')"
+        >
+          Harness Settings
+        </button>
+        <template v-else>
         <div class="section-header">
           <span class="section-label">Workflows</span>
           <button class="mini-btn" @click="showNewWorkflowModal = true">+ Workflow</button>
@@ -83,6 +92,7 @@
             </div>
           </div>
         </div>
+        </template>
       </div>
     </aside>
 
@@ -98,8 +108,8 @@
             <code class="id-badge">{{ workflowStore.activeAgentId }}</code>
           </template>
           <template v-else-if="wf">
-            <h2 class="topbar-title">{{ wf.name || workflowStore.activeWorkflowId }}</h2>
-            <code class="id-badge">{{ workflowStore.activeWorkflowId }}</code>
+            <h2 class="topbar-title">{{ workflowStore.activeAgent?.flatConfig ? 'Harness Settings' : wf.name || workflowStore.activeWorkflowId }}</h2>
+            <code class="id-badge">{{ workflowStore.activeAgent?.flatConfig ? workflowStore.activeAgentId : workflowStore.activeWorkflowId }}</code>
             <span
               class="mode-pill"
               :class="wf.execution_mode === 'code' ? 'mode-code' : 'mode-loop'"
@@ -122,7 +132,7 @@
             :disabled="workflowStore.saving || workflowStore.resolvedMode === 'interaction_only'"
             @click="onSave"
           >
-            {{ workflowStore.saving ? 'Saving…' : 'Save Workflow' }}
+            {{ workflowStore.saving ? 'Saving…' : workflowStore.activeAgent?.flatConfig ? 'Save Agent' : 'Save Workflow' }}
           </button>
         </div>
       </header>
@@ -174,7 +184,7 @@
               </div>
             </div>
 
-            <div class="field">
+            <div v-if="!workflowStore.activeAgent.flatConfig" class="field">
               <label class="label">Default System Instructions</label>
               <span class="desc">Fallback system prompt inherited by workflows without an explicit system_prompt.</span>
               <textarea
@@ -189,11 +199,30 @@
 
           <section class="studio-card">
             <h3 class="card-title">Agent-Wide Rules</h3>
-            <span class="desc">Applied across workflows when workflow-specific rules are empty.</span>
+            <span v-if="!workflowStore.activeAgent.flatConfig" class="desc">Applied across workflows when workflow-specific rules are empty.</span>
             <ArrayStringField
               :model-value="normalizeRuleStrings(workflowStore.activeAgent.rules?.rules ?? [])"
               @update:model-value="(vals) => workflowStore.updateAgentMeta(workflowStore.activeAgentId, { rules: vals.map((prompt) => ({ prompt })) })"
             />
+          </section>
+          <section v-if="workflowStore.activeAgent.flatConfig" class="studio-card">
+            <h3 class="card-title">MCP Export</h3>
+            <label class="inline-check">
+              <input
+                type="checkbox"
+                :checked="workflowStore.activeAgent.mcpExportEnabled"
+                @change="workflowStore.setMcpExportEnabled(($event.target as HTMLInputElement).checked)"
+              />
+              Expose this agent as an MCP tool
+            </label>
+            <label v-if="workflowStore.activeAgent.mcpExportEnabled && workflowStore.activeAgent.flatConfig.mcp" class="field">
+              <span class="label">Tool Name</span>
+              <input
+                class="input"
+                :value="workflowStore.activeAgent.flatConfig.mcp.tool_name"
+                @input="workflowStore.updateMcpToolName(($event.target as HTMLInputElement).value)"
+              />
+            </label>
           </section>
         </div>
 
@@ -204,7 +233,7 @@
               <div>
                 <h3 class="card-title">Execution Mode & Harness Runtime</h3>
                 <span class="desc">
-                  All workflows run natively on <code>AgentHarness</code> — either via autonomous LLM tool loop or deterministic RestrictedPython orchestration.
+                  <code>AgentHarness</code> runs either an LLM tool loop or a RestrictedPython script.
                 </span>
               </div>
               <div class="mode-segmented">
@@ -226,7 +255,7 @@
             </div>
 
             <div class="grid-3">
-              <div class="field">
+              <div v-if="!workflowStore.activeAgent?.flatConfig" class="field">
                 <label class="label">Workflow Name</label>
                 <input
                   class="input"
@@ -234,7 +263,7 @@
                   @input="workflowStore.updateActiveWorkflow({ name: ($event.target as HTMLInputElement).value })"
                 />
               </div>
-              <div class="field">
+              <div v-if="!workflowStore.activeAgent?.flatConfig" class="field">
                 <label class="label">Description (MCP / A2A Skill)</label>
                 <input
                   class="input"
@@ -261,7 +290,7 @@
               </div>
             </div>
 
-            <div v-if="wf.execution_mode === 'loop'" class="field">
+            <div v-if="wf.execution_mode === 'loop' || workflowStore.activeAgent?.flatConfig" class="field">
               <label class="label">System Prompt</label>
               <textarea
                 class="input textarea"
@@ -355,11 +384,11 @@
             <div class="card-header-row">
               <div>
                 <h3 class="card-title">
-                  Workflow Python Code (RestrictedPython Sandbox)
+                  Python Code (RestrictedPython Sandbox)
                   <span v-if="wf.execution_mode === 'code'" class="req">*</span>
                 </h3>
                 <span class="desc">
-                  Pre-bound globals: <code>question</code>, <code>arguments</code>, <code>parallel([...])</code>, <code>call(fn, **kw)</code>, <code>emit_step(title, reason, value)</code>, <code>output({...})</code>, plus attached toolkit tools.
+                  Pre-bound globals include <code>question</code>, <code>workflow_context</code> (including input arguments), <code>parallel([...])</code>, <code>call(fn, **kw)</code>, <code>emit_step(title, reason, value)</code>, and <code>output({...})</code>, plus attached toolkit tools.
                 </span>
               </div>
               <div class="code-toolbar">
@@ -399,7 +428,7 @@
                 class="code-textarea"
                 spellcheck="false"
                 :value="wf.workflow_code ?? ''"
-                placeholder="# Example Code Mode workflow:
+                placeholder="# Example for Code Mode:
 res = kb__ask(question=question)
 contexts = res.get('contexts', [])
 synth = synth__synthesize_answer(question=question, contexts=contexts, citations=True)
@@ -442,7 +471,7 @@ output({
         <div v-else-if="activeTab === 'toolkits' && wf" class="card-stack">
           <div class="section-bar">
             <div>
-              <h3 class="card-title">Attached Workflow Toolkits</h3>
+              <h3 class="card-title">Attached Toolkits</h3>
               <span class="desc">
                 Each toolkit exposes domain tools (prefixed by <code>namespace__</code>) and contextual skills to the Harness.
               </span>
@@ -451,7 +480,7 @@ output({
           </div>
 
           <div v-if="wf.toolkits.length === 0" class="empty-box">
-            <p>No toolkits attached to this workflow yet.</p>
+            <p>No toolkits attached yet.</p>
             <p class="desc">Attach NucliaDB, MCP, A2A, Google Search, Perplexity, HTTP, Synthesis, Context Ops, or Evaluation toolkits.</p>
             <button class="btn-primary" @click="openAddToolkit">+ Attach First Toolkit</button>
           </div>
@@ -478,7 +507,7 @@ output({
                 {{ tk.title || schemaStore.getToolkitSchema(tk.toolkit)?.title || tk.toolkit }}
               </div>
               <div class="tk-desc">
-                {{ schemaStore.getToolkitSchema(tk.toolkit)?.description || 'Configured workflow toolkit' }}
+                {{ schemaStore.getToolkitSchema(tk.toolkit)?.description || 'Configured toolkit' }}
               </div>
 
               <div class="tk-meta">
@@ -786,6 +815,9 @@ watch(
   () => workflowStore.activeAgentId,
   (id) => {
     if (id) agentIdInput.value = id
+    if (workflowStore.activeAgent?.flatConfig && ['rules', 'json'].includes(activeTab.value)) {
+      activeTab.value = 'overview'
+    }
   },
   { immediate: true },
 )
@@ -800,8 +832,10 @@ const WORKFLOW_TABS = computed(() => [
       (workflowStore.activeAgent?.skills.length ?? 0) +
       (workflowStore.activeAgent?.prompts.length ?? 0),
   },
-  { id: 'rules' as const, label: 'Rules & MCP Schema' },
-  { id: 'json' as const, label: 'Raw JSON' },
+  ...(workflowStore.activeAgent?.flatConfig ? [] : [
+    { id: 'rules' as const, label: 'Rules & MCP Schema' },
+    { id: 'json' as const, label: 'Raw JSON' },
+  ]),
 ])
 
 function selectWorkflow(wfId: string) {
@@ -820,7 +854,7 @@ async function onSave() {
   statusBanner.value = null
   try {
     await workflowStore.save()
-    statusBanner.value = { kind: 'ok', text: 'Workflow configuration saved.' }
+    statusBanner.value = { kind: 'ok', text: 'Configuration saved.' }
   } catch (e: unknown) {
     statusBanner.value = {
       kind: 'err',

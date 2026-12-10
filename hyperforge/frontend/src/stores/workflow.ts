@@ -36,6 +36,7 @@ import type {
   PromptConfig,
   Rule,
   StandaloneConfig,
+  StandaloneConfigFile,
   ToolkitConfig,
   UsageLimits,
   WorkflowConfig,
@@ -326,6 +327,14 @@ export const useWorkflowStore = defineStore('workflow', () => {
     const cleanId = agentId.trim()
     if (!cleanId || config.value[cleanId]) return
     config.value[cleanId] = createDefaultAgent(title || cleanId)
+    if (resolvedMode.value === 'standalone') {
+      const { workflows, instructions, ...agent } = config.value[cleanId]
+      config.value[cleanId].flatConfig = {
+        ...agent,
+        execution_mode: workflows.default.execution_mode,
+        toolkits: [],
+      }
+    }
     activeAgentId.value = cleanId
     activeWorkflowId.value = 'default'
     dirty.value = true
@@ -361,7 +370,7 @@ export const useWorkflowStore = defineStore('workflow', () => {
   // ── Workflow Management ─────────────────────────────────────────────────
 
   async function addWorkflow(workflowId: string, name: string, mode: ExecutionMode = 'loop') {
-    if (!activeAgent.value) return
+    if (!activeAgent.value || activeAgent.value.flatConfig) return
     const cleanId = workflowId.trim()
     if (!cleanId || activeAgent.value.workflows[cleanId]) return
     const wf = createDefaultWorkflow(name || cleanId)
@@ -403,6 +412,21 @@ export const useWorkflowStore = defineStore('workflow', () => {
   function updateActiveWorkflow(updates: Partial<WorkflowConfig>) {
     if (!activeWorkflow.value) return
     Object.assign(activeWorkflow.value, updates)
+    dirty.value = true
+  }
+
+  function setMcpExportEnabled(enabled: boolean) {
+    const agent = activeAgent.value
+    if (!agent?.flatConfig) return
+    agent.mcpExportEnabled = enabled
+    if (enabled && !agent.flatConfig.mcp) agent.flatConfig.mcp = { tool_name: 'run' }
+    dirty.value = true
+  }
+
+  function updateMcpToolName(toolName: string) {
+    const config = activeAgent.value?.flatConfig
+    if (!config?.mcp) return
+    config.mcp.tool_name = toolName
     dirty.value = true
   }
 
@@ -609,6 +633,8 @@ export const useWorkflowStore = defineStore('workflow', () => {
     addWorkflow,
     removeWorkflow,
     updateActiveWorkflow,
+    setMcpExportEnabled,
+    updateMcpToolName,
     addToolkit,
     updateToolkit,
     removeToolkit,
@@ -624,9 +650,36 @@ export const useWorkflowStore = defineStore('workflow', () => {
   }
 })
 
-function normalizeStandaloneConfig(raw: StandaloneConfig): StandaloneConfig {
+function normalizeStandaloneConfig(raw: StandaloneConfigFile): StandaloneConfig {
   const out: StandaloneConfig = {}
   for (const [agentId, agent] of Object.entries(raw)) {
+    if (!('workflows' in agent)) {
+      out[agentId] = {
+        title: agent.title,
+        description: agent.description,
+        drivers: agent.drivers ?? [],
+        rules: agent.rules ?? { rules: [] },
+        prompts: agent.prompts ?? [],
+        skills: agent.skills ?? [],
+        flatConfig: agent,
+        mcpExportEnabled: Boolean(agent.mcp),
+        workflows: {
+          default: {
+            ...createDefaultWorkflow(agent.title || agentId),
+            execution_mode: agent.execution_mode,
+            model: agent.model,
+            system_prompt: agent.system_prompt,
+            toolkits: agent.toolkits,
+            workflow_code: agent.code,
+            feedback_enabled: agent.feedback_enabled,
+            codemode_enabled: agent.codemode_enabled,
+            usage_limits: agent.usage_limits,
+            procedural_guidance: agent.procedural_guidance,
+          },
+        },
+      }
+      continue
+    }
     const workflows: Record<string, WorkflowConfig> = {}
     for (const [wfId, wf] of Object.entries(agent.workflows ?? {})) {
       workflows[wfId] = {
@@ -658,19 +711,46 @@ function normalizeStandaloneConfig(raw: StandaloneConfig): StandaloneConfig {
       workflows,
       prompts: agent.prompts ?? [],
       skills: agent.skills ?? [],
+      mcp_auth: agent.mcp_auth,
     }
   }
   return out
 }
 
-function cleanConfigForSave(raw: StandaloneConfig): StandaloneConfig {
+function cleanConfigForSave(raw: StandaloneConfig): StandaloneConfigFile {
+  const result: StandaloneConfigFile = {}
   const clone: StandaloneConfig = JSON.parse(JSON.stringify(raw))
-  for (const agent of Object.values(clone)) {
+  for (const [agentId, agent] of Object.entries(clone)) {
+    const { flatConfig, mcpExportEnabled, ...legacy } = agent
+    if (flatConfig) {
+      const config = agent.workflows.default
+      result[agentId] = {
+        ...flatConfig,
+        title: agent.title,
+        description: agent.description,
+        drivers: agent.drivers,
+        rules: agent.rules,
+        prompts: agent.prompts,
+        skills: agent.skills,
+        execution_mode: config.execution_mode,
+        model: config.model?.trim() || undefined,
+        system_prompt: config.system_prompt?.trim() ? config.system_prompt : undefined,
+        toolkits: config.toolkits,
+        code: config.workflow_code?.trim() ? config.workflow_code : null,
+        feedback_enabled: config.feedback_enabled,
+        codemode_enabled: config.codemode_enabled,
+        usage_limits: config.usage_limits,
+        procedural_guidance: config.procedural_guidance,
+        mcp: mcpExportEnabled ? flatConfig.mcp : null,
+      }
+      continue
+    }
     for (const wf of Object.values(agent.workflows)) {
       if (!wf.model || !wf.model.trim()) wf.model = null
       if (!wf.system_prompt || !wf.system_prompt.trim()) wf.system_prompt = null
       if (!wf.workflow_code || !wf.workflow_code.trim()) wf.workflow_code = null
     }
+    result[agentId] = legacy
   }
-  return clone
+  return result
 }

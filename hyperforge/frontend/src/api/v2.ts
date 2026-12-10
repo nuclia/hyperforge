@@ -21,7 +21,7 @@ import type {
   Rules,
   RuntimeSessionSnapshot,
   SchemaRegistry,
-  StandaloneConfig,
+  StandaloneConfigFile,
   ToolkitConfig,
   ValidateCodeResult,
   WorkflowData,
@@ -69,11 +69,11 @@ export async function fetchAvailableModels(): Promise<string[]> {
 
 // ── Standalone Config (/api/v2/ui/config) ─────────────────────────────────
 
-export async function fetchStandaloneConfig(): Promise<StandaloneConfig> {
-  return apiFetch<StandaloneConfig>('/api/v2/ui/config')
+export async function fetchStandaloneConfig(): Promise<StandaloneConfigFile> {
+  return apiFetch<StandaloneConfigFile>('/api/v2/ui/config')
 }
 
-export async function saveStandaloneConfig(config: StandaloneConfig): Promise<void> {
+export async function saveStandaloneConfig(config: StandaloneConfigFile): Promise<void> {
   await apiFetch('/api/v2/ui/config', {
     method: 'PUT',
     body: JSON.stringify(config),

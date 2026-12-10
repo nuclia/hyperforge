@@ -1,7 +1,4 @@
-"""
-Standalone agent configuration for native `HarnessAgent` workflows
-(`execution_mode`, `model`, `toolkits`, `skills`, `workflow_code`, `procedural_guidance`).
-"""
+"""Standalone agent configuration and compatibility with older config files."""
 
 from typing import Any, Dict, Literal, Optional
 
@@ -20,7 +17,9 @@ from hyperforge.configure import (
     get_toolkit_config_klass,
 )
 from hyperforge.driver import DriverConfig
+from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import AgentSkill, ToolkitConfig, UsageLimits
+from hyperforge.llm_config import llm_defaults
 from hyperforge.models import Rules
 from hyperforge.procedural import ProceduralGuidanceConfig
 from hyperforge.prompts import PromptConfig
@@ -59,6 +58,40 @@ class StandaloneMCPAuthConfig(BaseModel):
                 f"Missing required MCP auth setting(s) when enabled: {', '.join(missing)}"
             )
         return self
+
+
+class StandaloneMCPExport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool_name: str = Field(min_length=1)
+    description: str | None = None
+    input_schema: dict[str, Any] | None = None
+    auth: StandaloneMCPAuthConfig | None = None
+
+    @field_validator("input_schema")
+    @classmethod
+    def validate_input_schema(
+        cls, schema: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        if schema is not None and schema.get("type") != "object":
+            raise ValueError("An MCP tool input schema must have type 'object'")
+        return schema
+
+
+class FlatAgentConfig(HarnessAgentConfig):
+    """One agent's harness settings and optional MCP export."""
+
+    model_config = ConfigDict(extra="forbid", serialize_by_alias=True)
+
+    title: str | None = None
+    model: str = Field(default_factory=lambda: llm_defaults.smart)
+    workflow_code: str | None = Field(default=None, alias="code")
+    mcp: StandaloneMCPExport | None = None
+
+    def to_harness_config(self) -> HarnessAgentConfig:
+        return HarnessAgentConfig.model_construct(
+            **{name: getattr(self, name) for name in HarnessAgentConfig.model_fields}
+        )
 
 
 class WorkflowConfig(BaseModel):
@@ -164,4 +197,5 @@ class StandAloneAgentConfig(BaseModel):
         return [agent.model_dump() for agent in agents]
 
 
-StandaloneConfig = TypeAdapter(dict[str, StandAloneAgentConfig])
+StandaloneAgentConfig = FlatAgentConfig | StandAloneAgentConfig
+StandaloneConfig = TypeAdapter(dict[str, StandaloneAgentConfig])

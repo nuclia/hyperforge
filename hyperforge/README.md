@@ -91,10 +91,23 @@ All settings are provided through environment variables consumed by Pydantic `Ba
 
 ### MCP connections
 
+Standalone configures the harness directly on each agent. See
+[`agents_config.yaml`](agents_config.yaml) for a loop-mode example. For code mode,
+set `execution_mode: code` and supply `code` on the agent.
+
+An agent is exposed as one MCP tool when it has an `mcp` block with a
+`tool_name`. The block can also set `description`, `input_schema` (a JSON Schema
+object), and `auth`. Toolkit tools run inside the harness. Agents without an
+`mcp` block are still available through the normal agent interaction endpoints.
+Existing `workflows` configs continue to expose their configured workflows as
+MCP tools. A legacy agent must omit `workflows` and `instructions` when moving
+to the flat format; use `system_prompt` for the effective prompt and copy any
+existing `mcp_auth` settings into `mcp.auth` to preserve authentication.
+
 API and standalone applications expose their configured MCP limits through the
 typed `mcp_settings` property, without falling back to session-server settings.
 
-Multiple clients can use the same `/api/v1/agent/{agent_id}/session/{session}/mcp`
+Multiple clients can use the same `/api/v2/agent/{agent_id}/session/{session}/mcp`
 URL, including `session/ephemeral`. Each initialization receives its own
 `Mcp-Session-Id`; subsequent requests and DELETE must include that ID. DELETE
 only terminates the requested connection. Missing IDs on GET or DELETE return 400;
