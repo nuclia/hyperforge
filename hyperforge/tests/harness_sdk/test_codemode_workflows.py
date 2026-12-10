@@ -221,6 +221,12 @@ output({
     assert step_events[0].payload["title"] == "Preprocess"
     assert step_events[0].payload["value"] == "finance"
 
+    tool_completed = next(
+        e for e in events if e.type == HarnessEventType.TOOL_COMPLETED
+    )
+    assert tool_completed.payload["tool"] == cm.name
+    assert tool_completed.payload["direct_code_run"] is True
+
     completed = events[-1]
     assert completed.type == HarnessEventType.TURN_COMPLETED
     assert '"quarter": "Q4"' in completed.payload["text"]

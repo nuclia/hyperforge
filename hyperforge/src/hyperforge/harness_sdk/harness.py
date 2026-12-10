@@ -1478,7 +1478,7 @@ class AgentHarness:
                 {
                     "call_id": call_id,
                     "tool": resolved_cm.name,
-                    "code_mode": True,
+                    "direct_code_run": True,
                     "result": cm_output.model_dump(mode="json"),
                 },
             )

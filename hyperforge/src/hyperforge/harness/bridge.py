@@ -330,7 +330,8 @@ class HarnessEventBridge:
         await self._extract_contexts(raw_result, tool_name)
         emitted_custom = call_id in self._tool_emitted_step
         self._tool_emitted_step.discard(call_id)
-        if event.payload.get("code_mode") or emitted_custom:
+        # A configured script uses the same tool internally, but its wrapper is not a step.
+        if event.payload.get("direct_code_run") is True or emitted_custom:
             return
 
         preview = _summarize_result(raw_result)
