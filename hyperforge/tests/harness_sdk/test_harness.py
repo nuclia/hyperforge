@@ -1572,9 +1572,7 @@ async def test_call_tool_applies_target_tool_context_formatting() -> None:
         items: list[dict[str, object]]
         images: list[str]
 
-    async def search(
-        _context: ToolCallContext, value: ToolInput
-    ) -> RetrievalOutput:
+    async def search(_context: ToolCallContext, value: ToolInput) -> RetrievalOutput:
         return RetrievalOutput(
             items=[{"text": value.value, "images": ["b64-item"], "empty": ""}],
             images=["b64-root"],
