@@ -4,10 +4,17 @@ import uuid
 from re import findall
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 from ..cache import ToolCachePolicy
-from ..models import HarnessEventType, HarnessMemory, HarnessMessage
+from ..context import make_context
+from ..models import (
+    HarnessContextReference,
+    HarnessContextType,
+    HarnessEventType,
+    HarnessMemory,
+    HarnessMessage,
+)
 from . import HarnessTool, ToolCallContext, tool
 
 
@@ -64,6 +71,16 @@ class DictOutput(BaseModel):
     value: dict[str, Any]
 
 
+class CallToolOutput(DictOutput):
+    _context_reference: HarnessContextReference | None = PrivateAttr(default=None)
+
+
+def _call_tool_context(output: CallToolOutput) -> HarnessContextReference:
+    if output._context_reference is not None:
+        return output._context_reference
+    return make_context(HarnessContextType.TOOL_RESULT, output)
+
+
 class ListOutput(BaseModel):
     items: list[dict[str, Any]]
 
@@ -108,7 +125,12 @@ async def search_tools(
     )
 
 
-@tool(description="Activate additional tools by their exact names.")
+@tool(
+    description=(
+        "Activate lazy tools by their exact names and return their parameter schemas. "
+        "Activated tools are invoked via `call_tool` (they are not added to the top-level tool list)."
+    )
+)
 async def activate_tools(
     context: ToolCallContext, input_value: ActivateToolsInput
 ) -> DictOutput:
@@ -129,17 +151,22 @@ async def activate_tools(
 
 @tool(
     description=(
-        "Execute an activated tool. Use the exact tool_name and arguments schema "
-        "returned by activate_tools."
-    )
+        "Execute an activated lazy tool. Use the exact tool_name and arguments schema "
+        "returned by `activate_tools`."
+    ),
+    context_factory=_call_tool_context,
 )
-async def call_tool(context: ToolCallContext, input_value: CallToolInput) -> DictOutput:
-    output = await context.harness.call_tool(
+async def call_tool(
+    context: ToolCallContext, input_value: CallToolInput
+) -> CallToolOutput:
+    target_tool, output = await context.harness._call_lazy_tool(
         input_value.tool_name,
         input_value.arguments,
         call_id=context.id,
     )
-    return DictOutput(value=output.model_dump(mode="json"))
+    result = CallToolOutput(value=output.model_dump(mode="json"))
+    result._context_reference = target_tool.context(output)
+    return result
 
 
 @tool()
