@@ -330,7 +330,10 @@ def create_codemode_tool(
         return _codemode_description(
             signatures,
             description,
-            example_tool=next(iter(_codemode_tools(harness)), None),
+            example_tool=next(
+                (tool for tool in _codemode_tools(harness) if not tool.lazy_load),
+                None,
+            ),
         )
 
     return HarnessTool(
