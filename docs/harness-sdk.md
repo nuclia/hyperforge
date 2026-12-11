@@ -30,6 +30,46 @@ a context agent or change tool permissions.
 
 ## Creating an Agent
 
+For a standard OpenAI-compatible Chat Completions API, pass the API's `/v1`
+base URL to `OpenAIModelClient`. An API key is optional for local servers such as
+LM Studio:
+
+```python
+import asyncio
+
+from hyperforge.harness_sdk import AgentHarness, HarnessEventType, OpenAIModelClient
+
+
+async def main() -> None:
+    model_client = OpenAIModelClient(
+        base_url="http://localhost:1234/v1",
+        # api_key="your-api-key",  # Required by most hosted providers.
+    )
+    agent = AgentHarness(
+        model="google/gemma-4-26b-a4b",
+        model_client=model_client,
+        system_prompt="You are a concise assistant.",
+    )
+
+    try:
+        async for event in agent.run("Explain what an agent harness does."):
+            if event.type == HarnessEventType.TEXT_DELTA:
+                print(event.payload["text"], end="", flush=True)
+    finally:
+        await model_client.aclose()
+
+
+asyncio.run(main())
+```
+
+The endpoint must implement streaming `POST /chat/completions` responses using
+OpenAI's server-sent event format. The client also translates harness tools and
+tool results to OpenAI function-calling messages. Optional generation settings
+such as `temperature`, `max_tokens`, and `tool_choice` can be passed to
+`OpenAIModelClient`.
+
+### Nuclia
+
 Hyperforge includes `NucliaModelClient`, which connects the harness to Nuclia's
 chat-completions endpoint through Hyperforge's existing asynchronous NUA client:
 
@@ -202,6 +242,16 @@ needed, registering a schema and formatter with `register_context()`.
 Tools, including Code Mode, are inherited by spawned sub-agents. Code Mode
 resolves tools against the harness executing it, not a captured parent tool list.
 
+## Skills and Toolkits
+
+Attach `AgentSkill` instances (following the open [Agent Skills `SKILL.md` specification](https://agentskills.io/specification)) to `AgentHarness(skills=...)` to supply portable domain instructions and bundled reference files:
+
+- Load skills from `SKILL.md` directories via `AgentSkill.from_directory(path)` / `load_skills_from_directory(root)` or parse/export Markdown via `AgentSkill.from_markdown()` / `to_markdown()`.
+- `preload=True` injects the skill's instructions directly into the system prompt and immediately activates any matching `lazy_load` `allowed_tools`.
+- `preload=False` (the default) advertises a compact `<available_skills>` catalog (`name` + `description`) and exposes the `load_skill` core tool. Calling `load_skill(name=...)` returns the full Markdown instructions, activates matching `lazy_load` `allowed_tools`, lists bundled `references/` / `assets/` resources (plus Hyperforge-specific `code_examples` when Code Mode is registered), and persists `SKILLS_LOADED` across conversation reloads. Calling `load_skill(name=..., resource_path=...)` reads bundled resources on demand.
+
+Connector packages extend `BaseToolkit` (`hyperforge.harness_sdk.toolkits`) to bundle `HarnessTool`s alongside connector `AgentSkill`s. `assemble_toolkits()` preloads toolkits, scopes tools and skills to `namespace`, and ingests their bundled skills automatically when `ingest_skills=True`.
+
 ## Code Mode
 
 Use `create_codemode_tool()` to orchestrate the agent's currently active external
@@ -283,11 +333,31 @@ non-finite numbers, nested Pydantic models, and the reserved `__model__` key are
 rejected. Tool and utility results share the same serialization and size limits.
 
 Capability names must be unique ASCII public, non-keyword Python identifiers and must not
-conflict with worker names such as `codemode`, `output`, `save`, `question`,
-`agent_id`, `dataclass`, `Chunk`, `Context`, `List`, `Any`, `Dict`, `re`, or `math`.
+conflict with worker names such as `codemode`, `output`, `call`, `parallel`,
+`emit_step`, `workflow_context`, `save`, `question`, `agent_id`, `dataclass`,
+`Chunk`, `Context`, `List`, `Any`, `Dict`, `re`, or `math`.
 Utility names must not collide with active tool names; collisions fail rather
 than silently shadowing a tool. Function arguments named `agent_id` pass through
 unchanged.
+
+### Code Mode Workflow Primitives
+
+Code Mode includes built-in primitives for authoring deterministic or hybrid
+multi-stage workflows (such as preprocess $\rightarrow$ parallel retrieval $\rightarrow$
+generation $\rightarrow$ postprocess/restart loops):
+
+- `parallel([call(tool_fn, arg=...), ...])` dispatches multiple tool or
+  capability calls concurrently on the host and returns their JSON results in
+  call order while enforcing `max_nested_calls` and `UsageLimits.max_tool_calls`.
+- `emit_step(title, reason="", value="")` emits a bounded `WORKFLOW_STEP` event
+  attributed to the outer Code Mode invocation.
+- `workflow_context` provides read-only JSON session state (`question`,
+  `arguments`, `history`, `rules`, `user_info`).
+- `AgentHarness.run_code_workflow(code, prompt, ...)` (or
+  `HarnessAgentConfig(execution_mode="code", workflow_code=...)`) executes a
+  workflow script inside a normal `AgentHarness` turn without an outer solver LLM
+  request, normalizing `output({...})` through `WorkflowOutput` (`answer`,
+  `citations`, `contexts`, `related_questions`, `visualizations`, `is_answered`).
 
 `CodeModeLimits` applies source, per-call projected-result, cumulative
 projected-result, final-output, and nested-call limits to each invocation.

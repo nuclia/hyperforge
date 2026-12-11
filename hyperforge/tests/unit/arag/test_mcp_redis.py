@@ -21,7 +21,7 @@ from hyperforge.api.app import HTTPApplication
 from hyperforge.api.mcp_server_pool import MCPServerPool
 from hyperforge.api.mcp_sessions import MCPSessionStore
 from hyperforge.api.settings import Settings
-from hyperforge.api.v1 import mcp_interaction
+from hyperforge.api.v2 import mcp_interaction
 from hyperforge.db.settings import DataManagerSettings
 from hyperforge.interaction import (
     AnswerOperation,
@@ -32,7 +32,7 @@ from hyperforge.interaction import (
 from hyperforge.workflows import WorkflowData
 
 pytestmark = pytest.mark.asyncio
-URL = "/api/v1/agent/agent/session/ephemeral/mcp"
+URL = "/api/v2/agent/agent/session/ephemeral/mcp"
 KEY = ("account", "user", "basic", "agent", "ephemeral")
 HEADERS = {
     "X-STF-ROLES": "SESSIONMEMBER",

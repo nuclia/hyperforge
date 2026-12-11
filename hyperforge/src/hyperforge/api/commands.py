@@ -7,7 +7,7 @@ from hyperforge import openapi
 from hyperforge.api import SERVICE_NAME
 from hyperforge.api.app import HTTPApplication
 from hyperforge.api.settings import Settings
-from hyperforge.api.v1.router import router
+from hyperforge.api.v2 import router
 from hyperforge.db.settings import DataManagerSettings
 
 

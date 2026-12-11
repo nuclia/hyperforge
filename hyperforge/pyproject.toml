@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "hyperforge"
-version = "1.0.0"
+version = "2.0.0"
 authors = [{ name = "AI Data Team", email = "learning@nuclia.com" }]
 description = "Agentic Framework for Orchestrated Runtime, Governance, and Execution"
 readme = "README.md"
@@ -17,7 +17,8 @@ license = "Apache-2.0"
 dependencies = [
     "alembic",
     "pydantic",
-    "nuclia>=4.14.0",
+    "pyyaml",
+    "nuclia>=4.16.0",
     "nuclia-models>=0.59.0",
     "nucliadb-models>=6.13.1.post6414",
     "nucliadb-sdk>=6.13.1.post6414",
@@ -74,7 +75,6 @@ dev = [
 source-include = [
     "alembic/**/*",
     "alembic.ini",
-    "VERSION",
     "frontend/dist/**/*",
 ]
 source-exclude = ["tests/**/*"]

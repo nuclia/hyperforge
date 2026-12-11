@@ -1,7 +1,17 @@
-from .agents import (
-    HarnessAgentToTool,
-    preload_published_agent_to_tools,
-    published_agent_to_tools,
+from .audit import (
+    AuditDecisionRecord,
+    AuditEpisode,
+    AuditTrajectory,
+    AuditTraversedEdge,
+    EdgeEmpiricalMetrics,
+    HarnessAuditObserver,
+    HarnessAuditProtocol,
+    InMemoryAuditStore,
+    NoopAuditSink,
+    RLTransitionTuple,
+    compute_edge_empirical_metrics,
+    export_rl_transitions_jsonl,
+    trajectories_to_rl_transitions,
 )
 from .cache import (
     CachedDecision,
@@ -26,6 +36,9 @@ from .clients import (
     NucliaChatCompletionsClient,
     NucliaChatCompletionsError,
     NucliaModelClient,
+    OpenAIChatCompletionsClient,
+    OpenAIChatCompletionsError,
+    OpenAIModelClient,
     ReasoningEffort,
 )
 from .context import context_schema, format_context, make_context, register_context
@@ -35,6 +48,11 @@ from .harness import (
     AgentResult,
     LLMCallError,
     create_agent,
+)
+from .memory import (
+    HarnessMemoryProtocol,
+    InMemoryHarnessMemory,
+    NucliaDBHarnessMemory,
 )
 from .models import (
     HarnessContextReference,
@@ -47,8 +65,35 @@ from .models import (
     HarnessMessage,
     HarnessToolCall,
 )
-from .storage import HarnessStorageProtocol, InMemoryHarnessStorage
-from .tools import HarnessTool, ToolCallContext, tool
+from .skills import (
+    AgentSkill,
+    format_loaded_skill_payload,
+    format_skill_instructions,
+    format_skill_resource_payload,
+    load_skills_from_directory,
+    namespace_skill,
+    render_skills_system_prompt,
+    slugify_skill_name,
+)
+from .storage import (
+    HarnessStorageProtocol,
+    InMemoryHarnessStorage,
+    NucliaDBHarnessStorage,
+)
+from .toolkits import (
+    BaseToolkit,
+    ToolkitConfig,
+    ToolkitRuntime,
+    assemble_toolkits,
+)
+from .tools import (
+    HarnessTool,
+    SubAgentInput,
+    SubAgentOutput,
+    ToolCallContext,
+    create_subagent_tool,
+    tool,
+)
 from .tools.codemode import (
     CodeModeDispatch,
     CodeModeExecutionLimiter,
@@ -56,15 +101,36 @@ from .tools.codemode import (
     CodeModeLimits,
     CodemodeOutput,
     CodeModeRunner,
+    WorkflowOutput,
     codemode,
     create_codemode_tool,
+    parse_workflow_output,
 )
-from .usage import HarnessUsage, UsageLimitExceeded, UsageLimits
+from .usage import (
+    HarnessUsage,
+    UsageLimitExceeded,
+    UsageLimits,
+    aggregate_external_usage,
+)
 
 __all__ = [
     "SYSTEM_PROMPT",
     "AgentHarness",
+    "AuditDecisionRecord",
+    "AuditEpisode",
+    "AuditTrajectory",
+    "AuditTraversedEdge",
+    "BaseToolkit",
+    "EdgeEmpiricalMetrics",
+    "HarnessAuditObserver",
+    "HarnessAuditProtocol",
+    "InMemoryAuditStore",
+    "NoopAuditSink",
+    "RLTransitionTuple",
     "ToolCallContext",
+    "compute_edge_empirical_metrics",
+    "export_rl_transitions_jsonl",
+    "trajectories_to_rl_transitions",
     "AgentResult",
     "CachedDecision",
     "ChatCompletionChunk",
@@ -94,29 +160,53 @@ __all__ = [
     "HarnessInboxItem",
     "HarnessMemory",
     "HarnessMessage",
+    "AgentSkill",
+    "HarnessMemoryProtocol",
     "HarnessStorageProtocol",
     "HarnessTool",
     "HarnessToolCall",
     "HarnessUsage",
+    "aggregate_external_usage",
     "InMemoryDecisionCacheStorage",
+    "InMemoryHarnessMemory",
     "InMemoryHarnessStorage",
+    "NucliaDBHarnessMemory",
+    "NucliaDBHarnessStorage",
     "LLMCallError",
     "ModelClient",
     "ModelDelta",
+    "OpenAIChatCompletionsClient",
+    "OpenAIChatCompletionsError",
+    "OpenAIModelClient",
     "NucliaModelClient",
     "NucliaChatCompletionsClient",
     "NucliaChatCompletionsError",
     "ReasoningEffort",
+    "SubAgentInput",
+    "SubAgentOutput",
     "ToolCachePolicy",
+    "ToolkitConfig",
+    "ToolkitRuntime",
     "UsageLimitExceeded",
     "UsageLimits",
+    "WorkflowOutput",
+    "assemble_toolkits",
     "context_schema",
     "codemode",
     "create_agent",
     "create_codemode_tool",
+    "create_subagent_tool",
     "format_context",
+    "format_loaded_skill_payload",
+    "format_skill_instructions",
+    "format_skill_resource_payload",
+    "load_skills_from_directory",
     "make_context",
+    "namespace_skill",
+    "parse_workflow_output",
     "register_context",
+    "slugify_skill_name",
+    "render_skills_system_prompt",
     "tool",
     "published_agent_to_tools",
     "preload_published_agent_to_tools",

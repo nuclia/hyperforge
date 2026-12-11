@@ -6,14 +6,11 @@ from httpx import AsyncClient
 from httpx._transports.asgi import ASGITransport
 
 from hyperforge.api.models import InteractionRequest
-from hyperforge.context.agent import ContextAgent
-from hyperforge.context.config import ContextAgentConfig
 from hyperforge.engine import State
 from hyperforge.memory.memory import (
     EphemeralSessionMemory,
 )
 from hyperforge.models import HistoryQuestionAnswer, MemoryConfig
-from hyperforge.retrieval.agent import RetrievalAgent
 from hyperforge.server.cache import (
     CachedSessionQA,
     InMemoryCache,
@@ -21,7 +18,6 @@ from hyperforge.server.cache import (
 from hyperforge.standalone.app import StandaloneApplication
 from hyperforge.standalone.config import StandaloneConfig
 from hyperforge.standalone.settings import StandaloneSettings
-from hyperforge.trace import trace_agent
 
 pytestmark = pytest.mark.asyncio
 
@@ -42,7 +38,8 @@ def local_agents_config(load_agents):
                 "workflows": {
                     "default": {
                         "name": "Default",
-                        "generation": [{"module": "summarize"}],
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     },
                 },
             }
@@ -57,38 +54,16 @@ _STANDALONE_SETTINGS = StandaloneSettings(
 )
 
 
-# ---------------------------------------------------------------------------
-# Mock context agent (same pattern as test_standalone.py)
-# ---------------------------------------------------------------------------
+class _AnswerMockRunner:
+    """Callable mock runner whose answer text is configurable per test."""
 
-
-class _AnswerContextAgent(ContextAgent):
-    """Context agent whose answer text is configurable per test."""
-
-    config: ContextAgentConfig = ContextAgentConfig(module="mock-mem")
-    agent_id: str = "mock-mem"
-
-    # Override to inject a custom answer at test time.
     answer_text: str = "default answer"
 
-    @classmethod
-    def config_class(cls):
-        return ContextAgentConfig
-
-    @trace_agent
-    async def get_question_context(
-        self,
-        memory,
-        manager,
-        question_uuid=None,
-        question=None,
-        flow_id=None,
-        extra_context=None,
-    ):
+    async def __call__(self, memory, manager):
         await memory.add_step(
             step_module="mock-mem",
             step_title="mock step",
-            step_agent_path="path",
+            step_agent_path="/harness",
             step_value="context",
             step_reason=None,
             timeit=0.01,
@@ -96,12 +71,12 @@ class _AnswerContextAgent(ContextAgent):
             output_nuclia_tokens=0,
             error=None,
         )
-        await memory.add_answer(self.answer_text, "mock-mem", "path")
+        await memory.add_answer(self.answer_text, "mock-mem", "/harness")
+        memory.final_answer = self.answer_text
 
 
-_mock_context_agent = _AnswerContextAgent()
-_mock_retrieval_agent = RetrievalAgent(context=[_mock_context_agent])
-_mock_state = State(manager=None, agent=_mock_retrieval_agent)  # type: ignore[arg-type]
+_mock_context_agent = _AnswerMockRunner()
+_mock_state = State(manager=None, agent=_mock_context_agent)  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -243,7 +218,7 @@ async def test_standalone_session_cache_stores_qa_after_interaction(
 
             async with client.stream(
                 "POST",
-                f"/api/v1/agent/{_AGENT_ID}/session/{session_id}",
+                f"/api/v2/agent/{_AGENT_ID}/session/{session_id}",
                 json=InteractionRequest(
                     question="Test question for cache"
                 ).model_dump(),

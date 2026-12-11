@@ -1,341 +1,113 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
-import { v4 as uuidv4 } from 'uuid'
-import { fetchConfig, saveConfig } from '@/api/config'
+import { computed, ref } from 'vue'
+import { ApiHttpError, connectionSettings } from '@/api/client'
+import {
+  addDriverV2,
+  addPromptV2,
+  addSkillV2,
+  addWorkflowToolkitV2,
+  createWorkflowV2,
+  deleteDriverV2,
+  deletePromptV2,
+  deleteSkillV2,
+  deleteWorkflowToolkitV2,
+  deleteWorkflowV2,
+  fetchStandaloneConfig,
+  getAgentRulesV2,
+  getWorkflowHarnessV2,
+  listDriversV2,
+  listPromptsV2,
+  listSkillsV2,
+  listWorkflowToolkitsV2,
+  listWorkflowsV2,
+  patchDriverV2,
+  patchPromptV2,
+  patchSkillV2,
+  patchWorkflowToolkitV2,
+  saveStandaloneConfig,
+  setAgentRulesV2,
+  updateWorkflowV2,
+} from '@/api/v2'
 import type {
-  StandaloneConfig,
   AgentConfig,
-  WorkflowConfig,
-  AgentStepConfig,
-  StageType,
   DriverConfig,
-  ConnectableKey,
+  ExecutionMode,
+  HarnessSkill,
+  PromptConfig,
+  Rule,
+  StandaloneConfig,
+  ToolkitConfig,
+  UsageLimits,
+  WorkflowConfig,
 } from '@/types/arag'
-import { CONNECTABLE_KEYS, SINGLE_CONNECTABLE_KEYS, STAGE_ORDER } from '@/types/arag'
 
-// ── Node path helpers ──────────────────────────────────────────────────────
-//
-// Node IDs encode the full path to a step in the (possibly nested) config:
-//
-//   Top-level:                   "context:0"
-//   List subagent (then/else_):  "context:0:then:1"
-//   Single subagent (fallback):  "context:0:fallback:*"
-//   Smart agent registered:      "context:0:registered_agents:2"
-//
-// Segment pattern: (<stage|connectable_key>:<index|"*">)+
-//   - `*` is a sentinel meaning "single value, no list index"
-//     (used for `fallback` and `next_agent`).
+export type ResolvedBackendMode = 'standalone' | 'rest_v2' | 'interaction_only'
 
-export type NodePath = string
-
-const SINGLE_INDEX = '*'
-
-function isListKey(key: string): boolean {
-  return !(SINGLE_CONNECTABLE_KEYS as readonly string[]).includes(key)
-}
-
-/** Parse a node path into a sequence of (key, index) pairs. `*` for single. */
-function parsePath(nodeId: NodePath): Array<{ key: string; idx: number | typeof SINGLE_INDEX }> {
-  const segments: Array<{ key: string; idx: number | typeof SINGLE_INDEX }> = []
-  const parts = nodeId.split(':')
-  for (let i = 0; i < parts.length; i += 2) {
-    const rawIdx = parts[i + 1]
-    segments.push({
-      key: parts[i],
-      idx: rawIdx === SINGLE_INDEX ? SINGLE_INDEX : parseInt(rawIdx, 10),
-    })
-  }
-  return segments
-}
-
-/** Navigate a workflow to a step using a node path. Returns the config or null. */
-export function getStepByPath(wf: WorkflowConfig, nodeId: NodePath): AgentStepConfig | null {
-  const segs = parsePath(nodeId)
-  if (segs.length === 0) return null
-
-  const [first, ...rest] = segs
-  // Top-level segment is always a stage (list).
-  let current: AgentStepConfig | null =
-    (wf[first.key as StageType] as AgentStepConfig[])?.[first.idx as number] ?? null
-  if (!current) return null
-
-  for (const seg of rest) {
-    if (seg.idx === SINGLE_INDEX) {
-      current = (current[seg.key] as AgentStepConfig | undefined) ?? null
-    } else {
-      const arr = current[seg.key] as AgentStepConfig[] | undefined
-      current = arr?.[seg.idx as number] ?? null
-    }
-    if (!current) return null
-  }
-  return current
-}
-
-/**
- * Mutate a step in-place using a node path. The mutator receives the current
- * step plus a "container" (parent array + index, or parent step + key for
- * single-valued links) so list and single mutations share an interface.
- */
-type Mutator = (
-  step: AgentStepConfig,
-  container:
-    | { kind: 'list'; arr: AgentStepConfig[]; idx: number }
-    | { kind: 'single'; parent: AgentStepConfig; key: string },
-) => void
-
-function mutateStepByPath(wf: WorkflowConfig, nodeId: NodePath, mutate: Mutator): void {
-  const segs = parsePath(nodeId)
-  if (segs.length === 0) return
-
-  const [first, ...rest] = segs
-  const topArr = wf[first.key as StageType] as AgentStepConfig[]
-  if (!topArr) return
-
-  if (rest.length === 0) {
-    mutate(topArr[first.idx as number], { kind: 'list', arr: topArr, idx: first.idx as number })
-    return
-  }
-
-  let current = topArr[first.idx as number]
-  for (let i = 0; i < rest.length - 1; i++) {
-    const seg = rest[i]
-    if (seg.idx === SINGLE_INDEX) {
-      const next = current[seg.key] as AgentStepConfig | undefined
-      if (!next) return
-      current = next
-    } else {
-      const arr = current[seg.key] as AgentStepConfig[] | undefined
-      if (!arr) return
-      const next = arr[seg.idx as number]
-      if (!next) return
-      current = next
-    }
-  }
-
-  const lastSeg = rest[rest.length - 1]
-  if (lastSeg.idx === SINGLE_INDEX) {
-    const step = current[lastSeg.key] as AgentStepConfig | undefined
-    if (!step) return
-    mutate(step, { kind: 'single', parent: current, key: lastSeg.key })
-  } else {
-    const lastArr = current[lastSeg.key] as AgentStepConfig[] | undefined
-    if (!lastArr) return
-    mutate(lastArr[lastSeg.idx as number], {
-      kind: 'list',
-      arr: lastArr,
-      idx: lastSeg.idx as number,
-    })
+function createDefaultWorkflow(name = 'Default'): WorkflowConfig {
+  return {
+    name,
+    description: '',
+    parameters: { query: { type: 'string', description: 'User question' } },
+    required: [],
+    rules: { rules: [] },
+    execution_mode: 'loop',
+    model: 'chatgpt-azure-5.6-terra',
+    system_prompt: '',
+    toolkits: [],
+    skills: [],
+    workflow_code: null,
+    feedback_enabled: false,
+    codemode_enabled: false,
+    usage_limits: {},
   }
 }
 
-/** Get the parent stage of a (possibly nested) node path */
-export function pathToStage(nodeId: NodePath): StageType {
-  return nodeId.split(':')[0] as StageType
+function createDefaultAgent(title = 'Default Agent'): AgentConfig {
+  return {
+    title,
+    description: '',
+    instructions: '',
+    drivers: [],
+    rules: { rules: [] },
+    workflows: {
+      default: createDefaultWorkflow('Default'),
+    },
+    prompts: [],
+    skills: [],
+  }
 }
-
-// ── Canvas node data ───────────────────────────────────────────────────────
-
-export interface CanvasNodeData {
-  id: NodePath
-  stage: StageType
-  stepIndex: number
-  agentId: string
-  workflowId: string
-  config: AgentStepConfig
-  /** Connectable key linking this node to its parent (e.g. "then", "registered_agents"). */
-  parentLinkType?: ConnectableKey
-  /** Parent node ID (for subagents) */
-  parentId?: NodePath
-}
-
-// ── Store ──────────────────────────────────────────────────────────────────
 
 export const useWorkflowStore = defineStore('workflow', () => {
   const config = ref<StandaloneConfig>({})
+  const resolvedMode = ref<ResolvedBackendMode>('standalone')
   const loading = ref(false)
   const saving = ref(false)
   const dirty = ref(false)
   const error = ref<string | null>(null)
+  const authRequired = ref(false)
+  const lastSavedAt = ref<string | null>(null)
 
-  const activeAgentId = ref<string | null>(null)
+  const activeAgentId = ref<string>('')
   const activeWorkflowId = ref<string>('default')
-  const selectedNodeId = ref<string | null>(null)
-
-  // ── Getters ──────────────────────────────────────────────────────────────
 
   const agentIds = computed(() => Object.keys(config.value))
 
-  const activeAgent = computed((): AgentConfig | null => {
+  const activeAgent = computed<AgentConfig | null>(() => {
     if (!activeAgentId.value) return null
     return config.value[activeAgentId.value] ?? null
   })
 
-  const activeWorkflow = computed((): WorkflowConfig | null => {
+  const workflowIds = computed<string[]>(() => {
+    if (!activeAgent.value) return []
+    return Object.keys(activeAgent.value.workflows ?? {})
+  })
+
+  const activeWorkflow = computed<WorkflowConfig | null>(() => {
     if (!activeAgent.value) return null
     return activeAgent.value.workflows[activeWorkflowId.value] ?? null
   })
 
-  const canvasNodes = computed((): CanvasNodeData[] => {
-    if (!activeWorkflow.value || !activeAgentId.value) return []
-    const nodes: CanvasNodeData[] = []
-    _collectNodes(
-      activeWorkflow.value,
-      activeAgentId.value,
-      activeWorkflowId.value,
-      nodes,
-    )
-    return nodes
-  })
-
-  // ── Actions ──────────────────────────────────────────────────────────────
-
-  async function load() {
-    loading.value = true
-    error.value = null
-    try {
-      config.value = await fetchConfig()
-      const first = Object.keys(config.value)[0]
-      if (first) activeAgentId.value = first
-      dirty.value = false
-    } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : String(e)
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function save() {
-    saving.value = true
-    error.value = null
-    try {
-      const stripped = stripUiMeta(config.value)
-      await saveConfig(stripped)
-      dirty.value = false
-    } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : String(e)
-      throw e
-    } finally {
-      saving.value = false
-    }
-  }
-
-  function setActiveAgent(agentId: string) {
-    activeAgentId.value = agentId
-    activeWorkflowId.value = 'default'
-    selectedNodeId.value = null
-  }
-
-  function setActiveWorkflow(workflowId: string) {
-    activeWorkflowId.value = workflowId
-    selectedNodeId.value = null
-  }
-
-  function selectNode(nodeId: string | null) {
-    selectedNodeId.value = nodeId
-  }
-
-  /** Return the AgentStepConfig for any node path (including subagents). */
-  function getNodeConfig(nodeId: NodePath): AgentStepConfig | null {
-    if (!activeWorkflow.value) return null
-    return getStepByPath(activeWorkflow.value, nodeId)
-  }
-
-  /** Update the config for a node at any path depth. */
-  function updateNodeConfig(nodeId: NodePath, updates: Partial<AgentStepConfig>) {
-    if (!activeAgentId.value || !activeWorkflow.value) return
-    const wf = config.value[activeAgentId.value].workflows[activeWorkflowId.value]
-    mutateStepByPath(wf, nodeId, (step, container) => {
-      const merged = { ...step, ...updates }
-      if (container.kind === 'list') {
-        container.arr[container.idx] = merged
-      } else {
-        container.parent[container.key] = merged
-      }
-    })
-    dirty.value = true
-  }
-
-  /** Add a top-level step to a stage. */
-  function addStep(stage: StageType, step: AgentStepConfig) {
-    if (!activeAgentId.value) return
-    const wf = config.value[activeAgentId.value].workflows[activeWorkflowId.value]
-    if (!wf[stage]) wf[stage] = []
-    wf[stage].push({ ...step })
-    dirty.value = true
-  }
-
-  /**
-   * Add a subagent under an existing node, linked by `linkType`.
-   * For list keys (then/else_/agents/registered_agents) appends to the array.
-   * For single keys (fallback/next_agent) overwrites the existing value.
-   * Returns the new child's NodePath.
-   */
-  function addChild(
-    parentNodeId: NodePath,
-    linkType: ConnectableKey,
-    moduleId: string,
-  ): NodePath | null {
-    if (!activeAgentId.value || !activeWorkflow.value) return null
-    const wf = config.value[activeAgentId.value].workflows[activeWorkflowId.value]
-    let newPath: NodePath | null = null
-    mutateStepByPath(wf, parentNodeId, (step) => {
-      const newChild: AgentStepConfig = { module: moduleId }
-      if (isListKey(linkType)) {
-        const existing = (step[linkType] as AgentStepConfig[] | undefined) ?? []
-        existing.push(newChild)
-        ;(step as Record<string, unknown>)[linkType] = existing
-        newPath = `${parentNodeId}:${linkType}:${existing.length - 1}`
-      } else {
-        ;(step as Record<string, unknown>)[linkType] = newChild
-        newPath = `${parentNodeId}:${linkType}:${SINGLE_INDEX}`
-      }
-    })
-    if (newPath) dirty.value = true
-    return newPath
-  }
-
-  /** Remove a child node (subagent) by path. Equivalent to removeStep, kept for clarity. */
-  function removeChild(nodeId: NodePath) {
-    removeStep(nodeId)
-  }
-
-  /** Remove a step at any depth by node path. */
-  function removeStep(nodeId: NodePath) {
-    if (!activeAgentId.value) return
-    const wf = config.value[activeAgentId.value].workflows[activeWorkflowId.value]
-    mutateStepByPath(wf, nodeId, (_step, container) => {
-      if (container.kind === 'list') {
-        container.arr.splice(container.idx, 1)
-      } else {
-        delete container.parent[container.key]
-      }
-    })
-    if (selectedNodeId.value === nodeId) selectedNodeId.value = null
-    dirty.value = true
-  }
-
-  /** Persist canvas node positions into _ui metadata. */
-  function updateNodePosition(nodeId: string, x: number, y: number) {
-    if (!activeAgentId.value) return
-    const wf = config.value[activeAgentId.value].workflows[activeWorkflowId.value]
-    if (!wf._ui) wf._ui = {}
-    wf._ui[nodeId] = { x, y }
-  }
-
-  /** Update top-level agent metadata. */
-  function updateAgentMeta(
-    agentId: string,
-    updates: { title?: string; description?: string; instructions?: string },
-  ) {
-    if (!config.value[agentId]) return
-    Object.assign(config.value[agentId], updates)
-    dirty.value = true
-  }
-
-  // ── Driver CRUD ───────────────────────────────────────────────────────────
-
-  /** All drivers across all agents as flat list with agentId attached. */
-  const allDrivers = computed((): Array<DriverConfig & { agentId: string }> => {
+  const allDrivers = computed<Array<DriverConfig & { agentId: string }>>(() => {
     const out: Array<DriverConfig & { agentId: string }> = []
     for (const [agentId, agent] of Object.entries(config.value)) {
       for (const d of agent.drivers ?? []) {
@@ -345,154 +117,560 @@ export const useWorkflowStore = defineStore('workflow', () => {
     return out
   })
 
-  function addDriver(agentId: string, driver: DriverConfig) {
-    if (!config.value[agentId]) return
-    if (!config.value[agentId].drivers) config.value[agentId].drivers = []
-    config.value[agentId].drivers.push({ ...driver })
+  /** Load agent configuration from Standalone UI API or REST v2 API. */
+  async function load(explicitAgentId?: string) {
+    loading.value = true
+    error.value = null
+    authRequired.value = false
+
+    const targetAgent =
+      explicitAgentId ||
+      activeAgentId.value ||
+      connectionSettings.defaultAgentId ||
+      'default'
+
+    try {
+      if (connectionSettings.mode !== 'rest_v2') {
+        try {
+          const standalone = await fetchStandaloneConfig()
+          config.value = normalizeStandaloneConfig(standalone)
+          resolvedMode.value = 'standalone'
+          const ids = Object.keys(config.value)
+          if (ids.length > 0) {
+            if (!activeAgentId.value || !config.value[activeAgentId.value]) {
+              activeAgentId.value = ids[0]
+            }
+            const wfIds = Object.keys(config.value[activeAgentId.value].workflows)
+            if (wfIds.length > 0 && !wfIds.includes(activeWorkflowId.value)) {
+              activeWorkflowId.value = wfIds[0]
+            }
+          }
+          dirty.value = false
+          return
+        } catch (err) {
+          if (err instanceof ApiHttpError && err.status === 401) {
+            authRequired.value = true
+            throw new Error(
+              'Administrator credentials required for /api/v2/ui/config. Configure Basic Auth in Connection Settings.',
+            )
+          }
+          if (connectionSettings.mode === 'standalone') {
+            throw err
+          }
+          // Auto mode: fall through to REST v2 API
+        }
+      }
+
+      // Try loading via granular REST v2 endpoints (/api/v2/agent/{id}/...)
+      await loadAgentViaRestV2(targetAgent)
+    } catch (e: unknown) {
+      // If management endpoints are not mounted (e.g. standalone without UI password),
+      // bootstrap an interaction-only local shell so Chat, Procedural, and Memory still work!
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!authRequired.value && Object.keys(config.value).length === 0) {
+        resolvedMode.value = 'interaction_only'
+        config.value = {
+          [targetAgent]: createDefaultAgent(targetAgent),
+        }
+        activeAgentId.value = targetAgent
+        activeWorkflowId.value = 'default'
+      }
+      error.value = msg
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function loadAgentViaRestV2(agentId: string) {
+    const [workflows, drivers, skills, prompts, rules] = await Promise.all([
+      listWorkflowsV2(agentId),
+      listDriversV2(agentId).catch(() => [] as DriverConfig[]),
+      listSkillsV2(agentId).catch(() => [] as HarnessSkill[]),
+      listPromptsV2(agentId).catch(() => [] as PromptConfig[]),
+      getAgentRulesV2(agentId).catch(() => ({ rules: [] })),
+    ])
+
+    const wfMap: Record<string, WorkflowConfig> = {}
+    for (const wf of workflows) {
+      const [toolkits, harness] = await Promise.all([
+        listWorkflowToolkitsV2(agentId, wf.id).catch(() => [] as ToolkitConfig[]),
+        getWorkflowHarnessV2(agentId, wf.id).catch(() => ({
+          execution_mode: wf.execution_mode,
+          harness_config: wf.harness_config ?? {},
+          workflow_code: wf.workflow_code ?? null,
+        })),
+      ])
+      const hc = harness.harness_config ?? {}
+      wfMap[wf.id] = {
+        name: wf.name,
+        description: wf.description ?? '',
+        parameters: wf.parameters ?? {
+          query: { type: 'string', description: 'User question' },
+        },
+        required: wf.required ?? [],
+        rules: wf.rules ?? { rules: [] },
+        execution_mode: harness.execution_mode ?? wf.execution_mode ?? 'loop',
+        model: (hc.model as string | undefined) ?? '',
+        system_prompt: (hc.system_prompt as string | undefined) ?? '',
+        toolkits,
+        skills: (hc.skills as HarnessSkill[] | undefined) ?? [],
+        workflow_code: harness.workflow_code ?? wf.workflow_code ?? null,
+        feedback_enabled: Boolean(hc.feedback_enabled),
+        codemode_enabled: Boolean(hc.codemode_enabled),
+        usage_limits: (hc.usage_limits as UsageLimits | undefined) ?? {},
+      }
+    }
+
+    if (Object.keys(wfMap).length === 0) {
+      wfMap.default = createDefaultWorkflow('Default')
+    }
+
+    config.value = {
+      ...config.value,
+      [agentId]: {
+        title: agentId,
+        description: '',
+        instructions: '',
+        drivers,
+        rules,
+        workflows: wfMap,
+        prompts,
+        skills,
+      },
+    }
+    resolvedMode.value = 'rest_v2'
+    activeAgentId.value = agentId
+    const wfIds = Object.keys(wfMap)
+    if (!wfIds.includes(activeWorkflowId.value)) {
+      activeWorkflowId.value = wfIds[0] ?? 'default'
+    }
+    dirty.value = false
+  }
+
+  /** Save active workflow / full config depending on backend mode. */
+  async function save() {
+    saving.value = true
+    error.value = null
+    try {
+      if (resolvedMode.value === 'standalone') {
+        await saveStandaloneConfig(cleanConfigForSave(config.value))
+      } else if (resolvedMode.value === 'rest_v2' && activeAgentId.value && activeWorkflow.value) {
+        const agentId = activeAgentId.value
+        const wfId = activeWorkflowId.value
+        const wf = activeWorkflow.value
+        const agent = activeAgent.value!
+
+        await setAgentRulesV2(agentId, agent.rules)
+        const harnessConfig: Record<string, unknown> = {
+          feedback_enabled: Boolean(wf.feedback_enabled),
+          codemode_enabled: Boolean(wf.codemode_enabled),
+          usage_limits: wf.usage_limits ?? {},
+          skills: wf.skills ?? [],
+        }
+        if (wf.model && wf.model.trim()) {
+          harnessConfig.model = wf.model.trim()
+        }
+        if (wf.system_prompt && wf.system_prompt.trim()) {
+          harnessConfig.system_prompt = wf.system_prompt
+        }
+
+        await updateWorkflowV2(agentId, wfId, {
+          name: wf.name || wfId,
+          description: wf.description ?? '',
+          parameters: wf.parameters ?? {
+            query: { type: 'string', description: 'User question' },
+          },
+          required: wf.required ?? [],
+          rules: wf.rules,
+          execution_mode: wf.execution_mode,
+          harness_config: harnessConfig,
+          workflow_code: wf.execution_mode === 'code' ? wf.workflow_code : (wf.workflow_code || null),
+        })
+      } else {
+        throw new Error(
+          'Management API is read-only in interaction-only mode (set UI_ADMIN_PASSWORD in standalone or connect to REST v2).',
+        )
+      }
+      dirty.value = false
+      lastSavedAt.value = new Date().toLocaleTimeString()
+    } catch (e: unknown) {
+      error.value = e instanceof Error ? e.message : String(e)
+      throw e
+    } finally {
+      saving.value = false
+    }
+  }
+
+  function setActiveAgent(agentId: string) {
+    if (!config.value[agentId] && resolvedMode.value !== 'standalone') {
+      config.value[agentId] = createDefaultAgent(agentId)
+      if (resolvedMode.value === 'rest_v2') {
+        void loadAgentViaRestV2(agentId).catch((e) => {
+          error.value = e instanceof Error ? e.message : String(e)
+        })
+      }
+    }
+    activeAgentId.value = agentId
+    connectionSettings.defaultAgentId = agentId
+    const wfIds = Object.keys(config.value[agentId]?.workflows ?? {})
+    activeWorkflowId.value = wfIds[0] ?? 'default'
+  }
+
+  function setActiveWorkflow(workflowId: string) {
+    activeWorkflowId.value = workflowId
+  }
+
+  // ── Agent Management ────────────────────────────────────────────────────
+
+  function createAgent(agentId: string, title?: string) {
+    const cleanId = agentId.trim()
+    if (!cleanId || config.value[cleanId]) return
+    config.value[cleanId] = createDefaultAgent(title || cleanId)
+    activeAgentId.value = cleanId
+    activeWorkflowId.value = 'default'
     dirty.value = true
   }
 
-  function updateDriver(agentId: string, identifier: string, updates: Partial<DriverConfig>) {
+  function deleteAgent(agentId: string) {
+    if (!config.value[agentId] || Object.keys(config.value).length <= 1) return
+    delete config.value[agentId]
+    activeAgentId.value = Object.keys(config.value)[0] ?? ''
+    activeWorkflowId.value =
+      Object.keys(config.value[activeAgentId.value]?.workflows ?? {})[0] ?? 'default'
+    dirty.value = true
+  }
+
+  function updateAgentMeta(
+    agentId: string,
+    updates: {
+      title?: string
+      description?: string
+      instructions?: string
+      rules?: Array<Rule | string>
+    },
+  ) {
     const agent = config.value[agentId]
     if (!agent) return
-    const idx = (agent.drivers ?? []).findIndex((d) => d.identifier === identifier)
+    if (updates.title !== undefined) agent.title = updates.title
+    if (updates.description !== undefined) agent.description = updates.description
+    if (updates.instructions !== undefined) agent.instructions = updates.instructions
+    if (updates.rules !== undefined) agent.rules = { rules: updates.rules }
+    dirty.value = true
+  }
+
+  // ── Workflow Management ─────────────────────────────────────────────────
+
+  async function addWorkflow(workflowId: string, name: string, mode: ExecutionMode = 'loop') {
+    if (!activeAgent.value) return
+    const cleanId = workflowId.trim()
+    if (!cleanId || activeAgent.value.workflows[cleanId]) return
+    const wf = createDefaultWorkflow(name || cleanId)
+    wf.execution_mode = mode
+    if (mode === 'code') {
+      wf.workflow_code =
+        "# Retrieve context and synthesize a grounded answer\noutput({'answer': 'Ready: ' + question, 'is_answered': True})\n"
+    }
+    if (resolvedMode.value === 'rest_v2' && activeAgentId.value) {
+      await createWorkflowV2(activeAgentId.value, {
+        id: cleanId,
+        name: wf.name,
+        description: wf.description,
+        parameters: wf.parameters,
+        required: wf.required,
+        rules: wf.rules,
+        execution_mode: wf.execution_mode,
+        harness_config: wf.model ? { model: wf.model } : {},
+        workflow_code: wf.workflow_code,
+      })
+    }
+    activeAgent.value.workflows[cleanId] = wf
+    activeWorkflowId.value = cleanId
+    if (resolvedMode.value === 'standalone') dirty.value = true
+  }
+
+  async function removeWorkflow(workflowId: string) {
+    if (!activeAgent.value || workflowId === 'default') return
+    if (resolvedMode.value === 'rest_v2' && activeAgentId.value) {
+      await deleteWorkflowV2(activeAgentId.value, workflowId)
+    }
+    delete activeAgent.value.workflows[workflowId]
+    if (activeWorkflowId.value === workflowId) {
+      activeWorkflowId.value = Object.keys(activeAgent.value.workflows)[0] ?? 'default'
+    }
+    if (resolvedMode.value === 'standalone') dirty.value = true
+  }
+
+  function updateActiveWorkflow(updates: Partial<WorkflowConfig>) {
+    if (!activeWorkflow.value) return
+    Object.assign(activeWorkflow.value, updates)
+    dirty.value = true
+  }
+
+  // ── Toolkit CRUD ────────────────────────────────────────────────────────
+
+  async function addToolkit(toolkit: ToolkitConfig) {
+    if (!activeWorkflow.value || !activeAgentId.value) return
+    const copy: ToolkitConfig = JSON.parse(JSON.stringify(toolkit))
+    if (resolvedMode.value === 'rest_v2') {
+      const created = await addWorkflowToolkitV2(
+        activeAgentId.value,
+        activeWorkflowId.value,
+        copy,
+      )
+      copy.id = created.id
+      activeWorkflow.value.toolkits.push(copy)
+      return
+    }
+    activeWorkflow.value.toolkits.push(copy)
+    dirty.value = true
+  }
+
+  async function updateToolkit(index: number, toolkit: ToolkitConfig) {
+    if (!activeWorkflow.value || !activeAgentId.value) return
+    const copy: ToolkitConfig = JSON.parse(JSON.stringify(toolkit))
+    if (resolvedMode.value === 'rest_v2' && copy.id) {
+      await patchWorkflowToolkitV2(
+        activeAgentId.value,
+        activeWorkflowId.value,
+        copy.id,
+        copy,
+      )
+      activeWorkflow.value.toolkits[index] = copy
+      return
+    }
+    activeWorkflow.value.toolkits[index] = copy
+    dirty.value = true
+  }
+
+  async function removeToolkit(index: number) {
+    if (!activeWorkflow.value || !activeAgentId.value) return
+    const target = activeWorkflow.value.toolkits[index]
+    if (!target) return
+    if (resolvedMode.value === 'rest_v2' && target.id) {
+      await deleteWorkflowToolkitV2(
+        activeAgentId.value,
+        activeWorkflowId.value,
+        target.id,
+      )
+      activeWorkflow.value.toolkits.splice(index, 1)
+      return
+    }
+    activeWorkflow.value.toolkits.splice(index, 1)
+    dirty.value = true
+  }
+
+  // ── Driver CRUD ─────────────────────────────────────────────────────────
+
+  async function addDriver(agentId: string, driver: DriverConfig) {
+    const agent = config.value[agentId]
+    if (!agent) return
+    if (resolvedMode.value === 'rest_v2') {
+      const created = await addDriverV2(agentId, driver)
+      agent.drivers.push({ ...driver, id: created.id })
+      return
+    }
+    agent.drivers.push({ ...driver })
+    dirty.value = true
+  }
+
+  async function updateDriver(
+    agentId: string,
+    identifier: string,
+    driver: DriverConfig,
+  ) {
+    const agent = config.value[agentId]
+    if (!agent) return
+    const idx = agent.drivers.findIndex((d) => d.identifier === identifier)
     if (idx === -1) return
-    agent.drivers[idx] = { ...agent.drivers[idx], ...updates }
+    if (resolvedMode.value === 'rest_v2') {
+      await patchDriverV2(agentId, identifier, driver)
+      agent.drivers[idx] = { ...agent.drivers[idx], ...driver }
+      return
+    }
+    agent.drivers[idx] = { ...agent.drivers[idx], ...driver }
     dirty.value = true
   }
 
-  function removeDriver(agentId: string, identifier: string) {
+  async function removeDriver(agentId: string, identifier: string) {
     const agent = config.value[agentId]
     if (!agent) return
-    agent.drivers = (agent.drivers ?? []).filter((d) => d.identifier !== identifier)
+    if (resolvedMode.value === 'rest_v2') {
+      await deleteDriverV2(agentId, identifier)
+      agent.drivers = agent.drivers.filter((d) => d.identifier !== identifier)
+      return
+    }
+    agent.drivers = agent.drivers.filter((d) => d.identifier !== identifier)
+    dirty.value = true
+  }
+
+  // ── Skills & Prompts CRUD ───────────────────────────────────────────────
+
+  async function addAgentSkill(skill: HarnessSkill) {
+    if (!activeAgent.value || !activeAgentId.value) return
+    if (resolvedMode.value === 'rest_v2') {
+      await addSkillV2(activeAgentId.value, skill)
+      activeAgent.value.skills.push({ ...skill })
+      return
+    }
+    activeAgent.value.skills.push({ ...skill })
+    dirty.value = true
+  }
+
+  async function updateAgentSkill(index: number, skill: HarnessSkill) {
+    if (!activeAgent.value || !activeAgentId.value) return
+    const prev = activeAgent.value.skills[index]
+    if (!prev) return
+    if (resolvedMode.value === 'rest_v2') {
+      await patchSkillV2(activeAgentId.value, prev.name, skill)
+      activeAgent.value.skills[index] = { ...skill }
+      return
+    }
+    activeAgent.value.skills[index] = { ...skill }
+    dirty.value = true
+  }
+
+  async function removeAgentSkill(index: number) {
+    if (!activeAgent.value || !activeAgentId.value) return
+    const prev = activeAgent.value.skills[index]
+    if (!prev) return
+    if (resolvedMode.value === 'rest_v2') {
+      await deleteSkillV2(activeAgentId.value, prev.name)
+      activeAgent.value.skills.splice(index, 1)
+      return
+    }
+    activeAgent.value.skills.splice(index, 1)
+    dirty.value = true
+  }
+
+  async function addAgentPrompt(prompt: PromptConfig) {
+    if (!activeAgent.value || !activeAgentId.value) return
+    if (resolvedMode.value === 'rest_v2') {
+      const created = await addPromptV2(activeAgentId.value, prompt)
+      activeAgent.value.prompts.push({ ...prompt, prompt_id: created.id })
+      return
+    }
+    activeAgent.value.prompts.push({
+      ...prompt,
+      prompt_id: prompt.prompt_id || `prompt-${Date.now()}`,
+    })
+    dirty.value = true
+  }
+
+  async function updateAgentPrompt(index: number, prompt: PromptConfig) {
+    if (!activeAgent.value || !activeAgentId.value) return
+    const prev = activeAgent.value.prompts[index]
+    if (!prev) return
+    if (resolvedMode.value === 'rest_v2' && prev.prompt_id) {
+      await patchPromptV2(activeAgentId.value, prev.prompt_id, prompt)
+      activeAgent.value.prompts[index] = { ...prompt, prompt_id: prev.prompt_id }
+      return
+    }
+    activeAgent.value.prompts[index] = { ...prompt }
+    dirty.value = true
+  }
+
+  async function removeAgentPrompt(index: number) {
+    if (!activeAgent.value || !activeAgentId.value) return
+    const prev = activeAgent.value.prompts[index]
+    if (!prev) return
+    if (resolvedMode.value === 'rest_v2' && prev.prompt_id) {
+      await deletePromptV2(activeAgentId.value, prev.prompt_id)
+      activeAgent.value.prompts.splice(index, 1)
+      return
+    }
+    activeAgent.value.prompts.splice(index, 1)
     dirty.value = true
   }
 
   return {
     config,
+    resolvedMode,
     loading,
     saving,
     dirty,
     error,
+    authRequired,
+    lastSavedAt,
     activeAgentId,
     activeWorkflowId,
-    selectedNodeId,
     agentIds,
     activeAgent,
+    workflowIds,
     activeWorkflow,
-    canvasNodes,
+    allDrivers,
     load,
+    loadAgentViaRestV2,
     save,
     setActiveAgent,
     setActiveWorkflow,
-    selectNode,
-    getNodeConfig,
-    updateNodeConfig,
-    addStep,
-    addChild,
-    removeStep,
-    removeChild,
-    updateNodePosition,
+    createAgent,
+    deleteAgent,
     updateAgentMeta,
-    allDrivers,
+    addWorkflow,
+    removeWorkflow,
+    updateActiveWorkflow,
+    addToolkit,
+    updateToolkit,
+    removeToolkit,
     addDriver,
     updateDriver,
     removeDriver,
+    addAgentSkill,
+    updateAgentSkill,
+    removeAgentSkill,
+    addAgentPrompt,
+    updateAgentPrompt,
+    removeAgentPrompt,
   }
 })
 
-// ---------------------------------------------------------------------------
-// Recursive node collection
-// ---------------------------------------------------------------------------
-
-function _collectNodes(
-  wf: WorkflowConfig,
-  agentId: string,
-  workflowId: string,
-  out: CanvasNodeData[],
-): void {
-  for (const stage of STAGE_ORDER) {
-    const steps = (wf[stage] as AgentStepConfig[]) ?? []
-    steps.forEach((step, idx) => {
-      const nodeId = `${stage}:${idx}`
-      out.push({
-        id: nodeId,
-        stage,
-        stepIndex: idx,
-        agentId,
-        workflowId,
-        config: step,
-      })
-      _collectSubagents(step, nodeId, stage, agentId, workflowId, out)
-    })
-  }
-}
-
-function _collectSubagents(
-  step: AgentStepConfig,
-  parentPath: NodePath,
-  stage: StageType,
-  agentId: string,
-  workflowId: string,
-  out: CanvasNodeData[],
-): void {
-  for (const key of CONNECTABLE_KEYS) {
-    const value = step[key]
-    if (!value) continue
-
-    // Subagents that change stage when traversed (smart agent's children run
-    // in the context stage regardless of the parent's stage).
-    const childStage: StageType =
-      key === 'registered_agents' || key === 'agents' ? 'context' : stage
-
-    if (Array.isArray(value)) {
-      ;(value as AgentStepConfig[]).forEach((sub, idx) => {
-        const nodeId = `${parentPath}:${key}:${idx}`
-        out.push({
-          id: nodeId,
-          stage: childStage,
-          stepIndex: idx,
-          agentId,
-          workflowId,
-          config: sub,
-          parentLinkType: key,
-          parentId: parentPath,
-        })
-        _collectSubagents(sub, nodeId, childStage, agentId, workflowId, out)
-      })
-    } else {
-      const sub = value as AgentStepConfig
-      const nodeId = `${parentPath}:${key}:${SINGLE_INDEX}`
-      out.push({
-        id: nodeId,
-        stage: childStage,
-        stepIndex: 0,
-        agentId,
-        workflowId,
-        config: sub,
-        parentLinkType: key,
-        parentId: parentPath,
-      })
-      _collectSubagents(sub, nodeId, childStage, agentId, workflowId, out)
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function stripUiMeta(cfg: StandaloneConfig): StandaloneConfig {
+function normalizeStandaloneConfig(raw: StandaloneConfig): StandaloneConfig {
   const out: StandaloneConfig = {}
-  for (const [agentId, agentCfg] of Object.entries(cfg)) {
+  for (const [agentId, agent] of Object.entries(raw)) {
     const workflows: Record<string, WorkflowConfig> = {}
-    for (const [wfId, wf] of Object.entries(agentCfg.workflows)) {
-      const { _ui: _ignored, ...rest } = wf as WorkflowConfig & { _ui?: unknown }
-      workflows[wfId] = rest as WorkflowConfig
+    for (const [wfId, wf] of Object.entries(agent.workflows ?? {})) {
+      workflows[wfId] = {
+        name: wf.name ?? wfId,
+        description: wf.description ?? '',
+        parameters: wf.parameters ?? {
+          query: { type: 'string', description: 'User question' },
+        },
+        required: wf.required ?? [],
+        rules: wf.rules ?? { rules: [] },
+        execution_mode: wf.execution_mode ?? 'loop',
+        model: wf.model ?? '',
+        system_prompt: wf.system_prompt ?? '',
+        toolkits: wf.toolkits ?? [],
+        skills: wf.skills ?? [],
+        workflow_code: wf.workflow_code ?? null,
+        feedback_enabled: Boolean(wf.feedback_enabled),
+        codemode_enabled: Boolean(wf.codemode_enabled),
+        usage_limits: wf.usage_limits ?? {},
+        procedural_guidance: wf.procedural_guidance ?? null,
+      }
     }
-    out[agentId] = { ...agentCfg, workflows }
+    out[agentId] = {
+      title: agent.title ?? agentId,
+      description: agent.description ?? '',
+      instructions: agent.instructions ?? '',
+      drivers: agent.drivers ?? [],
+      rules: agent.rules ?? { rules: [] },
+      workflows,
+      prompts: agent.prompts ?? [],
+      skills: agent.skills ?? [],
+    }
   }
   return out
 }
 
-void uuidv4
+function cleanConfigForSave(raw: StandaloneConfig): StandaloneConfig {
+  const clone: StandaloneConfig = JSON.parse(JSON.stringify(raw))
+  for (const agent of Object.values(clone)) {
+    for (const wf of Object.values(agent.workflows)) {
+      if (!wf.model || !wf.model.trim()) wf.model = null
+      if (!wf.system_prompt || !wf.system_prompt.trim()) wf.system_prompt = null
+      if (!wf.workflow_code || !wf.workflow_code.trim()) wf.workflow_code = null
+    }
+  }
+  return clone
+}

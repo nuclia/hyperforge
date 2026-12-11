@@ -122,7 +122,7 @@ let identifierManuallyEdited = !isNew.value
 
 // ── Schema helpers ─────────────────────────────────────────────────────────
 
-const driverSchemas = computed(() => schemaStore.registry?.drivers ?? {})
+const driverSchemas = computed(() => schemaStore.drivers)
 
 const selectedDriverSchema = computed(() =>
   localProvider.value ? driverSchemas.value[localProvider.value] : null,

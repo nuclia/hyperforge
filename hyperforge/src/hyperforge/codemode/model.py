@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from hyperforge.definition import FunctionDefinition
 from hyperforge.memory import Context
-from hyperforge.models import Chunk, Image, JSONObject, Prompt
+from hyperforge.models import Chunk, Image, JSONObject
 
 MAX_PROTOCOL_BYTES = 16 * 1024 * 1024
 MAX_PROTOCOL_DEPTH = 256
@@ -93,7 +93,6 @@ _UNMARKED_PROTOCOL_MODELS = frozenset(
         FunctionDefinition,
         Image,
         JSONObject,
-        Prompt,
         TokensDetail,
     }
 )

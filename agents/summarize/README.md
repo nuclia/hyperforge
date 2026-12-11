@@ -1,1 +1,0 @@
-# Summarization Hyperforge agents

@@ -1,1 +1,0 @@
-# Restricted Python Hyperforge agents

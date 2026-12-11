@@ -475,12 +475,7 @@ def test_remote_runner_legacy_callback_results_cover_subclasses() -> None:
         extra: str = "detail"
 
     context = CustomContext(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="question",
         chunks=[],
-        source="source",
-        agent="agent",
     )
 
     serialized = serialize_legacy_callback_result([context])
@@ -492,12 +487,7 @@ def test_remote_runner_legacy_callback_results_cover_subclasses() -> None:
     "value",
     [
         Context(
-            original_question_uuid=None,
-            actual_question_uuid=None,
-            question="question",
             chunks=[],
-            source="source",
-            agent="agent",
         ),
         RemiResponse(time=0.25),
         WorkerError(error="failed"),
@@ -749,12 +739,7 @@ async def test_isolated_runner_preserves_supported_marked_request_models(
         return None
 
     context = Context(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="question",
         chunks=[Chunk(chunk_id="chunk", text="content")],
-        source="source",
-        agent="agent",
     )
     remi = RemiResponse(time=0.25)
     error = WorkerError(error="failed")

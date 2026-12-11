@@ -6,8 +6,8 @@ from nucliadb_models.resource import KnowledgeBoxObj
 
 from hyperforge.db.agents import (
     WORKFLOW_PURGE_RETENTION,
-    retrieval_agent_generation,
-    retrieval_agent_workflow,
+    agent_workflow_toolkits,
+    harness_workflows,
 )
 from hyperforge.db.workflow_cleanup import cleanup_deleted_workflows
 
@@ -33,7 +33,7 @@ async def create_workflow(
     arag_kb: KnowledgeBoxObj, arag_api: AsyncClient, workflow_id: str
 ):
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflows",
+        f"/api/v2/agent/{arag_kb.uuid}/workflows",
         json={
             "id": workflow_id,
             "name": workflow_id,
@@ -57,7 +57,7 @@ async def create_workflow(
 async def test_arag_workflow_create_mcp_parameters(
     arag_kb: KnowledgeBoxObj, arag_api: AsyncClient, extra, expected_parameters
 ):
-    url = f"/api/v1/agent/{arag_kb.uuid}/workflows"
+    url = f"/api/v2/agent/{arag_kb.uuid}/workflows"
     workflow_id = "mcp-parameters"
     resp = await arag_api.post(
         url, json={"id": workflow_id, "name": workflow_id, **extra}, headers=HEADERS
@@ -83,23 +83,23 @@ async def test_arag_workflow_delete(
     await create_workflow(arag_kb, arag_api, workflow_id)
 
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflows",
+        f"/api/v2/agent/{arag_kb.uuid}/workflows",
         headers=HEADERS,
     )
     assert resp.status_code == 200
     assert workflow_id not in {workflow["id"] for workflow in resp.json()}
 
     row = await arag_api_app.agent_manager.database.fetch_one(
-        retrieval_agent_workflow.select()
-        .where(retrieval_agent_workflow.c.account == HEADERS["X-STF-ACCOUNT"])
-        .where(retrieval_agent_workflow.c.agent_id == arag_kb.uuid)
-        .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+        harness_workflows.select()
+        .where(harness_workflows.c.account == HEADERS["X-STF-ACCOUNT"])
+        .where(harness_workflows.c.agent_id == arag_kb.uuid)
+        .where(harness_workflows.c.workflow_id == workflow_id)
     )
     assert row is not None
     assert row["is_deleted"] is True
@@ -114,13 +114,13 @@ async def test_arag_workflow_deleted_is_not_actionable(
     await create_workflow(arag_kb, arag_api, workflow_id)
 
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}",
         json={
             "name": "Updated deleted workflow",
             "description": "Should not update",
@@ -132,14 +132,14 @@ async def test_arag_workflow_deleted_is_not_actionable(
     assert resp.status_code == 404
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}/rules",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}/rules",
         headers=HEADERS,
     )
     assert resp.status_code == 404
 
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}/generation",
-        json={"module": "summarize", "prompt": "Summary"},
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}/toolkits",
+        json={"toolkit": "static", "namespace": "docs", "context": "Summary"},
         headers=HEADERS,
     )
     assert resp.status_code == 404
@@ -152,14 +152,14 @@ async def test_arag_workflow_cleanup_purges_expired_deleted_workflows(
     await create_workflow(arag_kb, arag_api, workflow_id)
 
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}/generation",
-        json={"module": "summarize", "prompt": "Summary"},
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}/toolkits",
+        json={"toolkit": "static", "namespace": "docs", "context": "Summary"},
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -168,10 +168,10 @@ async def test_arag_workflow_cleanup_purges_expired_deleted_workflows(
         days=16
     )
     await arag_api_app.agent_manager.database.execute(
-        retrieval_agent_workflow.update()
-        .where(retrieval_agent_workflow.c.account == HEADERS["X-STF-ACCOUNT"])
-        .where(retrieval_agent_workflow.c.agent_id == arag_kb.uuid)
-        .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+        harness_workflows.update()
+        .where(harness_workflows.c.account == HEADERS["X-STF-ACCOUNT"])
+        .where(harness_workflows.c.agent_id == arag_kb.uuid)
+        .where(harness_workflows.c.workflow_id == workflow_id)
         .values(deleted_at=deleted_at)
     )
 
@@ -180,20 +180,20 @@ async def test_arag_workflow_cleanup_purges_expired_deleted_workflows(
     )
 
     workflow = await arag_api_app.agent_manager.database.fetch_one(
-        retrieval_agent_workflow.select()
-        .where(retrieval_agent_workflow.c.account == HEADERS["X-STF-ACCOUNT"])
-        .where(retrieval_agent_workflow.c.agent_id == arag_kb.uuid)
-        .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+        harness_workflows.select()
+        .where(harness_workflows.c.account == HEADERS["X-STF-ACCOUNT"])
+        .where(harness_workflows.c.agent_id == arag_kb.uuid)
+        .where(harness_workflows.c.workflow_id == workflow_id)
     )
     assert workflow is None
 
-    generation = await arag_api_app.agent_manager.database.fetch_one(
-        retrieval_agent_generation.select()
-        .where(retrieval_agent_generation.c.account == HEADERS["X-STF-ACCOUNT"])
-        .where(retrieval_agent_generation.c.agent_id == arag_kb.uuid)
-        .where(retrieval_agent_generation.c.workflow_id == workflow_id)
+    toolkit_row = await arag_api_app.agent_manager.database.fetch_one(
+        agent_workflow_toolkits.select()
+        .where(agent_workflow_toolkits.c.account == HEADERS["X-STF-ACCOUNT"])
+        .where(agent_workflow_toolkits.c.agent_id == arag_kb.uuid)
+        .where(agent_workflow_toolkits.c.workflow_id == workflow_id)
     )
-    assert generation is None
+    assert toolkit_row is None
 
 
 async def test_arag_workflow_cleanup_keeps_recent_deleted_workflows(
@@ -203,7 +203,7 @@ async def test_arag_workflow_cleanup_keeps_recent_deleted_workflows(
     await create_workflow(arag_kb, arag_api, workflow_id)
 
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{workflow_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{workflow_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -212,10 +212,10 @@ async def test_arag_workflow_cleanup_keeps_recent_deleted_workflows(
         days=14
     )
     await arag_api_app.agent_manager.database.execute(
-        retrieval_agent_workflow.update()
-        .where(retrieval_agent_workflow.c.account == HEADERS["X-STF-ACCOUNT"])
-        .where(retrieval_agent_workflow.c.agent_id == arag_kb.uuid)
-        .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+        harness_workflows.update()
+        .where(harness_workflows.c.account == HEADERS["X-STF-ACCOUNT"])
+        .where(harness_workflows.c.agent_id == arag_kb.uuid)
+        .where(harness_workflows.c.workflow_id == workflow_id)
         .values(deleted_at=deleted_at)
     )
 
@@ -224,10 +224,10 @@ async def test_arag_workflow_cleanup_keeps_recent_deleted_workflows(
     )
 
     workflow = await arag_api_app.agent_manager.database.fetch_one(
-        retrieval_agent_workflow.select()
-        .where(retrieval_agent_workflow.c.account == HEADERS["X-STF-ACCOUNT"])
-        .where(retrieval_agent_workflow.c.agent_id == arag_kb.uuid)
-        .where(retrieval_agent_workflow.c.workflow_id == workflow_id)
+        harness_workflows.select()
+        .where(harness_workflows.c.account == HEADERS["X-STF-ACCOUNT"])
+        .where(harness_workflows.c.agent_id == arag_kb.uuid)
+        .where(harness_workflows.c.workflow_id == workflow_id)
     )
     assert workflow is not None
     assert workflow["is_deleted"] is True
@@ -237,13 +237,13 @@ async def test_arag_workflow_delete_default_is_rejected(
     arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
 ):
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}",
         headers=HEADERS,
     )
     assert resp.status_code == 409
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflows",
+        f"/api/v2/agent/{arag_kb.uuid}/workflows",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -254,7 +254,7 @@ async def test_arag_workflow_delete_not_found(
     arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
 ):
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/missing-workflow",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/missing-workflow",
         headers=HEADERS,
     )
     assert resp.status_code == 404
@@ -262,226 +262,91 @@ async def test_arag_workflow_delete_not_found(
 
 async def test_arag_workflow_rules(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/rules",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/rules",
         json={"rules": ["rule1", "rule2", {"prompt": "rule3"}]},
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/rules",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/rules",
         headers=HEADERS,
     )
     assert resp.status_code == 200
     assert {"rules": ["rule1", "rule2", {"prompt": "rule3"}]} == resp.json()
 
 
-async def test_arag_workflow_preprocess(
+async def test_arag_workflow_toolkits_and_harness_crud(
     arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
 ):
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/preprocess",
-        json={"module": "rephrase", "title": "brave", "rules": [], "extend": False},
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits",
+        json={"toolkit": "static", "namespace": "docs", "context": "Initial docs"},
         headers=HEADERS,
     )
     assert resp.status_code == 200
+    tk_id = resp.json()["id"]
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/preprocess",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits",
         headers=HEADERS,
     )
     assert resp.status_code == 200
-    assert resp.json()[0]["title"] == "brave"
-    assert resp.json()[0]["extend"] is False
-
-    uuid = resp.json()[0]["id"]
+    assert resp.json()[0]["context"] == "Initial docs"
 
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/preprocess/{uuid}",
-        json={"module": "rephrase", "title": "brave2", "rules": [], "extend": True},
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits/{tk_id}",
+        json={"toolkit": "static", "namespace": "docs", "context": "Updated docs"},
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/preprocess",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits",
         headers=HEADERS,
     )
     assert resp.status_code == 200
-    assert resp.json()[0]["title"] == "brave2"
-    assert resp.json()[0]["extend"] is True
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/preprocess/{uuid}",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/preprocess",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert len(resp.json()) == 0
-
-
-async def test_arag_workflow_generation(
-    arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
-):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/generation",
-        json={"module": "summarize", "prompt": "Summary"},
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/generation",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert resp.json()[0]["prompt"] == "Summary"
-
-    uuid = resp.json()[0]["id"]
+    assert resp.json()[0]["context"] == "Updated docs"
 
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/generation/{uuid}",
-        json={"module": "summarize", "prompt": "Summary 2"},
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/generation",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert resp.json()[0]["prompt"] == "Summary 2"
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/generation/{uuid}",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/generation",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert len(resp.json()) == 0
-
-
-async def test_arag_workflow_postprocess(
-    arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
-):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/postprocess",
-        json={"module": "external", "prompt": "External", "url": "http://example.com"},
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/postprocess",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert resp.json()[0]["prompt"] == "External"
-
-    uuid = resp.json()[0]["id"]
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/postprocess/{uuid}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/harness",
         json={
-            "module": "external",
-            "prompt": "External 2",
-            "url": "http://example.com",
+            "execution_mode": "code",
+            "harness_config": {},
+            "workflow_code": "res = docs__get_static_context()\noutput(res)\n",
         },
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/postprocess",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert resp.json()[0]["prompt"] == "External 2"
-
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/postprocess/{uuid}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits/{tk_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
 
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/postprocess",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits",
         headers=HEADERS,
     )
     assert resp.status_code == 200
     assert len(resp.json()) == 0
 
 
-async def test_arag_workflow_context(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
-    resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context",
-        json={"module": "restricted", "code": "print('hola')"},
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert resp.json()[0]["code"] == "print('hola')"
-
-    uuid = resp.json()[0]["id"]
-
-    resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context/{uuid}",
-        json={"module": "restricted", "code": "print('hola2')"},
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert resp.json()[0]["code"] == "print('hola2')"
-
-    resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context/{uuid}",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-
-    resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context",
-        headers=HEADERS,
-    )
-    assert resp.status_code == 200
-    assert len(resp.json()) == 0
-
-
-async def test_arag_workflow_context_uuid_validation(
+async def test_arag_workflow_toolkit_uuid_validation(
     arag_kb: KnowledgeBoxObj, arag_api: AsyncClient
 ):
-    context_id = "not-uuid"
+    bad_id = "not-uuid"
 
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context/{context_id}",
-        json={"module": "restricted", "code": "print('hola2')"},
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits/{bad_id}",
+        json={"toolkit": "static", "namespace": "docs", "context": "hola2"},
         headers=HEADERS,
     )
     assert resp.status_code == 422
 
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/context/{context_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/workflow/{WORKFLOW_ID}/toolkits/{bad_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 422

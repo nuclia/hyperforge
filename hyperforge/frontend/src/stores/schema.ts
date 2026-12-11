@@ -1,25 +1,46 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { fetchSchema } from '@/api/schema'
-import type { AgentSchema, JsonSchema, SchemaRegistry, StageType } from '@/types/arag'
-import { CONNECTABLE_KEYS } from '@/types/arag'
+import { connectionSettings } from '@/api/client'
+import {
+  fetchAgentSchema,
+  fetchAvailableModels,
+  fetchStandaloneSchema,
+} from '@/api/v2'
+import type {
+  DriverSchema,
+  HarnessSkill,
+  JsonSchema,
+  SchemaRegistry,
+  ToolkitSchema,
+} from '@/types/arag'
+import { KNOWN_MODELS } from '@/types/arag'
 
-/**
- * Single source of truth for `/api/v1/ui/schema`.
- *
- * The backend embeds `$defs`, `connectable_keys` and `agent_module_to_def` in
- * the same payload, so no second request is needed.
- */
 export const useSchemaStore = defineStore('schema', () => {
   const registry = ref<SchemaRegistry | null>(null)
+  const models = ref<string[]>(KNOWN_MODELS)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  async function load() {
+  async function load(agentId?: string) {
     loading.value = true
     error.value = null
+    const targetAgent = agentId || connectionSettings.defaultAgentId || 'default'
     try {
-      registry.value = await fetchSchema()
+      const [loadedModels, loadedRegistry] = await Promise.all([
+        fetchAvailableModels(),
+        (async (): Promise<SchemaRegistry> => {
+          if (connectionSettings.mode === 'rest_v2') {
+            return fetchAgentSchema(targetAgent)
+          }
+          try {
+            return await fetchStandaloneSchema()
+          } catch {
+            return await fetchAgentSchema(targetAgent)
+          }
+        })(),
+      ])
+      models.value = loadedModels
+      registry.value = loadedRegistry
     } catch (e: unknown) {
       error.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -27,40 +48,36 @@ export const useSchemaStore = defineStore('schema', () => {
     }
   }
 
-  /** Merged `$defs` from the schema endpoint (for `$ref` resolution). */
   const defs = computed<Record<string, JsonSchema>>(() => registry.value?.$defs ?? {})
-
-  /** Backend-declared connectable keys (with a sane fallback). */
-  const connectableKeys = computed<readonly string[]>(
-    () => registry.value?.connectable_keys ?? CONNECTABLE_KEYS,
+  const drivers = computed<Record<string, DriverSchema>>(
+    () => registry.value?.drivers ?? {},
+  )
+  const toolkits = computed<Record<string, ToolkitSchema>>(
+    () => registry.value?.toolkits ?? {},
+  )
+  const registeredSkills = computed<HarnessSkill[]>(
+    () => registry.value?.skills ?? [],
   )
 
-  /** Resolve a module id to its top-level `$defs` entry name. */
-  function defForModule(moduleId: string): JsonSchema | undefined {
-    const name = registry.value?.agent_module_to_def?.[moduleId]
-    if (!name) return undefined
-    return defs.value[name]
+  function getToolkitSchema(toolkitId: string): ToolkitSchema | undefined {
+    return toolkits.value[toolkitId]
   }
 
-  function getAgentSchema(stage: StageType, moduleId: string): AgentSchema | undefined {
-    if (!registry.value) return undefined
-    return registry.value[stage][moduleId]
-  }
-
-  function allAgentsForStage(stage: StageType): AgentSchema[] {
-    if (!registry.value) return []
-    return Object.values(registry.value[stage])
+  function getDriverSchema(driverId: string): DriverSchema | undefined {
+    return drivers.value[driverId]
   }
 
   return {
     registry,
+    models,
     loading,
     error,
     defs,
-    connectableKeys,
+    drivers,
+    toolkits,
+    registeredSkills,
     load,
-    defForModule,
-    getAgentSchema,
-    allAgentsForStage,
+    getToolkitSchema,
+    getDriverSchema,
   }
 })

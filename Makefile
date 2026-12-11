@@ -1,25 +1,12 @@
 COMPONENTS := \
 	hyperforge \
-	agents/conditional \
-	agents/external \
-	agents/generate \
-	agents/google \
-	agents/historical \
-	agents/http \
-	agents/mcp \
-	agents/nucliadb \
-	agents/passthrough \
-	agents/perplexity \
-	agents/perplexity_search \
-	agents/related \
-	agents/remi \
-	agents/rephrase \
-	agents/restart \
-	agents/restricted \
-	agents/smart \
-	agents/static \
-	agents/static_string \
-	agents/summarize
+	toolkits/external \
+	toolkits/google \
+	toolkits/http \
+	toolkits/mcp \
+	toolkits/a2a \
+	toolkits/nucliadb \
+	toolkits/perplexity
 
 install:
 	uv sync
@@ -68,3 +55,14 @@ dockers:
 
 all-tests:
 	@for dir in $(COMPONENTS); do $(MAKE) -C $$dir test || exit 1; done
+
+license-check:
+	docker run -it --rm -v $(shell pwd):/github/workspace ghcr.io/apache/skywalking-eyes/license-eye header check
+
+license-fix:
+	docker run -it --rm -v $(shell pwd):/github/workspace ghcr.io/apache/skywalking-eyes/license-eye header fix
+
+test-local:
+	OPENAI_BASE_URL="http://localhost:1235/v1" \
+	OPENAI_MODEL="thinkingmachines/inkling-2-mini" \
+	uv run python example_local_openai_harness.py

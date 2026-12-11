@@ -16,6 +16,8 @@ KB_DF8B4C24_2807_4888_AD6C_AE97357A638B = os.environ.get(
 ) or cassette_nua_key("https://europe-1.dp.progress.cloud/")
 
 CONFIG = {
+    "execution_mode": "code",
+    "description": "Default workflow for testing",
     "drivers": [
         {
             "name": "nuclia-docs",
@@ -40,33 +42,51 @@ CONFIG = {
         ]
     },
     "memory": {},
-    "workflow": {
-        "id": "default",
-        "name": "Default workflow",
-        "description": "Default workflow for testing",
-        "parameters": {},
-    },
-    "preprocess": [
+    "toolkits": [
+        {"toolkit": "rephrase", "namespace": "rephrase"},
         {
-            "module": "rephrase",
-        }
-    ],
-    "context": [
-        {
-            "module": "basic_ask",
+            "toolkit": "nucliadb",
+            "namespace": "basic_ask",
             "title": "",
             "sources": ["nuclia-docs"],
-            "next_agent": {
-                "module": "static",
-                "title": "",
-                "context": "Cardamom bun is a pastry",
-            },
         },
+        {"toolkit": "context_ops", "namespace": "context_ops"},
+        {
+            "toolkit": "static",
+            "namespace": "static",
+            "title": "",
+            "context": "Cardamom bun is a pastry",
+        },
+        {"toolkit": "synthesis", "namespace": "summarize"},
     ],
-    "generation": [
-        {"module": "summarize"},
-    ],
-    "postprocess": [],
+    "workflow_code": (
+        "queries = [question]\n"
+        "contexts = []\n"
+        "final_answer = ''\n"
+        "final_citations = None\n"
+        "is_answered = True\n"
+        "related_questions = []\n"
+        "metadata = {}\n"
+        "wf_prep = rephrase__rephrase_query(question=question)\n"
+        "queries = wf_prep['questions']\n"
+        "for wf_q in queries:\n"
+        "    wf_res = basic_ask__ask(question=wf_q)\n"
+        "    wf_stage_ctxs = wf_res.get('contexts', [])\n"
+        "    wf_val = context_ops__validate_contexts(question=wf_q, contexts=wf_stage_ctxs, prune=True)\n"
+        "    contexts.extend(wf_val['contexts'])\n"
+        "    wf_summaries = [c.get('summary', '') for c in wf_val['contexts'] if c.get('summary')]\n"
+        "    wf_next_q = context_ops__rephrase_for_next(question=wf_q, summaries=wf_summaries)\n"
+        "    wf_res = static__get_static_context()\n"
+        "    wf_stage_ctxs = wf_res.get('contexts', [])\n"
+        "    wf_val = context_ops__validate_contexts(question=wf_next_q['question'], contexts=wf_stage_ctxs, prune=True)\n"
+        "    contexts.extend(wf_val['contexts'])\n"
+        "wf_gen = summarize__synthesize_answer(question=question, contexts=contexts)\n"
+        "final_answer = wf_gen['answer']\n"
+        "final_citations = wf_gen['citations']\n"
+        "is_answered = wf_gen['is_answered']\n"
+        "output({'answer': final_answer, 'citations': final_citations, 'contexts': contexts, "
+        "'related_questions': related_questions, 'is_answered': is_answered, 'metadata': metadata})\n"
+    ),
 }
 
 
@@ -85,12 +105,7 @@ async def test_nucliadb_next():
         question="How to use max_tokens in Nuclia? and what is a Cardamom bun",
         config=CONFIG,
         callback=callback,
-        loaded_modules=[
-            "hyperforge_static",
-            "hyperforge_nucliadb",
-            "hyperforge_rephrase",
-            "hyperforge_summarize",
-        ],
+        loaded_modules=["hyperforge_nucliadb"],
     )
     keywords = ["max_tokens", "Nuclia", "cardamom", "pastry"]
     assert question_memory.final_answer

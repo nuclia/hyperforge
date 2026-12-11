@@ -26,7 +26,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
     }
 
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/prompts",
+        f"/api/v2/agent/{arag_kb.uuid}/prompts",
         json=prompt_payload,
         headers=HEADERS,
     )
@@ -37,7 +37,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
 
     # List Prompts
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/prompts",
+        f"/api/v2/agent/{arag_kb.uuid}/prompts",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -54,7 +54,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
 
     # Get Prompt
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/prompt/{prompt_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/prompt/{prompt_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -72,7 +72,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
     }
 
     resp = await arag_api.patch(
-        f"/api/v1/agent/{arag_kb.uuid}/prompt/{prompt_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/prompt/{prompt_id}",
         json=update_payload,
         headers=HEADERS,
     )
@@ -80,7 +80,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
 
     # Verify Update
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/prompt/{prompt_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/prompt/{prompt_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -90,7 +90,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
 
     # Delete Prompt
     resp = await arag_api.delete(
-        f"/api/v1/agent/{arag_kb.uuid}/prompt/{prompt_id}",
+        f"/api/v2/agent/{arag_kb.uuid}/prompt/{prompt_id}",
         headers=HEADERS,
     )
     assert resp.status_code == 200
@@ -100,7 +100,7 @@ async def test_prompt_crud(arag_kb: KnowledgeBoxObj, arag_api: AsyncClient):
     # The get_prompt might raise error or return null.
     # Let's check the list.
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_kb.uuid}/prompts",
+        f"/api/v2/agent/{arag_kb.uuid}/prompts",
         headers=HEADERS,
     )
     assert resp.status_code == 200

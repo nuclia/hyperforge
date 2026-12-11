@@ -1,57 +1,29 @@
 [project]
 name = "hyperforge_workspace"
 requires-python = ">=3.12"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
     "hyperforge",
     "hyperforge_nucliadb",
     "hyperforge_a2a",
-    "hyperforge_rephrase",
-    "hyperforge_summarize",
-    "hyperforge_static",
-    "hyperforge_conditional",
     "hyperforge_external",
-    "hyperforge_generate",
-    "hyperforge_historical",
     "hyperforge_http",
     "hyperforge_mcp",
-    "hyperforge_passthrough",
-    "hyperforge_related",
-    "hyperforge_remi",
-    "hyperforge_restart",
-    "hyperforge_restricted",
-    "hyperforge_smart",
-    "hyperforge_static_string",
     "hyperforge_google",
     "hyperforge_perplexity",
-    "hyperforge_perplexity_search",
 ]
 
 
 [tool.uv.workspace]
 members = [
     "hyperforge",
-    "agents/nucliadb",
-    "agents/a2a",
-    "agents/rephrase",
-    "agents/summarize",
-    "agents/static",
-    "agents/conditional",
-    "agents/external",
-    "agents/generate",
-    "agents/historical",
-    "agents/http",
-    "agents/mcp",
-    "agents/passthrough",
-    "agents/related",
-    "agents/remi",
-    "agents/restart",
-    "agents/restricted",
-    "agents/smart",
-    "agents/static_string",
-    "agents/google",
-    "agents/perplexity",
-    "agents/perplexity_search",
+    "toolkits/nucliadb",
+    "toolkits/a2a",
+    "toolkits/external",
+    "toolkits/http",
+    "toolkits/mcp",
+    "toolkits/google",
+    "toolkits/perplexity",
 ]
 
 [tool.uv]
@@ -60,7 +32,7 @@ managed = true
 
 [tool.pytest.ini_options]
 # Load each package's conftest during initialization so its plugins are registered.
-testpaths = ["hyperforge/tests", "agents/*/tests"]
+testpaths = ["hyperforge/tests", "toolkits/*/tests"]
 addopts = "--import-mode=importlib"
 asyncio_mode = "auto"
 
@@ -69,25 +41,11 @@ asyncio_mode = "auto"
 hyperforge = { workspace = true }
 hyperforge_nucliadb = { workspace = true }
 hyperforge_a2a = { workspace = true }
-hyperforge_rephrase = { workspace = true }
-hyperforge_summarize = { workspace = true }
-hyperforge_static = { workspace = true }
-hyperforge_conditional = { workspace = true }
 hyperforge_external = { workspace = true }
-hyperforge_generate = { workspace = true }
-hyperforge_historical = { workspace = true }
 hyperforge_http = { workspace = true }
 hyperforge_mcp = { workspace = true }
-hyperforge_passthrough = { workspace = true }
-hyperforge_related = { workspace = true }
-hyperforge_remi = { workspace = true }
-hyperforge_restart = { workspace = true }
-hyperforge_restricted = { workspace = true }
-hyperforge_smart = { workspace = true }
-hyperforge_static_string = { workspace = true }
 hyperforge_google = { workspace = true }
 hyperforge_perplexity = { workspace = true }
-hyperforge_perplexity_search = { workspace = true }
 
 [dependency-groups]
 dev = [

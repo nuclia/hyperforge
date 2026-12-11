@@ -4,8 +4,17 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple, cast
 
 from nuclia.lib.nua import AsyncNuaClient
 
-from hyperforge.configure import GLOBAL_REGISTRY, load_all_configurations
+from hyperforge.configure import (
+    GLOBAL_REGISTRY,
+    load_all_configurations,
+    load_entry_point_plugins,
+)
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
+from hyperforge.harness_sdk import (
+    HarnessAuditProtocol,
+    HarnessMemoryProtocol,
+    HarnessStorageProtocol,
+)
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm import (
     AsyncLocalOpenAIClient,
@@ -16,16 +25,33 @@ from hyperforge.llm import (
 from hyperforge.manager import Manager
 from hyperforge.memory.memory import BaseSessionMemory, QuestionMemory, SessionMemory
 from hyperforge.models import HistoryQuestionAnswer
-from hyperforge.retrieval.agent import RetrievalAgent
-from hyperforge.retrieval.config import RetrievalAgentConfig
 
 logger = logging.getLogger(__name__)
+
+_LEGACY_STAGE_KEYS = frozenset({"preprocess", "context", "generation", "postprocess"})
 
 
 @dataclass
 class State:
-    agent: RetrievalAgent | HarnessAgent
+    agent: Any
     manager: Manager
+
+
+def ensure_harness_config(
+    config: Dict[str, Any] | HarnessAgentConfig,
+) -> HarnessAgentConfig:
+    """Validate and return a native `HarnessAgentConfig`."""
+    if isinstance(config, HarnessAgentConfig):
+        return config
+    raw_dict = dict(config)
+    legacy_present = _LEGACY_STAGE_KEYS.intersection(raw_dict)
+    if legacy_present:
+        names = ", ".join(sorted(legacy_present))
+        raise ValueError(
+            f"Legacy 4-stage workflow fields ({names}) are no longer supported; "
+            "configure `HarnessAgentConfig` (`execution_mode`, `toolkits`, `skills`, `workflow_code`)."
+        )
+    return HarnessAgentConfig.model_validate(raw_dict)
 
 
 async def init(
@@ -37,9 +63,12 @@ async def init(
     local_openai_model: Optional[str] = None,
     external_nua_api_key: Optional[str] = None,
     loaded_modules: list[str] = [],
-    retrieval_config: Optional[RetrievalAgentConfig | HarnessAgentConfig] = None,
+    retrieval_config: Optional[HarnessAgentConfig] = None,
     session_id: str = "default_session",
     memory_klass: type[BaseSessionMemory] = SessionMemory,
+    storage: Optional[HarnessStorageProtocol] = None,
+    harness_memory: Optional[HarnessMemoryProtocol] = None,
+    audit_sink: Optional[HarnessAuditProtocol] = None,
 ) -> Tuple[State, SessionMemory]:
     from hyperforge.configure import scan
 
@@ -49,29 +78,32 @@ async def init(
             load_all_configurations(load_module)
         except ImportError:
             logger.error(f"Module {load_module} could not be loaded")
+    load_entry_point_plugins()
 
     if retrieval_config is None:
         if config is None:
             raise ValueError("Either config or retrieval_config must be provided")
-        config_class = (
-            HarnessAgentConfig if "agents" in config else RetrievalAgentConfig
-        )
-        retrieval_config = config_class.model_validate(config)
+        resolved_config = ensure_harness_config(config)
+    else:
+        resolved_config = ensure_harness_config(retrieval_config)
 
     state = await get_state(
         agent_id=agent_id,
-        config=retrieval_config,
+        config=resolved_config,
         internal_nua=internal_nua,
         internal_nua_api=internal_nua_api,
         local_openai=local_openai,
         local_openai_model=local_openai_model,
         external_nua_api_key=external_nua_api_key,
+        storage=storage,
+        harness_memory=harness_memory,
+        audit_sink=audit_sink,
     )
     session_memory = memory_klass.from_config(
-        retrieval_config.memory,
+        resolved_config.memory,
         agent_id=agent_id,
         workflow_id="default",
-        rules=retrieval_config.rules,
+        rules=resolved_config.rules,
     )
     session_memory.init(session_id)
     return state, session_memory
@@ -87,7 +119,7 @@ async def main(
     external_nua_api_key: Optional[str] = None,
     question: str = "",
     loaded_modules: list[str] = [],
-    retrieval_config: Optional[RetrievalAgentConfig | HarnessAgentConfig] = None,
+    retrieval_config: Optional[HarnessAgentConfig] = None,
     callback: Optional[Callable[[AragAnswer], Awaitable[None]]] = None,
     session_id: str = "default_session",
     user_metadata: Optional[Dict[str, str]] = None,
@@ -95,6 +127,9 @@ async def main(
     memory_klass: type[BaseSessionMemory] = SessionMemory,
     streaming: bool = False,
     chat_history: Optional[List[HistoryQuestionAnswer]] = None,
+    storage: Optional[HarnessStorageProtocol] = None,
+    harness_memory: Optional[HarnessMemoryProtocol] = None,
+    audit_sink: Optional[HarnessAuditProtocol] = None,
 ) -> QuestionMemory:
     state: State | None = None
     try:
@@ -110,6 +145,9 @@ async def main(
             retrieval_config=retrieval_config,
             session_id=session_id,
             memory_klass=memory_klass,
+            storage=storage,
+            harness_memory=harness_memory,
+            audit_sink=audit_sink,
         )
         question_memory = session_memory.start_question(
             question, streaming=streaming, chat_history=chat_history
@@ -141,7 +179,7 @@ async def main(
 
 async def engine(
     manager: Manager,
-    agent: RetrievalAgent | HarnessAgent,
+    agent: Any,
     question_memory: QuestionMemory,
     user_metadata: Optional[Dict[str, str]] = None,
 ) -> None:
@@ -156,7 +194,7 @@ async def engine(
 
 async def get_state(
     agent_id: str,
-    config: RetrievalAgentConfig | HarnessAgentConfig,
+    config: Dict[str, Any] | HarnessAgentConfig,
     internal_nua_api: str = "http://predict.learning.svc.cluster.local:8080",
     internal_nua: bool = False,
     local_openai: Optional[str] = None,
@@ -166,7 +204,11 @@ async def get_state(
     kbid: Optional[str] = None,
     local_openai_model_klass: Optional[type[NuaBaseModel]] = None,
     allow_private_network_endpoints: bool = False,
+    storage: Optional[HarnessStorageProtocol] = None,
+    harness_memory: Optional[HarnessMemoryProtocol] = None,
+    audit_sink: Optional[HarnessAuditProtocol] = None,
 ) -> State:
+    resolved_config = ensure_harness_config(config)
     nua: AsyncNuaClient
     if internal_nua:
         nua = cast(
@@ -204,20 +246,22 @@ async def get_state(
 
     else:
         logger.warning(
-            "No LLM backend configured — use a no-op client.  Agents that don't"
-            " require LLM calls (e.g. the built-in ``static`` context agent) will"
-            " work fine; any agent that actually calls NUA will raise a clear error."
+            "No LLM backend configured — use a no-op client. Toolkits that don't"
+            " require LLM calls (e.g. ``static``) will work fine; any tool that"
+            " calls NUA will raise a clear error."
         )
         nua = NoopNuaClient()
 
     manager = await Manager.from_config(
-        drivers=config.drivers,
+        drivers=resolved_config.drivers,
         nua=nua,
         allow_private_network_endpoints=allow_private_network_endpoints,
     )
-    if isinstance(config, HarnessAgentConfig):
-        agent = await HarnessAgent.from_config_class(config)
-    else:
-        agent = await RetrievalAgent.from_config_class(config)
-
+    agent = await HarnessAgent.from_config_class(
+        resolved_config,
+        storage=storage,
+        harness_memory=harness_memory,
+        audit_sink=audit_sink,
+        account=account or "default",
+    )
     return State(manager=manager, agent=agent)

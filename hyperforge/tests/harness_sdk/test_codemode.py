@@ -235,6 +235,11 @@ async def test_codemode_propagates_tool_validation_errors() -> None:
             "total = 0\nfor i in range(1, 101):\n    total += i * i\noutput(total)",
             338350,
         ),
+        ("output(datetime.date(1976, 7, 4).strftime('%A'))", "Sunday"),
+        (
+            "output(datetime.datetime.strptime('2020-01-02', '%Y-%m-%d').day)",
+            2,
+        ),
     ],
 )
 async def test_codemode_supports_common_aggregation_patterns(
@@ -248,6 +253,29 @@ async def test_codemode_supports_common_aggregation_patterns(
     )
 
     assert result.value == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("output(", "Generated code execution failed: Line 1: SyntaxError"),
+        ("output(1 / 0)", r"Generated code execution failed \(ZeroDivisionError\)"),
+        ("import os", r"Generated code execution failed \(ImportError\)"),
+        (
+            "raise SyntaxError('leak')",
+            r"Generated code execution failed \(SyntaxError\)$",
+        ),
+    ],
+)
+async def test_codemode_reports_error_kind(code: str, expected: str) -> None:
+    harness = AgentHarness(model="test", model_client=UnusedModel())
+
+    with pytest.raises(RuntimeError, match=expected):
+        await codemode.execute(
+            ToolCallContext(harness=harness, name=codemode.name),
+            CodemodeInput(code=code).model_dump(),
+        )
 
 
 @pytest.mark.asyncio
@@ -577,6 +605,38 @@ async def test_model_receives_single_active_tool_example() -> None:
         },
     )
     assert result.value == 10
+
+
+@pytest.mark.asyncio
+async def test_codemode_description_is_stable_when_lazy_tools_activate() -> None:
+    class CapturingModel:
+        def __init__(self) -> None:
+            self.descriptions: list[str] = []
+
+        async def stream(self, **kwargs) -> AsyncIterator[ModelDelta]:
+            self.descriptions.append(
+                next(
+                    item.description
+                    for item in kwargs["tools"]
+                    if item.name == "codemode"
+                )
+            )
+            yield ModelDelta(text="done")
+
+    model = CapturingModel()
+    scoped = local_codemode()
+    lazy = HarnessTool("lazy_upper", upper.handler, lazy_load=True)
+    harness = AgentHarness(
+        model="test", model_client=model, tools=[scoped, lazy]
+    )
+
+    await harness.llm()
+    await harness.activate_tools([lazy.name])
+    await harness.llm()
+
+    assert len(model.descriptions) == 2
+    assert model.descriptions[0] == model.descriptions[1]
+    assert "lazy_upper(" not in model.descriptions[1]
 
 
 @pytest.mark.asyncio

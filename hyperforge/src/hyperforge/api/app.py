@@ -11,7 +11,7 @@ from prometheus_client import CONTENT_TYPE_LATEST
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import PlainTextResponse
 
-from hyperforge.api import SERVICE_NAME, logger, v1
+from hyperforge.api import SERVICE_NAME, logger, v2
 from hyperforge.api.authentication import RaoAuthenticationBackend
 from hyperforge.api.logging import set_sentry
 from hyperforge.api.mcp_server_pool import MCPServerPool
@@ -19,7 +19,12 @@ from hyperforge.api.mcp_sessions import MCPSessionStore
 from hyperforge.api.settings import Settings
 from hyperforge.broker import Broker
 from hyperforge.broker.redis import RedisBroker
-from hyperforge.configure import GLOBAL_REGISTRY, load_all_configurations, scan
+from hyperforge.configure import (
+    GLOBAL_REGISTRY,
+    load_all_configurations,
+    load_entry_point_plugins,
+    scan,
+)
 from hyperforge.db.agents import AgentManager
 from hyperforge.db.settings import DataManagerSettings
 from hyperforge.feature_flag import get_flag_service
@@ -74,7 +79,7 @@ class HTTPApplication(FastAPI):
         self.settings = settings
         self.data_manager_settings = data_manager_settings
         self._agents_cfg = {}
-        self.include_router(v1.router)
+        self.include_router(v2.router)
         self.include_router(router)
         self.add_middleware(
             AuthenticationMiddleware,
@@ -162,6 +167,7 @@ class HTTPApplication(FastAPI):
                 load_all_configurations(load_module)
             except ImportError:
                 logger.error(f"Module {load_module} could not be loaded")
+        load_entry_point_plugins()
 
     async def shutdown(self) -> None:
         if hasattr(self, "mcp_server_pool"):

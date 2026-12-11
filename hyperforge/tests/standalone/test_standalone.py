@@ -4,7 +4,7 @@ import socket
 from base64 import b64encode
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 from unittest.mock import patch
 
 import httpx
@@ -25,8 +25,6 @@ from hyperforge.api.models import (
     InteractionOperation,
     InteractionRequest,
 )
-from hyperforge.context.agent import ContextAgent
-from hyperforge.context.config import ContextAgentConfig
 from hyperforge.engine import State
 from hyperforge.interaction import (
     AnswerOperation,
@@ -36,11 +34,9 @@ from hyperforge.interaction import (
 )
 from hyperforge.manager import Manager
 from hyperforge.memory import QuestionMemory
-from hyperforge.retrieval.agent import RetrievalAgent
 from hyperforge.standalone.app import StandaloneApplication
 from hyperforge.standalone.config import StandaloneConfig
 from hyperforge.standalone.settings import StandaloneSettings
-from hyperforge.trace import trace_agent
 
 pytestmark = pytest.mark.asyncio
 
@@ -60,7 +56,8 @@ def local_agents_config(load_agents):
                 "workflows": {
                     "default": {
                         "name": "Default",
-                        "generation": [{"module": "summarize"}],
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     },
                     "ask": {
                         "name": "ask",
@@ -72,7 +69,8 @@ def local_agents_config(load_agents):
                             }
                         },
                         "required": ["question"],
-                        "generation": [{"module": "summarize"}],
+                        "execution_mode": "loop",
+                        "model": "chatgpt-4.1",
                     },
                 },
             }
@@ -94,30 +92,18 @@ def _free_port() -> int:
     return port
 
 
-class MockContextAgent(ContextAgent):
-    """Context agent that echoes the question back as its answer."""
+class _MockHarnessRunner:
+    """Callable mock agent that echoes the question back as its answer."""
 
-    config: ContextAgentConfig = ContextAgentConfig(module="mock")
-    agent_id: str = "mock"
-
-    @classmethod
-    def config_class(cls):
-        return ContextAgentConfig
-
-    @trace_agent
-    async def get_question_context(
-        self,
-        memory: QuestionMemory,
-        manager: Manager,
-        question_uuid: Optional[str] = None,
-        question: Optional[str] = None,
-        flow_id: Optional[str] = None,
-        extra_context: Optional[dict[str, Any]] = None,
-    ):
+    async def __call__(
+        self, memory: QuestionMemory, manager: Optional[Manager]
+    ) -> None:
+        question = memory.original_question
+        answer_text = f"The answer to '{question}' is 42."
         await memory.add_step(
-            step_module="mock",
+            step_module="harness",
             step_title="mock step",
-            step_agent_path="path",
+            step_agent_path="/harness",
             step_value="context retrieved",
             step_reason=None,
             timeit=0.01,
@@ -125,13 +111,14 @@ class MockContextAgent(ContextAgent):
             output_nuclia_tokens=0,
             error=None,
         )
-        await memory.add_answer(f"The answer to '{question}' is 42.", "mock", "path")
+        await memory.add_answer(answer_text, "harness", "/harness")
+        memory.final_answer = answer_text
 
 
-_mock_retrieval_agent = RetrievalAgent(context=[MockContextAgent()])
+_mock_harness_agent = _MockHarnessRunner()
 _mock_state = State(
     manager=None,  # type: ignore[arg-type]
-    agent=_mock_retrieval_agent,
+    agent=_mock_harness_agent,
 )
 
 
@@ -194,10 +181,10 @@ def _collect_ndjson(raw: str) -> list[AragAnswer]:
 
 
 async def test_standalone_http_post(standalone_client: AsyncClient):
-    """POST /api/v1/agent/{agent_id}/session/ephemeral returns a valid ndjson stream."""
+    """POST /api/v2/agent/{agent_id}/session/ephemeral returns a valid ndjson stream."""
     async with standalone_client.stream(
         "POST",
-        f"/api/v1/agent/{AGENT_ID}/session/ephemeral",
+        f"/api/v2/agent/{AGENT_ID}/session/ephemeral",
         json=InteractionRequest(question="What is the answer?").model_dump(),
         timeout=30,
     ) as response:
@@ -222,7 +209,7 @@ async def test_standalone_http_post(standalone_client: AsyncClient):
 async def test_standalone_ui_is_disabled_without_password(
     standalone_client: AsyncClient,
 ):
-    response = await standalone_client.get("/api/v1/ui/config")
+    response = await standalone_client.get("/api/v2/ui/config")
     assert response.status_code == 404
 
 
@@ -238,12 +225,12 @@ async def test_standalone_ui_requires_admin_credentials(local_agents_config):
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client,
         ):
-            response = await client.get("/api/v1/ui/config")
+            response = await client.get("/api/v2/ui/config")
             assert response.status_code == 401
             assert response.headers["www-authenticate"].startswith("Basic ")
 
             response = await client.get(
-                "/api/v1/ui/config",
+                "/api/v2/ui/config",
                 headers={
                     "Authorization": "Basic "
                     + b64encode(b"admin:secret-password").decode()
@@ -262,7 +249,7 @@ async def test_standalone_http_post_unknown_agent(standalone_client: AsyncClient
     """Asking a non-existent agent_id should return an error operation, not a 500."""
     async with standalone_client.stream(
         "POST",
-        "/api/v1/agent/does-not-exist/session/ephemeral",
+        "/api/v2/agent/does-not-exist/session/ephemeral",
         json=InteractionRequest(question="hello").model_dump(),
         timeout=30,
     ) as response:
@@ -286,7 +273,7 @@ async def test_standalone_websocket(standalone_http: str):
     received: list[AragAnswer] = []
 
     async with connect(
-        f"ws://{standalone_http}/api/v1/agent/{AGENT_ID}/session/ephemeral/ws",
+        f"ws://{standalone_http}/api/v2/agent/{AGENT_ID}/session/ephemeral/ws",
         additional_headers=headers,
     ) as ws:
         await ws.send(
@@ -328,7 +315,7 @@ async def test_standalone_health(standalone_client: AsyncClient):
 
 async def test_standalone_mcp_list_tools(standalone_http: str):
     """MCP list_tools returns the workflows defined in the agent config."""
-    mcp_url = f"http://{standalone_http}/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    mcp_url = f"http://{standalone_http}/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
 
     http_client = httpx.AsyncClient(timeout=30)
     async with (
@@ -357,7 +344,7 @@ async def test_standalone_mcp_list_tools(standalone_http: str):
 
 async def test_standalone_mcp_call_tool(standalone_http: str):
     """MCP call_tool invokes the mock agent and returns its answer."""
-    mcp_url = f"http://{standalone_http}/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    mcp_url = f"http://{standalone_http}/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
 
     http_client = httpx.AsyncClient(timeout=30)
     async with (
@@ -390,7 +377,7 @@ async def test_standalone_mcp_call_tool(standalone_http: str):
 async def test_standalone_mcp_unknown_tool_returns_protocol_error(
     standalone_http: str,
 ):
-    mcp_url = f"http://{standalone_http}/api/v1/agent/{AGENT_ID}/session/unknown/mcp"
+    mcp_url = f"http://{standalone_http}/api/v2/agent/{AGENT_ID}/session/unknown/mcp"
 
     async with (
         streamable_http_client(mcp_url) as (
@@ -409,7 +396,7 @@ async def test_standalone_mcp_unknown_tool_returns_protocol_error(
 async def test_standalone_mcp_rejects_oversized_request(
     standalone_client: AsyncClient,
 ):
-    mcp_url = f"/api/v1/agent/{AGENT_ID}/session/oversized/mcp"
+    mcp_url = f"/api/v2/agent/{AGENT_ID}/session/oversized/mcp"
     response = await standalone_client.post(
         mcp_url,
         content=b"x" * (STANDALONE_SETTINGS.mcp_max_request_bytes + 1),
@@ -421,7 +408,7 @@ async def test_standalone_mcp_rejects_oversized_request(
 async def test_standalone_mcp_delete_requires_session_id(
     standalone_client: AsyncClient,
 ):
-    mcp_url = f"/api/v1/agent/{AGENT_ID}/session/delete/mcp"
+    mcp_url = f"/api/v2/agent/{AGENT_ID}/session/delete/mcp"
 
     first = await standalone_client.delete(mcp_url)
     second = await standalone_client.delete(mcp_url)
@@ -476,7 +463,7 @@ async def mcp_tools(client: AsyncClient, url: str, session_id: str) -> httpx.Res
 async def test_mcp_concurrent_initializations_share_a_manager(
     standalone_client: AsyncClient, standalone_app: StandaloneApplication
 ):
-    url = f"/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     first, second = await asyncio.gather(
         initialize_mcp(standalone_client, url),
         initialize_mcp(standalone_client, url),
@@ -511,7 +498,7 @@ async def test_standalone_mcp_uses_shared_transport_only_with_redis(
             transport=ASGITransport(app=standalone_app), base_url="http://test"
         ) as client,
     ):
-        url = f"/api/v1/agent/{AGENT_ID}/session/redis/mcp"
+        url = f"/api/v2/agent/{AGENT_ID}/session/redis/mcp"
         session_id = await initialize_mcp(client, url)
         managed = next(iter(standalone_app.mcp_server_pool._servers.values()))
         assert isinstance(managed.manager, MCPTransport)
@@ -527,7 +514,7 @@ async def test_standalone_mcp_uses_shared_transport_only_with_redis(
 async def test_mcp_delete_only_terminates_the_requested_session(
     standalone_client: AsyncClient,
 ):
-    url = f"/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     first = await initialize_mcp(standalone_client, url)
     second = await initialize_mcp(standalone_client, url)
     deleted = await standalone_client.delete(url, headers=mcp_headers(first))
@@ -547,7 +534,7 @@ async def test_mcp_session_capacity_is_reclaimed_after_delete(
     monkeypatch.setattr(
         standalone_app._standalone_settings, "mcp_max_sessions_per_server", 2
     )
-    url = f"/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     first = await initialize_mcp(standalone_client, url)
     second = await initialize_mcp(standalone_client, url)
     full = await standalone_client.post(
@@ -582,7 +569,7 @@ async def test_mcp_idle_sessions_expire_independently(
     monkeypatch.setattr(
         standalone_app._standalone_settings, "mcp_session_idle_ttl_seconds", 1
     )
-    url = f"/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     first = await initialize_mcp(standalone_client, url)
     second = await initialize_mcp(standalone_client, url)
     for _ in range(6):
@@ -600,11 +587,11 @@ async def test_mcp_pool_reclaims_capacity_after_last_connection_closes(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setattr(standalone_app.mcp_server_pool, "_max_servers", 1)
-    first_url = f"/api/v1/agent/{AGENT_ID}/session/first/mcp"
+    first_url = f"/api/v2/agent/{AGENT_ID}/session/first/mcp"
     first = await initialize_mcp(standalone_client, first_url)
     deleted = await standalone_client.delete(first_url, headers=mcp_headers(first))
     assert deleted.status_code == 200
-    second_url = f"/api/v1/agent/{AGENT_ID}/session/second/mcp"
+    second_url = f"/api/v2/agent/{AGENT_ID}/session/second/mcp"
     second = await initialize_mcp(standalone_client, second_url)
     assert second != first
     assert (await mcp_tools(standalone_client, second_url, second)).status_code == 200
@@ -614,7 +601,7 @@ async def test_mcp_pool_reclaims_capacity_after_last_connection_closes(
 async def test_mcp_connection_churn_does_not_retain_deleted_transports(
     standalone_client: AsyncClient, standalone_app: StandaloneApplication
 ):
-    url = f"/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     survivor = await initialize_mcp(standalone_client, url)
     managed = next(iter(standalone_app.mcp_server_pool._servers.values()))
     for _ in range(10):
@@ -629,7 +616,7 @@ async def test_mcp_connection_churn_does_not_retain_deleted_transports(
 async def test_mcp_get_requires_session_id_without_allocating_a_transport(
     standalone_client: AsyncClient, standalone_app: StandaloneApplication
 ):
-    url = f"/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     await initialize_mcp(standalone_client, url)
     response = await standalone_client.get(url, headers={"Accept": "text/event-stream"})
     assert response.status_code == 400
@@ -641,7 +628,7 @@ async def test_mcp_get_requires_session_id_without_allocating_a_transport(
 async def test_mcp_sdk_clients_can_share_url_and_close_independently(
     standalone_http: str, standalone_app: StandaloneApplication
 ):
-    url = f"http://{standalone_http}/api/v1/agent/{AGENT_ID}/session/ephemeral/mcp"
+    url = f"http://{standalone_http}/api/v2/agent/{AGENT_ID}/session/ephemeral/mcp"
     with fail_after(10):
         async with (
             streamable_http_client(url) as (first_read, first_write, first_id),
@@ -668,7 +655,7 @@ async def test_mcp_sdk_clients_can_share_url_and_close_independently(
 async def test_standalone_mcp_sessions_are_independent(standalone_http: str):
     async def list_tool_names(session_name: str) -> list[str]:
         mcp_url = (
-            f"http://{standalone_http}/api/v1/agent/{AGENT_ID}"
+            f"http://{standalone_http}/api/v2/agent/{AGENT_ID}"
             f"/session/{session_name}/mcp"
         )
         async with (
@@ -693,7 +680,7 @@ async def test_standalone_mcp_sessions_are_independent(standalone_http: str):
 async def test_standalone_mcp_url_elicitation(
     standalone_http: str, monkeypatch: pytest.MonkeyPatch
 ):
-    from hyperforge.api.v1 import mcp_interaction
+    from hyperforge.api.v2 import mcp_interaction
 
     async def oauth_response(*args, **kwargs):
         yield AragAnswer(
@@ -731,7 +718,7 @@ async def test_standalone_mcp_url_elicitation(
         )
 
     mcp_url = (
-        f"http://{standalone_http}/api/v1/agent/{AGENT_ID}/session/elicitation/mcp"
+        f"http://{standalone_http}/api/v2/agent/{AGENT_ID}/session/elicitation/mcp"
     )
     with fail_after(3):
         async with streamable_http_client(mcp_url) as (read_stream, write_stream, _):

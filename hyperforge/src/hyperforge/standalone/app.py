@@ -31,12 +31,12 @@ from starlette.requests import HTTPConnection
 from starlette.responses import PlainTextResponse
 
 from hyperforge.a2a.server import build_grpc_server_from_runtime
-from hyperforge.api import v1
+from hyperforge.api import v2
 from hyperforge.api.authentication import User
 from hyperforge.api.mcp_server_pool import MCPServerPool
 from hyperforge.api.mcp_sessions import MCPSessionStore
 from hyperforge.api.models import AgentRole, StashRoles
-from hyperforge.api.v1 import oauth as v1_oauth
+from hyperforge.api.v2 import oauth as v2_oauth
 from hyperforge.broker import Broker
 from hyperforge.broker.local import LocalBroker
 from hyperforge.broker.redis import RedisBroker
@@ -124,7 +124,7 @@ class StandaloneAuthBackend(AuthenticationBackend):
     async def authenticate(
         self, conn: HTTPConnection
     ) -> tuple[AuthCredentials, BaseUser] | None:
-        if conn.url.path.startswith("/api/v1/ui/"):
+        if conn.url.path.startswith("/api/v2/ui/"):
             self._authenticate_ui(conn)
 
         agent_id = self._mcp_agent_id(conn)
@@ -184,7 +184,7 @@ class StandaloneAuthBackend(AuthenticationBackend):
         parts = conn.url.path.strip("/").split("/")
         if (
             len(parts) == 7
-            and parts[:3] == ["api", "v1", "agent"]
+            and parts[:3] == ["api", "v2", "agent"]
             and parts[4] == "session"
             and parts[6] == "mcp"
         ):
@@ -195,7 +195,7 @@ class StandaloneAuthBackend(AuthenticationBackend):
 def standalone_auth_error(
     conn: HTTPConnection, exc: AuthenticationError
 ) -> PlainTextResponse:
-    if conn.url.path.startswith("/api/v1/ui/"):
+    if conn.url.path.startswith("/api/v2/ui/"):
         return PlainTextResponse(
             str(exc) or "Unauthorized",
             status_code=401,
@@ -223,14 +223,14 @@ def _mcp_resource_metadata_url(conn: HTTPConnection) -> str | None:
     parts = conn.url.path.strip("/").split("/")
     if (
         len(parts) == 7
-        and parts[:3] == ["api", "v1", "agent"]
+        and parts[:3] == ["api", "v2", "agent"]
         and parts[4] == "session"
         and parts[6] == "mcp"
     ):
         agent_id = parts[3]
         session = parts[5]
         replace_kwargs: dict[str, str] = {
-            "path": f"/.well-known/oauth-protected-resource/api/v1/agent/{agent_id}/session/{session}/mcp",
+            "path": f"/.well-known/oauth-protected-resource/api/v2/agent/{agent_id}/session/{session}/mcp",
             "query": "",
             "fragment": "",
         }
@@ -275,10 +275,12 @@ class StandaloneApplication(FastAPI):
         self._standalone_settings = settings
         self.mcp_sessions: MCPSessionStore | None = None
 
-        # Only the interaction and MCP routes — no management endpoints.
-        self.include_router(v1.interaction.router)
-        self.include_router(v1.mcp_interaction.router)
-        self.include_router(v1_oauth.router)
+        # Interaction, MCP, procedural graph, audit, and memory inspection routes.
+        self.include_router(v2.interaction.router)
+        self.include_router(v2.mcp_interaction.router)
+        self.include_router(v2_oauth.router)
+        self.include_router(v2.procedural.router)
+        self.include_router(v2.memory.router)
         self.include_router(router)
         if settings.ui_admin_password is not None:
             self.include_router(ui_router)
@@ -333,7 +335,6 @@ class StandaloneApplication(FastAPI):
 
     async def _startup(self) -> None:
         s = self._standalone_settings
-
         setup_logging(
             settings=LogSettings(
                 debug=s.debug,
@@ -370,6 +371,8 @@ class StandaloneApplication(FastAPI):
         # Agent manager backed by the JSON config — no PostgreSQL.
         agent_manager_class = resolve_dotted_name(s.agent_manager_class)
         self.agent_manager: Any = agent_manager_class(self._agents_cfg)
+        if hasattr(self.agent_manager, "initialize"):
+            await self.agent_manager.initialize()
         if isinstance(self.broker, RedisBroker):
             self.mcp_sessions = MCPSessionStore(self.broker.client)
         else:
