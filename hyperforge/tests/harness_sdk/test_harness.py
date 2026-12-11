@@ -3,9 +3,11 @@ from collections.abc import AsyncIterator
 from typing import ClassVar
 
 import pytest
+from nuclia.lib.nua_responses import Tool
 from nuclia_models.predict.generative_responses import GenerativeFullResponse
 from pydantic import BaseModel, Field
 
+from hyperforge.completions import normalize_tools
 from hyperforge.definition import FunctionDefinition
 from hyperforge.harness_sdk import (
     AgentHarness,
@@ -1449,7 +1451,7 @@ async def test_lazy_tool_can_be_searched_activated_and_used() -> None:
                             name="call_tool",
                             arguments={
                                 "tool_name": "upper",
-                                "arguments": {"value": "hi"},
+                                "arguments_json": '{"value": "hi"}',
                             },
                         )
                     ]
@@ -1564,6 +1566,36 @@ async def test_call_tool_rejects_inactive_and_non_lazy_tools() -> None:
             context,
             CallToolInput(tool_name="regular", arguments={"value": "x"}).model_dump(),
         )
+
+
+@pytest.mark.asyncio
+async def test_call_tool_arguments_survive_openai_strict_schema() -> None:
+    async def upper(_context: ToolCallContext, value: ToolInput) -> ToolOutput:
+        return ToolOutput(value=value.value.upper())
+
+    # Strict mode closes open objects, so arguments must be text the model can fill.
+    (normalized,) = normalize_tools(
+        [Tool(name="call_tool", description="", parameters=call_tool.parameters)]
+    )
+    assert normalized.parameters["properties"]["arguments_json"]["type"] == "string"
+
+    harness = AgentHarness(
+        model="test-model",
+        model_client=Model(),
+        tools=[HarnessTool("upper", upper, lazy_load=True)],
+    )
+    await harness.load()
+    await harness.activate_tools(["upper"])
+    context = ToolCallContext(harness=harness, name="call_tool")
+
+    output = await call_tool.execute(
+        context, {"tool_name": "upper", "arguments_json": '{"value": "hi"}'}
+    )
+    assert output.value == {"value": "HI"}
+    with pytest.raises(ValueError, match="must be a JSON object"):
+        await call_tool.execute(context, {"tool_name": "upper", "arguments_json": "[]"})
+    with pytest.raises(ValueError, match="not valid JSON"):
+        await call_tool.execute(context, {"tool_name": "upper", "arguments_json": "{"})
 
 
 @pytest.mark.asyncio

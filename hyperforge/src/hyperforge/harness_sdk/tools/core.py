@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import json
 import uuid
 from re import findall
 from typing import Any
 
-from pydantic import BaseModel, PrivateAttr
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from ..cache import ToolCachePolicy
 from ..context import make_context
@@ -64,7 +65,34 @@ class ActivateToolsInput(BaseModel):
 
 class CallToolInput(BaseModel):
     tool_name: str
-    arguments: dict[str, Any]
+    # Arguments travel as JSON text: OpenAI strict mode closes an open object schema,
+    # so a dict field could only ever be sent as {}.
+    arguments_json: str = Field(
+        description='The tool\'s arguments as a JSON object, e.g. {"id": "a1"}. Use {} for none.'
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_object_arguments(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "arguments_json" not in data and "arguments" in data:
+            data["arguments_json"] = data.pop("arguments")
+        if isinstance(data.get("arguments_json"), dict):
+            data["arguments_json"] = json.dumps(data["arguments_json"])
+        return data
+
+    @property
+    def arguments(self) -> dict[str, Any]:
+        text = self.arguments_json.strip()
+        try:
+            value = json.loads(text) if text else {}
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"arguments_json is not valid JSON: {exc}") from exc
+        if not isinstance(value, dict):
+            raise ValueError("arguments_json must be a JSON object")
+        return value
 
 
 class DictOutput(BaseModel):
@@ -128,7 +156,8 @@ async def search_tools(
 @tool(
     description=(
         "Activate lazy tools by their exact names and return their parameter schemas. "
-        "Activated tools are invoked via `call_tool` (they are not added to the top-level tool list)."
+        "Call activated tools with `call_tool`, or by name inside codemode when it is available "
+        "(they are not added to the top-level tool list)."
     )
 )
 async def activate_tools(
@@ -151,8 +180,8 @@ async def activate_tools(
 
 @tool(
     description=(
-        "Execute an activated lazy tool. Use the exact tool_name and arguments schema "
-        "returned by `activate_tools`."
+        "Execute an activated lazy tool. Use the exact tool_name, and pass arguments "
+        "matching the schema returned by `activate_tools` as a JSON object string."
     ),
     context_factory=_call_tool_context,
 )
