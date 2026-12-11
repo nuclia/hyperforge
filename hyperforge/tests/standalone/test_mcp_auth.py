@@ -36,49 +36,42 @@ def agents_config(load_agents):
         {
             AGENT_ID: {
                 "title": "Protected Agent",
-                "mcp_auth": {
-                    "enabled": True,
-                    "authorization_server": "https://auth.example.test",
-                    "protected_resource_metadata_url": PROTECTED_RESOURCE_METADATA_URL,
-                    "protected_resource": AUDIENCE,
-                    "scopes_supported": ["openid", "offline_access", REQUIRED_SCOPE],
-                    "required_scopes": [REQUIRED_SCOPE],
-                    "jwks_url": "https://auth.example.test/jwks",
-                    "issuer": ISSUER,
-                    "audience": AUDIENCE,
+                "mcp": {
+                    "tool_name": "default",
+                    "auth": {
+                        "enabled": True,
+                        "authorization_server": "https://auth.example.test",
+                        "protected_resource_metadata_url": PROTECTED_RESOURCE_METADATA_URL,
+                        "protected_resource": AUDIENCE,
+                        "scopes_supported": [
+                            "openid",
+                            "offline_access",
+                            REQUIRED_SCOPE,
+                        ],
+                        "required_scopes": [REQUIRED_SCOPE],
+                        "jwks_url": "https://auth.example.test/jwks",
+                        "issuer": ISSUER,
+                        "audience": AUDIENCE,
+                    },
                 },
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    }
-                },
+                "model": "chatgpt-4.1",
             },
             OPEN_AGENT_ID: {
                 "title": "Open Agent",
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    }
-                },
+                "mcp": {"tool_name": "default"},
+                "model": "chatgpt-4.1",
             },
             DEFAULT_METADATA_AGENT_ID: {
                 "title": "Protected Agent With Default Metadata URL",
-                "mcp_auth": {
-                    "enabled": True,
-                    "authorization_server": "https://auth.example.test",
-                    "jwks_url": "https://auth.example.test/jwks",
+                "mcp": {
+                    "tool_name": "default",
+                    "auth": {
+                        "enabled": True,
+                        "authorization_server": "https://auth.example.test",
+                        "jwks_url": "https://auth.example.test/jwks",
+                    },
                 },
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    }
-                },
+                "model": "chatgpt-4.1",
             },
         }
     )
@@ -195,16 +188,12 @@ async def test_enabled_mcp_auth_requires_authorization_server(load_agents):
         StandaloneConfig.validate_python(
             {
                 AGENT_ID: {
-                    "mcp_auth": {
-                        "enabled": True,
-                        "jwks_url": "https://auth.example.test/jwks",
-                    },
-                    "workflows": {
-                        "default": {
-                            "name": "default",
-                            "execution_mode": "loop",
-                            "model": "chatgpt-4.1",
-                        }
+                    "mcp": {
+                        "tool_name": "default",
+                        "auth": {
+                            "enabled": True,
+                            "jwks_url": "https://auth.example.test/jwks",
+                        },
                     },
                 }
             }
@@ -216,16 +205,12 @@ async def test_enabled_mcp_auth_requires_jwks_url(load_agents):
         StandaloneConfig.validate_python(
             {
                 AGENT_ID: {
-                    "mcp_auth": {
-                        "enabled": True,
-                        "authorization_server": "https://auth.example.test",
-                    },
-                    "workflows": {
-                        "default": {
-                            "name": "default",
-                            "execution_mode": "loop",
-                            "model": "chatgpt-4.1",
-                        }
+                    "mcp": {
+                        "tool_name": "default",
+                        "auth": {
+                            "enabled": True,
+                            "authorization_server": "https://auth.example.test",
+                        },
                     },
                 }
             }
@@ -419,13 +404,7 @@ async def test_protected_resource_metadata_root_without_auth_has_no_hydra_fallba
         {
             OPEN_AGENT_ID: {
                 "title": "Open Agent",
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    }
-                },
+                "mcp": {"tool_name": "default"},
             },
         }
     )

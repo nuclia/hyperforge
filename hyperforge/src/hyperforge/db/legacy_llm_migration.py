@@ -110,7 +110,11 @@ def migrate_legacy_llm_fields(conn: Connection) -> int:
     modified = 0
     inspector = sa.inspect(conn)
     for table, column in HYPERFORGE_LLM_TABLES:
-        if not inspector.has_table(table) or table == "agent_workflow_toolkits":
+        if not inspector.has_table(table) or table in {
+            "agent_workflow_toolkits",
+            "agent_configuration_toolkits",
+            "agent_toolkits",
+        }:
             continue
         last_id = "00000000-0000-0000-0000-000000000000"
         while rows := conn.execute(

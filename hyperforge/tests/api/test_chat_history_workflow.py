@@ -52,7 +52,7 @@ CONFIG = {
             "conversational": True,
         },
     ],
-    "workflow_code": (
+    "code": (
         "queries = [question]\n"
         "contexts = []\n"
         "final_answer = ''\n"

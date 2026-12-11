@@ -42,8 +42,7 @@ CONFIG = {
     ],
     "harness": {
         "execution_mode": "code",
-        "harness_config": {},
-        "workflow_code": (
+        "code": (
             "wf_res = static__get_static_context()\n"
             "wf_val = context_ops__validate_contexts(question=question, contexts=wf_res.get('contexts', []), prune=True)\n"
             "contexts = wf_val['contexts']\n"
@@ -76,16 +75,16 @@ async def config_arag(
 
     for tk in config.get("toolkits", []):
         resp = await arag_api.post(
-            f"/api/v2/agent/{arag_kb.uuid}/workflow/default/toolkits",
+            f"/api/v2/agent/{arag_kb.uuid}/toolkits",
             json=tk,
             headers=OWNER_HEADERS,
         )
         assert resp.status_code == 200
 
     if "harness" in config:
-        resp = await arag_api.patch(
-            f"/api/v2/agent/{arag_kb.uuid}/workflow/default/harness",
-            json=config["harness"],
+        resp = await arag_api.put(
+            f"/api/v2/agent/{arag_kb.uuid}/config",
+            json={**config["harness"], "rules": config["rules"]},
             headers=OWNER_HEADERS,
         )
         assert resp.status_code == 200

@@ -228,7 +228,7 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
         session = BaseSessionMemory.from_config(
             MemoryConfig(),
             agent_id=self.config.id,
-            workflow_id="default",
+            config_id="default",
             rules=Rules(),
         )
         session.init("mcp-toolkit")

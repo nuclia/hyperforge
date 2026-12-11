@@ -123,7 +123,7 @@ async def _run_harness_mcp_question(
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="mcp-harness-agent",
-            workflow_id="default",
+            config_id="default",
             rules=rules,
         )
         session.init("mcp-harness-session")

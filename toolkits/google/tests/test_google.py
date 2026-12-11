@@ -150,7 +150,7 @@ async def test_google_harness_sdk(monkeypatch: pytest.MonkeyPatch):
     session = EphemeralSessionMemory.from_config(
         config=MemoryConfig(),
         agent_id="google-harness-sdk-test",
-        workflow_id="default",
+        config_id="default",
         rules=Rules(),
     )
     session.init("google-harness-sdk-session")
@@ -247,7 +247,7 @@ async def test_google_harness_agent_e2e(monkeypatch: pytest.MonkeyPatch):
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="google-e2e-agent",
-            workflow_id="default",
+            config_id="default",
             rules=Rules(),
         )
         session.init("google-e2e-session")

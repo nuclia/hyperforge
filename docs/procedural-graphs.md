@@ -196,7 +196,7 @@ of a research result.
 
 ## Config Dictionary
 
-For the harness-based engine workflow, use top-level `procedural_guidance` with
+For a harness agent, use top-level `procedural_guidance` with
 an inline graph, not a graph filename or a context-stage agent. The `agents` key
 selects `HarnessAgentConfig`, even when the list is empty. Replace the model
 placeholders with supported IDs, choosing a separate smaller model for guidance:

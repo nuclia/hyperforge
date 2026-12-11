@@ -6,7 +6,7 @@ import yaml
 from hyperforge.configure import resolve_dotted_name
 from hyperforge.standalone import logger
 from hyperforge.standalone.app import StandaloneApplication
-from hyperforge.standalone.config import StandAloneAgentConfig, StandaloneConfig
+from hyperforge.standalone.config import StandaloneConfig
 from hyperforge.standalone.settings import StandaloneSettings
 
 BUILTIN_MODULES = (
@@ -101,8 +101,8 @@ def run(
         except ImportError:
             logger.error(f"Module {load_module} could not be loaded")
 
-    if settings.agents_config.suffix == ".yaml":
-        agents_cfg: dict[str, StandAloneAgentConfig] = StandaloneConfig.validate_python(
+    if settings.agents_config.suffix in (".yaml", ".yml"):
+        agents_cfg = StandaloneConfig.validate_python(
             yaml.safe_load(settings.agents_config.read_text())
         )
     else:

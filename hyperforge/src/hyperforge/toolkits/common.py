@@ -46,18 +46,20 @@ def resolve_manager(context: ToolCallContext) -> Manager:
 
 
 def resolve_workflow_rules(context: ToolCallContext) -> list[str]:
-    wf_ctx = context.harness.execution_context.get("workflow_context")
-    if isinstance(wf_ctx, dict) and isinstance(wf_ctx.get("rules"), list):
-        return [str(r) for r in wf_ctx["rules"] if r]
+    agent_context = context.harness.execution_context.get("agent_context")
+    if isinstance(agent_context, dict) and isinstance(agent_context.get("rules"), list):
+        return [str(r) for r in agent_context["rules"] if r]
     return []
 
 
 def resolve_workflow_history(context: ToolCallContext) -> list[str]:
-    wf_ctx = context.harness.execution_context.get("workflow_context")
-    if not isinstance(wf_ctx, dict) or not isinstance(wf_ctx.get("history"), list):
+    agent_context = context.harness.execution_context.get("agent_context")
+    if not isinstance(agent_context, dict) or not isinstance(
+        agent_context.get("history"), list
+    ):
         return []
     lines: list[str] = []
-    for entry in wf_ctx["history"]:
+    for entry in agent_context["history"]:
         if isinstance(entry, dict) and entry.get("content"):
             role = "User" if entry.get("role") == "user" else "Assistant"
             lines.append(f"{role}: {entry['content']}")

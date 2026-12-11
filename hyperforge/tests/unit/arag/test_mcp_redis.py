@@ -16,6 +16,7 @@ from mcp.client.streamable_http import streamable_http_client
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError
 
+from hyperforge.agent_configurations import MCPExport
 from hyperforge.api import mcp_transport
 from hyperforge.api.app import HTTPApplication
 from hyperforge.api.mcp_server_pool import MCPServerPool
@@ -29,7 +30,6 @@ from hyperforge.interaction import (
     Feedback,
     OAuthAuthenticateURL,
 )
-from hyperforge.workflows import WorkflowData
 
 pytestmark = pytest.mark.asyncio
 URL = "/api/v2/agent/agent/session/ephemeral/mcp"
@@ -55,9 +55,9 @@ async def replicas(valkey_url):
             DataManagerSettings(postgresql_dsn="postgresql://localhost/test"),
         )
         app.agent_manager = AsyncMock()
-        app.agent_manager.workflows_list.return_value = [
-            WorkflowData(id="ask", name="ask", description="Ask", parameters={})
-        ]
+        app.agent_manager.get_mcp_export.return_value = MCPExport(
+            tool_name="ask", description="Ask"
+        )
         app.agent_manager.get_agent_config_basic.return_value = SimpleNamespace(
             instructions="test"
         )

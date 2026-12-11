@@ -1,7 +1,4 @@
-"""
-StaticAgentManager — serves unified `HarnessAgentConfig` workflows from an
-in-memory `StandaloneConfig` rather than PostgreSQL.
-"""
+"""Serve harness configurations from standalone agent config files."""
 
 import datetime
 import json
@@ -9,31 +6,29 @@ from typing import Any, List
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from hyperforge.agent_configurations import HarnessAgentRecord
 from hyperforge.db import exceptions
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
-    SYSTEM_PROMPT,
     AgentSkill,
     InMemoryAuditStore,
     InMemoryHarnessMemory,
     InMemoryHarnessStorage,
     ToolkitConfig,
 )
-from hyperforge.llm_config import llm_defaults
-from hyperforge.models import MemoryConfig, Rules
+from hyperforge.models import Rules
 from hyperforge.procedural import GuidanceRuntimeSettings, InMemoryProceduralGraphStore
 from hyperforge.prompts import PromptConfig
-from hyperforge.standalone.config import StandAloneAgentConfig
+from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.standalone.const import STANDALONE_ACCOUNT
-from hyperforge.workflows import HarnessAgentRecord, WorkflowData
 
 _EPOCH = datetime.datetime.now()
 
 
 class StaticAgentManager:
-    _config: dict[str, StandAloneAgentConfig]
+    _config: dict[str, StandaloneAgentConfig]
 
-    def __init__(self, config: dict[str, StandAloneAgentConfig]) -> None:
+    def __init__(self, config: dict[str, StandaloneAgentConfig]) -> None:
         self._config = config
         self._oauth_fernet = Fernet(Fernet.generate_key())
         self._oauth_credentials: dict[tuple[str, str, str, str, str], str] = {}
@@ -65,34 +60,35 @@ class StaticAgentManager:
 
     async def sync_procedural_from_config(self) -> None:
         for agent_id, agent_cfg in self._config.items():
-            for wf_id, wf_cfg in agent_cfg.workflows.items():
-                if wf_cfg.procedural_guidance is not None:
-                    existing = await self.procedural_store.get_binding(
-                        STANDALONE_ACCOUNT, agent_id, wf_id
-                    )
-                    if existing is None:
-                        await self.procedural_store.upsert_settings(
-                            STANDALONE_ACCOUNT,
-                            agent_id,
-                            wf_id,
-                            guidance_settings=GuidanceRuntimeSettings.from_guidance_config(
-                                wf_cfg.procedural_guidance
-                            ),
-                        )
-                        await self.procedural_store.create_version(
-                            STANDALONE_ACCOUNT,
-                            agent_id,
-                            wf_id,
-                            wf_cfg.procedural_guidance.graph,
-                            status="active",
-                            source="manual",
-                            promote=True,
-                        )
+            guidance = agent_cfg.procedural_guidance
+            if guidance is None:
+                continue
+            existing = await self.procedural_store.get_binding(
+                STANDALONE_ACCOUNT, agent_id, "default"
+            )
+            if existing is None:
+                await self.procedural_store.upsert_settings(
+                    STANDALONE_ACCOUNT,
+                    agent_id,
+                    "default",
+                    guidance_settings=GuidanceRuntimeSettings.from_guidance_config(
+                        guidance
+                    ),
+                )
+                await self.procedural_store.create_version(
+                    STANDALONE_ACCOUNT,
+                    agent_id,
+                    "default",
+                    guidance.graph,
+                    status="active",
+                    source="manual",
+                    promote=True,
+                )
 
     async def finalize(self) -> None:
         pass
 
-    def _get_agent(self, agent_id: str) -> StandAloneAgentConfig:
+    def _get_agent(self, agent_id: str) -> StandaloneAgentConfig:
         agent_config = self._config.get(agent_id)
         if not agent_config:
             raise exceptions.NotFoundError(f"Agent '{agent_id}' not found")
@@ -157,45 +153,14 @@ class StaticAgentManager:
             ).decode()
         self._oauth_credentials.update(encrypted_credentials)
 
-    async def ensure_workflow_active(
-        self, account: str, agent_id: str, workflow_id: str
-    ) -> None:
-        agent_config = self._get_agent(agent_id)
-        if workflow_id not in agent_config.workflows:
-            raise exceptions.NotFoundError("Workflow not found")
+    async def ensure_agent_exists(self, account: str, agent_id: str) -> None:
+        self._get_agent(agent_id)
 
-    def _build_harness_config(
-        self, agent_config: StandAloneAgentConfig, workflow_id: str = "default"
-    ) -> HarnessAgentConfig:
-        workflow = agent_config.workflows.get(workflow_id)
-        if workflow is None:
-            raise exceptions.NotFoundError(
-                f"Workflow '{workflow_id}' not found in agent"
-            )
-        merged_rules = workflow.rules if workflow.rules.rules else agent_config.rules
-        combined_skills = [*agent_config.skills, *workflow.skills]
-
-        exec_mode = workflow.execution_mode
-        model_id = workflow.model or (llm_defaults.smart if exec_mode == "loop" else "")
-        return HarnessAgentConfig(
-            execution_mode=exec_mode,
-            model=model_id,
-            description=workflow.description or agent_config.description,
-            workflow_code=workflow.workflow_code,
-            toolkits=workflow.toolkits,
-            drivers=agent_config.drivers,
-            skills=combined_skills,
-            prompts=agent_config.prompts,
-            system_prompt=(
-                workflow.system_prompt or agent_config.instructions or SYSTEM_PROMPT
-            ),
-            feedback_enabled=workflow.feedback_enabled,
-            codemode_enabled=workflow.codemode_enabled,
-            usage_limits=workflow.usage_limits,
-            procedural_guidance=workflow.procedural_guidance,
-            rules=merged_rules,
-            memory=MemoryConfig(),
-        )
+    async def get_mcp_export(self, account: str, agent_id: str):
+        agent = self._get_agent(agent_id)
+        if agent.mcp is not None and agent.mcp.description is None:
+            return agent.mcp.model_copy(update={"description": agent.description})
+        return agent.mcp
 
     async def get_driver(self, account: str, agent_id: str, driver: str) -> Any:
         agent_config = self._get_agent(agent_id)
@@ -210,47 +175,23 @@ class StaticAgentManager:
         agent_config = self._get_agent(agent_id)
         return list(agent_config.drivers)
 
-    async def get_toolkits(
-        self, account: str, agent_id: str, workflow_id: str = "default"
-    ) -> List[ToolkitConfig]:
-        cfg = self._build_harness_config(self._get_agent(agent_id), workflow_id)
-        return list(cfg.toolkits)
+    async def get_toolkits(self, account: str, agent_id: str) -> List[ToolkitConfig]:
+        return list(self._get_agent(agent_id).toolkits)
 
     async def get_skills(self, account: str, agent_id: str) -> List[AgentSkill]:
         return list(self._get_agent(agent_id).skills)
-
-    async def get_workflow(
-        self, account: str, agent_id: str, workflow_id: str
-    ) -> WorkflowData:
-        agent_config = self._get_agent(agent_id)
-        workflow = agent_config.workflows.get(workflow_id)
-        if workflow is None:
-            raise exceptions.NotFoundError("Workflow not found")
-        return workflow.as_workflow_data(workflow_id)
-
-    async def workflows_list(self, account: str, agent_id: str) -> List[WorkflowData]:
-        agent_config = self._get_agent(agent_id)
-        return [
-            workflow.as_workflow_data(workflow_id)
-            for workflow_id, workflow in agent_config.workflows.items()
-        ]
 
     async def get_agent_config_basic(
         self, account: str, agent_id: str
     ) -> HarnessAgentRecord:
         agent_config = self._get_agent(agent_id)
-        default_workflow = agent_config.workflows.get("default")
-        description = agent_config.description or (
-            default_workflow.description if default_workflow else None
-        )
-        title = agent_config.title or agent_id
         return HarnessAgentRecord(
             account=account,
             agent_id=agent_id,
             memory=None,
-            description=description,
-            title=title,
-            instructions=agent_config.instructions,
+            description=agent_config.description,
+            title=agent_config.title or agent_id,
+            instructions=agent_config.system_prompt,
             created=_EPOCH,
             modified=_EPOCH,
         )
@@ -261,14 +202,12 @@ class StaticAgentManager:
         agent_id: str,
         internal_nucliadb_url: str | None = None,
         default_memory: bool = False,
-        workflow_id: str = "default",
     ) -> HarnessAgentConfig:
-        agent_config = self._get_agent(agent_id)
-        built = self._build_harness_config(agent_config, workflow_id)
+        built = self._get_agent(agent_id).to_harness_config()
         active = await self.procedural_store.get_active_guidance_config(
-            account, agent_id, workflow_id
+            account, agent_id, "default"
         ) or await self.procedural_store.get_active_guidance_config(
-            "standalone", agent_id, workflow_id
+            "standalone", agent_id, "default"
         )
         if active is not None:
             pg_ver, pg_cfg = active

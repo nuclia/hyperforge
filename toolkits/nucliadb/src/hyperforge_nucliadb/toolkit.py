@@ -747,7 +747,7 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
                 agent_id=mem.get_agent_id() if mem else "harness",
                 session_id=harness.conversation_id,
                 oauth_uuid=oauth_uuid,
-                workflow_id=mem.get_workflow_id() if mem else "default",
+                config_id=mem.get_config_id() if mem else "default",
             )
             for sync_cfg_id in creds_providers:
                 real_conn = sync_driver.sync_configs[sync_cfg_id][0]

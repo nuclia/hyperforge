@@ -271,7 +271,7 @@ async def test_harness_agent_ingests_toolkit_skills_and_bridges_steps_and_contex
     session = BaseSessionMemory.from_config(
         MemoryConfig(),
         agent_id="agent-1",
-        workflow_id="default",
+        config_id="default",
         rules=Rules(rules=["Cite sources"]),
     )
     session.init("sess-1")

@@ -1,5 +1,6 @@
 from . import (
     agents,
+    configurations,
     interaction,
     mcp_content,
     mcp_interaction,
@@ -9,13 +10,12 @@ from . import (
     prompt,
     schema,
     session,
-    workflows,
 )
 from .router import router
 
 for _module in (
     agents,
-    workflows,
+    configurations,
     prompt,
     session,
     interaction,
@@ -39,5 +39,5 @@ __all__ = [
     "router",
     "schema",
     "session",
-    "workflows",
+    "configurations",
 ]

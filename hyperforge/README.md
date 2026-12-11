@@ -1,6 +1,6 @@
 # Hyperforge
 
-Hyperforge is an **Agentic Framework for Orchestrated Runtime, Governance, and Execution** — the core runtime powering AI agent workflows at Nuclia. It provides the infrastructure for defining, deploying, and running agentic pipelines backed by NucliaDB for memory and retrieval, Redis/Valkey for pub/sub and session state, PostgreSQL for persistence, and a FastAPI HTTP/WebSocket API surface.
+Hyperforge is an **Agentic Framework for Orchestrated Runtime, Governance, and Execution** — the core runtime powering AI agents at Nuclia. It provides the infrastructure for defining, deploying, and running agents backed by NucliaDB for memory and retrieval, Redis/Valkey for pub/sub and session state, PostgreSQL for persistence, and a FastAPI HTTP/WebSocket API surface.
 
 ## Architecture Overview
 
@@ -17,7 +17,7 @@ hyperforge/
 ├── agent.py      # Base Agent and AgentConfig abstractions
 ├── engine.py     # Initialization and state wiring
 ├── manager.py    # Agent lifecycle manager
-├── workflows.py  # Workflow data models
+├── agent_configurations.py  # Agent configuration models
 └── settings.py   # Pydantic settings (env-driven)
 ```
 
@@ -30,9 +30,8 @@ Key components:
 
 Internal NucliaDB history searches send the session's `account_id` as
 `X-NUCLIADB-ACCOUNT`. External connections continue to use their configured API key.
-- **Broker** — pub/sub layer (Redis or in-process) for streaming workflow events
-- **API** — FastAPI app exposing REST and WebSocket endpoints for agents, workflows, sessions, MCP, and OAuth
-- **Workflows** — structured workflow definitions with parameters, rules, and required fields
+- **Broker** — pub/sub layer (Redis or in-process) for streaming agent events
+- **API** — FastAPI app exposing REST and WebSocket endpoints for agent configurations, sessions, MCP, and OAuth
 
 ## Install
 
@@ -60,7 +59,6 @@ uv run hyperforge-api
 | `hyperforge-standalone` | All-in-one HTTP, MCP, and optional A2A gRPC mode |
 | `hyperforge-a2a-grpc` | Database-backed SaaS A2A gRPC server |
 | `hyperforge-downloads-cronjob` | Downloads cleanup cron job |
-| `hyperforge-workflows-cleanup-cronjob` | Stale workflow cleanup cron job |
 | `hyperforge-extract-openapi` | Extract OpenAPI schema to file |
 
 ### Health and observability endpoints
@@ -89,12 +87,41 @@ All settings are provided through environment variables consumed by Pydantic `Ba
 | `MCP_MAX_SESSIONS_PER_SERVER` | Maximum concurrent connections per MCP manager (default `100`) |
 | `MCP_SESSION_IDLE_TTL_SECONDS` | Idle lifetime of each MCP connection and cached manager (default `1800`) |
 
+### Hosted agent configurations
+
+Each hosted agent has one flat configuration. Read or replace its execution
+settings with `GET` or `PUT /api/v2/agent/{agent_id}/config`. Manage its
+toolkits at `/api/v2/agent/{agent_id}/toolkits`. HTTP and WebSocket sessions
+run the agent identified in the URL. An `mcp` block opts the agent into
+exporting one MCP tool.
+
+For an existing hosted database, back it up and apply the schema migration
+before starting the updated services. It moves the existing default settings
+onto the agent, preserving the MCP tool name and schema. The migration stops
+if additional configuration records still exist or A2A toolkits still select
+a non-default remote configuration. Move those behaviors to separate agents
+and update their callers before retrying. The merge has no automatic downgrade.
+
 ### MCP connections
+
+Standalone configures the harness directly on each agent. See
+[`agents_config.yaml`](agents_config.yaml) for a loop-mode example. For code mode,
+set `execution_mode: code` and supply `code` on the agent.
+
+An agent is exposed as one MCP tool when it has an `mcp` block with a
+`tool_name`. The block can also set `description`, `input_schema` (a JSON Schema
+object), and `auth`. Toolkit tools run inside the harness. Agents without an
+`mcp` block are still available through the normal agent interaction endpoints.
+Standalone no longer accepts `workflows`, `instructions`, or `mcp_auth` at the
+agent level. Move the execution settings onto the agent, use `system_prompt`
+for the effective prompt, and move any existing `mcp_auth` settings into
+`mcp.auth`. Convert separately callable entries to separate agents.
+Use the agent-scoped session endpoint to run the agent.
 
 API and standalone applications expose their configured MCP limits through the
 typed `mcp_settings` property, without falling back to session-server settings.
 
-Multiple clients can use the same `/api/v1/agent/{agent_id}/session/{session}/mcp`
+Multiple clients can use the same `/api/v2/agent/{agent_id}/session/{session}/mcp`
 URL, including `session/ephemeral`. Each initialization receives its own
 `Mcp-Session-Id`; subsequent requests and DELETE must include that ID. DELETE
 only terminates the requested connection. Missing IDs on GET or DELETE return 400;
@@ -131,7 +158,7 @@ token or a pod. Deleting a session cancels its requests on all replicas without
 affecting other clients.
 
 Declined or cancelled URL/form elicitations fail the tool instead of resuming
-the workflow with an empty response.
+the agent run with an empty response.
 
 Sync Service Ask Agent OAuth is supported over MCP for ShareFile
 (`sharefile_oauth`), Google Drive (`google_oauth`) and SharePoint/OneDrive
@@ -213,7 +240,7 @@ for independent Standalone installations sharing one Valkey cluster. TLS and
 mTLS use the `A2A_TLS_*` variables supported by the SaaS A2A server. If the
 owner process restarts while a task awaits feedback, the client must resend the
 request; Redis keeps protocol task visibility but does not serialize live
-workflow continuations.
+agent run continuations.
 
 ## Loading Agent Packages
 

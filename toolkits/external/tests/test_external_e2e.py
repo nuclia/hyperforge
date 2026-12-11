@@ -239,7 +239,7 @@ async def test_harness_code_mode_external_schema_extract_e2e():
                     },
                 ),
             ],
-            workflow_code=(
+            code=(
                 "kb_res = kb__get_static_context()\n"
                 "ctxs = kb_res['contexts']\n"
                 "gen = synth__synthesize_answer(question=question, contexts=ctxs)\n"

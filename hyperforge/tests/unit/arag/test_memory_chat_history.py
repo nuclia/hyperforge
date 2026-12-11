@@ -14,7 +14,7 @@ def _make_ephemeral_session() -> EphemeralSessionMemory:
     session = EphemeralSessionMemory(
         config=MemoryConfig(),
         agent_id="agent-1",
-        workflow_id="default",
+        config_id="default",
         cache=NoCache(),
     )
     session.rules = Rules().rules

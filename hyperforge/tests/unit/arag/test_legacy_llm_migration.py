@@ -83,13 +83,6 @@ def test_migrate_legacy_fields_in_stored_configs(test_db):
         )
         test_db.execute(
             text(
-                "INSERT INTO harness_workflows (account, agent_id, workflow_id, name) "
-                "VALUES (:account, :agent_id, 'default', 'default')"
-            ),
-            {"account": row_id, "agent_id": row_id},
-        )
-        test_db.execute(
-            text(
                 "INSERT INTO retrieval_agent_preprocess "
                 "(id, account, agent_id, workflow_id, preprocess) "
                 "VALUES (:id, :account, :agent_id, 'default', CAST(:config AS jsonb))"

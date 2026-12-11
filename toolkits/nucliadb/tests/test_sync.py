@@ -679,7 +679,7 @@ async def test_sync_agent():
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="default",
-            workflow_id="default",
+            config_id="default",
             rules=Rules(),
         )
         session.init("sync-session")

@@ -5,79 +5,54 @@ import {
   addDriverV2,
   addPromptV2,
   addSkillV2,
-  addWorkflowToolkitV2,
-  createWorkflowV2,
+  addConfigurationToolkitV2,
   deleteDriverV2,
   deletePromptV2,
   deleteSkillV2,
-  deleteWorkflowToolkitV2,
-  deleteWorkflowV2,
+  deleteConfigurationToolkitV2,
   fetchStandaloneConfig,
-  getAgentRulesV2,
-  getWorkflowHarnessV2,
+  getConfigurationV2,
   listDriversV2,
   listPromptsV2,
   listSkillsV2,
-  listWorkflowToolkitsV2,
-  listWorkflowsV2,
+  listConfigurationToolkitsV2,
   patchDriverV2,
   patchPromptV2,
   patchSkillV2,
-  patchWorkflowToolkitV2,
+  patchConfigurationToolkitV2,
   saveStandaloneConfig,
-  setAgentRulesV2,
-  updateWorkflowV2,
+  updateConfigurationV2,
 } from '@/api/v2'
 import type {
   AgentConfig,
   DriverConfig,
-  ExecutionMode,
   HarnessSkill,
   PromptConfig,
   Rule,
   StandaloneConfig,
+  StandaloneConfigFile,
   ToolkitConfig,
-  UsageLimits,
-  WorkflowConfig,
+  AgentExecutionConfig,
 } from '@/types/arag'
 
 export type ResolvedBackendMode = 'standalone' | 'rest_v2' | 'interaction_only'
-
-function createDefaultWorkflow(name = 'Default'): WorkflowConfig {
-  return {
-    name,
-    description: '',
-    parameters: { query: { type: 'string', description: 'User question' } },
-    required: [],
-    rules: { rules: [] },
-    execution_mode: 'loop',
-    model: 'chatgpt-azure-5.6-terra',
-    system_prompt: '',
-    toolkits: [],
-    skills: [],
-    workflow_code: null,
-    feedback_enabled: false,
-    codemode_enabled: false,
-    usage_limits: {},
-  }
-}
 
 function createDefaultAgent(title = 'Default Agent'): AgentConfig {
   return {
     title,
     description: '',
-    instructions: '',
+    execution_mode: 'loop',
+    model: 'chatgpt-azure-5.6-terra',
+    system_prompt: '',
     drivers: [],
+    toolkits: [],
     rules: { rules: [] },
-    workflows: {
-      default: createDefaultWorkflow('Default'),
-    },
     prompts: [],
     skills: [],
   }
 }
 
-export const useWorkflowStore = defineStore('workflow', () => {
+export const useConfigurationStore = defineStore('configuration', () => {
   const config = ref<StandaloneConfig>({})
   const resolvedMode = ref<ResolvedBackendMode>('standalone')
   const loading = ref(false)
@@ -88,23 +63,12 @@ export const useWorkflowStore = defineStore('workflow', () => {
   const lastSavedAt = ref<string | null>(null)
 
   const activeAgentId = ref<string>('')
-  const activeWorkflowId = ref<string>('default')
 
   const agentIds = computed(() => Object.keys(config.value))
 
   const activeAgent = computed<AgentConfig | null>(() => {
     if (!activeAgentId.value) return null
     return config.value[activeAgentId.value] ?? null
-  })
-
-  const workflowIds = computed<string[]>(() => {
-    if (!activeAgent.value) return []
-    return Object.keys(activeAgent.value.workflows ?? {})
-  })
-
-  const activeWorkflow = computed<WorkflowConfig | null>(() => {
-    if (!activeAgent.value) return null
-    return activeAgent.value.workflows[activeWorkflowId.value] ?? null
   })
 
   const allDrivers = computed<Array<DriverConfig & { agentId: string }>>(() => {
@@ -140,10 +104,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
             if (!activeAgentId.value || !config.value[activeAgentId.value]) {
               activeAgentId.value = ids[0]
             }
-            const wfIds = Object.keys(config.value[activeAgentId.value].workflows)
-            if (wfIds.length > 0 && !wfIds.includes(activeWorkflowId.value)) {
-              activeWorkflowId.value = wfIds[0]
-            }
           }
           dirty.value = false
           return
@@ -173,7 +133,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
           [targetAgent]: createDefaultAgent(targetAgent),
         }
         activeAgentId.value = targetAgent
-        activeWorkflowId.value = 'default'
       }
       error.value = msg
     } finally {
@@ -182,110 +141,29 @@ export const useWorkflowStore = defineStore('workflow', () => {
   }
 
   async function loadAgentViaRestV2(agentId: string) {
-    const [workflows, drivers, skills, prompts, rules] = await Promise.all([
-      listWorkflowsV2(agentId),
-      listDriversV2(agentId).catch(() => [] as DriverConfig[]),
-      listSkillsV2(agentId).catch(() => [] as HarnessSkill[]),
-      listPromptsV2(agentId).catch(() => [] as PromptConfig[]),
-      getAgentRulesV2(agentId).catch(() => ({ rules: [] })),
+    const [settings, drivers, toolkits, skills, prompts] = await Promise.all([
+      getConfigurationV2(agentId),
+      listDriversV2(agentId),
+      listConfigurationToolkitsV2(agentId),
+      listSkillsV2(agentId),
+      listPromptsV2(agentId),
     ])
-
-    const wfMap: Record<string, WorkflowConfig> = {}
-    for (const wf of workflows) {
-      const [toolkits, harness] = await Promise.all([
-        listWorkflowToolkitsV2(agentId, wf.id).catch(() => [] as ToolkitConfig[]),
-        getWorkflowHarnessV2(agentId, wf.id).catch(() => ({
-          execution_mode: wf.execution_mode,
-          harness_config: wf.harness_config ?? {},
-          workflow_code: wf.workflow_code ?? null,
-        })),
-      ])
-      const hc = harness.harness_config ?? {}
-      wfMap[wf.id] = {
-        name: wf.name,
-        description: wf.description ?? '',
-        parameters: wf.parameters ?? {
-          query: { type: 'string', description: 'User question' },
-        },
-        required: wf.required ?? [],
-        rules: wf.rules ?? { rules: [] },
-        execution_mode: harness.execution_mode ?? wf.execution_mode ?? 'loop',
-        model: (hc.model as string | undefined) ?? '',
-        system_prompt: (hc.system_prompt as string | undefined) ?? '',
-        toolkits,
-        skills: (hc.skills as HarnessSkill[] | undefined) ?? [],
-        workflow_code: harness.workflow_code ?? wf.workflow_code ?? null,
-        feedback_enabled: Boolean(hc.feedback_enabled),
-        codemode_enabled: Boolean(hc.codemode_enabled),
-        usage_limits: (hc.usage_limits as UsageLimits | undefined) ?? {},
-      }
-    }
-
-    if (Object.keys(wfMap).length === 0) {
-      wfMap.default = createDefaultWorkflow('Default')
-    }
-
-    config.value = {
-      ...config.value,
-      [agentId]: {
-        title: agentId,
-        description: '',
-        instructions: '',
-        drivers,
-        rules,
-        workflows: wfMap,
-        prompts,
-        skills,
-      },
-    }
+    config.value[agentId] = { ...settings, drivers, toolkits, skills, prompts, mcpExportEnabled: Boolean(settings.mcp) }
     resolvedMode.value = 'rest_v2'
     activeAgentId.value = agentId
-    const wfIds = Object.keys(wfMap)
-    if (!wfIds.includes(activeWorkflowId.value)) {
-      activeWorkflowId.value = wfIds[0] ?? 'default'
-    }
     dirty.value = false
   }
 
-  /** Save active workflow / full config depending on backend mode. */
+  /** Save active configuration / full config depending on backend mode. */
   async function save() {
     saving.value = true
     error.value = null
     try {
       if (resolvedMode.value === 'standalone') {
         await saveStandaloneConfig(cleanConfigForSave(config.value))
-      } else if (resolvedMode.value === 'rest_v2' && activeAgentId.value && activeWorkflow.value) {
-        const agentId = activeAgentId.value
-        const wfId = activeWorkflowId.value
-        const wf = activeWorkflow.value
-        const agent = activeAgent.value!
-
-        await setAgentRulesV2(agentId, agent.rules)
-        const harnessConfig: Record<string, unknown> = {
-          feedback_enabled: Boolean(wf.feedback_enabled),
-          codemode_enabled: Boolean(wf.codemode_enabled),
-          usage_limits: wf.usage_limits ?? {},
-          skills: wf.skills ?? [],
-        }
-        if (wf.model && wf.model.trim()) {
-          harnessConfig.model = wf.model.trim()
-        }
-        if (wf.system_prompt && wf.system_prompt.trim()) {
-          harnessConfig.system_prompt = wf.system_prompt
-        }
-
-        await updateWorkflowV2(agentId, wfId, {
-          name: wf.name || wfId,
-          description: wf.description ?? '',
-          parameters: wf.parameters ?? {
-            query: { type: 'string', description: 'User question' },
-          },
-          required: wf.required ?? [],
-          rules: wf.rules,
-          execution_mode: wf.execution_mode,
-          harness_config: harnessConfig,
-          workflow_code: wf.execution_mode === 'code' ? wf.workflow_code : (wf.workflow_code || null),
-        })
+      } else if (resolvedMode.value === 'rest_v2' && activeAgent.value) {
+        const { drivers, toolkits, skills, prompts, ...settings } = agentConfigForSave(activeAgent.value)
+        await updateConfigurationV2(activeAgentId.value, settings)
       } else {
         throw new Error(
           'Management API is read-only in interaction-only mode (set UI_ADMIN_PASSWORD in standalone or connect to REST v2).',
@@ -312,12 +190,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
     }
     activeAgentId.value = agentId
     connectionSettings.defaultAgentId = agentId
-    const wfIds = Object.keys(config.value[agentId]?.workflows ?? {})
-    activeWorkflowId.value = wfIds[0] ?? 'default'
-  }
-
-  function setActiveWorkflow(workflowId: string) {
-    activeWorkflowId.value = workflowId
   }
 
   // ── Agent Management ────────────────────────────────────────────────────
@@ -327,7 +199,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
     if (!cleanId || config.value[cleanId]) return
     config.value[cleanId] = createDefaultAgent(title || cleanId)
     activeAgentId.value = cleanId
-    activeWorkflowId.value = 'default'
     dirty.value = true
   }
 
@@ -335,8 +206,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
     if (!config.value[agentId] || Object.keys(config.value).length <= 1) return
     delete config.value[agentId]
     activeAgentId.value = Object.keys(config.value)[0] ?? ''
-    activeWorkflowId.value =
-      Object.keys(config.value[activeAgentId.value]?.workflows ?? {})[0] ?? 'default'
     dirty.value = true
   }
 
@@ -345,7 +214,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
     updates: {
       title?: string
       description?: string
-      instructions?: string
       rules?: Array<Rule | string>
     },
   ) {
@@ -353,109 +221,80 @@ export const useWorkflowStore = defineStore('workflow', () => {
     if (!agent) return
     if (updates.title !== undefined) agent.title = updates.title
     if (updates.description !== undefined) agent.description = updates.description
-    if (updates.instructions !== undefined) agent.instructions = updates.instructions
     if (updates.rules !== undefined) agent.rules = { rules: updates.rules }
     dirty.value = true
   }
 
-  // ── Workflow Management ─────────────────────────────────────────────────
+  // ── Configuration Management ─────────────────────────────────────────────────
 
-  async function addWorkflow(workflowId: string, name: string, mode: ExecutionMode = 'loop') {
+  function updateActiveConfiguration(updates: Partial<AgentExecutionConfig>) {
     if (!activeAgent.value) return
-    const cleanId = workflowId.trim()
-    if (!cleanId || activeAgent.value.workflows[cleanId]) return
-    const wf = createDefaultWorkflow(name || cleanId)
-    wf.execution_mode = mode
-    if (mode === 'code') {
-      wf.workflow_code =
-        "# Retrieve context and synthesize a grounded answer\noutput({'answer': 'Ready: ' + question, 'is_answered': True})\n"
-    }
-    if (resolvedMode.value === 'rest_v2' && activeAgentId.value) {
-      await createWorkflowV2(activeAgentId.value, {
-        id: cleanId,
-        name: wf.name,
-        description: wf.description,
-        parameters: wf.parameters,
-        required: wf.required,
-        rules: wf.rules,
-        execution_mode: wf.execution_mode,
-        harness_config: wf.model ? { model: wf.model } : {},
-        workflow_code: wf.workflow_code,
-      })
-    }
-    activeAgent.value.workflows[cleanId] = wf
-    activeWorkflowId.value = cleanId
-    if (resolvedMode.value === 'standalone') dirty.value = true
+    Object.assign(activeAgent.value, updates)
+    dirty.value = true
   }
 
-  async function removeWorkflow(workflowId: string) {
-    if (!activeAgent.value || workflowId === 'default') return
-    if (resolvedMode.value === 'rest_v2' && activeAgentId.value) {
-      await deleteWorkflowV2(activeAgentId.value, workflowId)
-    }
-    delete activeAgent.value.workflows[workflowId]
-    if (activeWorkflowId.value === workflowId) {
-      activeWorkflowId.value = Object.keys(activeAgent.value.workflows)[0] ?? 'default'
-    }
-    if (resolvedMode.value === 'standalone') dirty.value = true
+  function setMcpExportEnabled(enabled: boolean) {
+    const agent = activeAgent.value
+    if (!agent) return
+    agent.mcpExportEnabled = enabled
+    if (enabled && !agent.mcp) agent.mcp = { tool_name: 'run' }
+    dirty.value = true
   }
 
-  function updateActiveWorkflow(updates: Partial<WorkflowConfig>) {
-    if (!activeWorkflow.value) return
-    Object.assign(activeWorkflow.value, updates)
+  function updateMcpToolName(toolName: string) {
+    const config = activeAgent.value
+    if (!config?.mcp) return
+    config.mcp.tool_name = toolName
     dirty.value = true
   }
 
   // ── Toolkit CRUD ────────────────────────────────────────────────────────
 
   async function addToolkit(toolkit: ToolkitConfig) {
-    if (!activeWorkflow.value || !activeAgentId.value) return
+    if (!activeAgent.value || !activeAgentId.value) return
     const copy: ToolkitConfig = JSON.parse(JSON.stringify(toolkit))
     if (resolvedMode.value === 'rest_v2') {
-      const created = await addWorkflowToolkitV2(
+      const created = await addConfigurationToolkitV2(
         activeAgentId.value,
-        activeWorkflowId.value,
         copy,
       )
       copy.id = created.id
-      activeWorkflow.value.toolkits.push(copy)
+      activeAgent.value.toolkits.push(copy)
       return
     }
-    activeWorkflow.value.toolkits.push(copy)
+    activeAgent.value.toolkits.push(copy)
     dirty.value = true
   }
 
   async function updateToolkit(index: number, toolkit: ToolkitConfig) {
-    if (!activeWorkflow.value || !activeAgentId.value) return
+    if (!activeAgent.value || !activeAgentId.value) return
     const copy: ToolkitConfig = JSON.parse(JSON.stringify(toolkit))
     if (resolvedMode.value === 'rest_v2' && copy.id) {
-      await patchWorkflowToolkitV2(
+      await patchConfigurationToolkitV2(
         activeAgentId.value,
-        activeWorkflowId.value,
         copy.id,
         copy,
       )
-      activeWorkflow.value.toolkits[index] = copy
+      activeAgent.value.toolkits[index] = copy
       return
     }
-    activeWorkflow.value.toolkits[index] = copy
+    activeAgent.value.toolkits[index] = copy
     dirty.value = true
   }
 
   async function removeToolkit(index: number) {
-    if (!activeWorkflow.value || !activeAgentId.value) return
-    const target = activeWorkflow.value.toolkits[index]
+    if (!activeAgent.value || !activeAgentId.value) return
+    const target = activeAgent.value.toolkits[index]
     if (!target) return
     if (resolvedMode.value === 'rest_v2' && target.id) {
-      await deleteWorkflowToolkitV2(
+      await deleteConfigurationToolkitV2(
         activeAgentId.value,
-        activeWorkflowId.value,
         target.id,
       )
-      activeWorkflow.value.toolkits.splice(index, 1)
+      activeAgent.value.toolkits.splice(index, 1)
       return
     }
-    activeWorkflow.value.toolkits.splice(index, 1)
+    activeAgent.value.toolkits.splice(index, 1)
     dirty.value = true
   }
 
@@ -592,23 +431,19 @@ export const useWorkflowStore = defineStore('workflow', () => {
     authRequired,
     lastSavedAt,
     activeAgentId,
-    activeWorkflowId,
     agentIds,
     activeAgent,
-    workflowIds,
-    activeWorkflow,
     allDrivers,
     load,
     loadAgentViaRestV2,
     save,
     setActiveAgent,
-    setActiveWorkflow,
     createAgent,
     deleteAgent,
     updateAgentMeta,
-    addWorkflow,
-    removeWorkflow,
-    updateActiveWorkflow,
+    updateActiveConfiguration,
+    setMcpExportEnabled,
+    updateMcpToolName,
     addToolkit,
     updateToolkit,
     removeToolkit,
@@ -624,53 +459,23 @@ export const useWorkflowStore = defineStore('workflow', () => {
   }
 })
 
-function normalizeStandaloneConfig(raw: StandaloneConfig): StandaloneConfig {
-  const out: StandaloneConfig = {}
-  for (const [agentId, agent] of Object.entries(raw)) {
-    const workflows: Record<string, WorkflowConfig> = {}
-    for (const [wfId, wf] of Object.entries(agent.workflows ?? {})) {
-      workflows[wfId] = {
-        name: wf.name ?? wfId,
-        description: wf.description ?? '',
-        parameters: wf.parameters ?? {
-          query: { type: 'string', description: 'User question' },
-        },
-        required: wf.required ?? [],
-        rules: wf.rules ?? { rules: [] },
-        execution_mode: wf.execution_mode ?? 'loop',
-        model: wf.model ?? '',
-        system_prompt: wf.system_prompt ?? '',
-        toolkits: wf.toolkits ?? [],
-        skills: wf.skills ?? [],
-        workflow_code: wf.workflow_code ?? null,
-        feedback_enabled: Boolean(wf.feedback_enabled),
-        codemode_enabled: Boolean(wf.codemode_enabled),
-        usage_limits: wf.usage_limits ?? {},
-        procedural_guidance: wf.procedural_guidance ?? null,
-      }
-    }
-    out[agentId] = {
-      title: agent.title ?? agentId,
-      description: agent.description ?? '',
-      instructions: agent.instructions ?? '',
-      drivers: agent.drivers ?? [],
-      rules: agent.rules ?? { rules: [] },
-      workflows,
-      prompts: agent.prompts ?? [],
-      skills: agent.skills ?? [],
-    }
-  }
-  return out
+function normalizeStandaloneConfig(raw: StandaloneConfigFile): StandaloneConfig {
+  return Object.fromEntries(Object.entries(raw).map(([id, agent]) => [id, {
+    ...agent, mcpExportEnabled: Boolean(agent.mcp),
+  }]))
 }
 
-function cleanConfigForSave(raw: StandaloneConfig): StandaloneConfig {
-  const clone: StandaloneConfig = JSON.parse(JSON.stringify(raw))
-  for (const agent of Object.values(clone)) {
-    for (const wf of Object.values(agent.workflows)) {
-      if (!wf.model || !wf.model.trim()) wf.model = null
-      if (!wf.system_prompt || !wf.system_prompt.trim()) wf.system_prompt = null
-      if (!wf.workflow_code || !wf.workflow_code.trim()) wf.workflow_code = null
-    }
+function agentConfigForSave(agent: AgentConfig): StandaloneConfigFile[string] {
+  const { mcpExportEnabled, ...settings } = agent
+  return {
+    ...settings,
+    model: settings.model?.trim() || (settings.execution_mode === 'code' ? '' : undefined),
+    system_prompt: settings.system_prompt?.trim() ? settings.system_prompt : undefined,
+    code: settings.code?.trim() ? settings.code : null,
+    mcp: mcpExportEnabled ? settings.mcp : null,
   }
-  return clone
+}
+
+function cleanConfigForSave(raw: StandaloneConfig): StandaloneConfigFile {
+  return Object.fromEntries(Object.entries(raw).map(([id, agent]) => [id, agentConfigForSave(agent)]))
 }

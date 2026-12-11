@@ -152,7 +152,7 @@ async def test_http_static_get():
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="http-loop-agent",
-            workflow_id="default",
+            config_id="default",
             rules=config.rules,
         )
         session.init("http-loop-session")
@@ -212,7 +212,7 @@ async def test_http_post_code_mode_harness_workflow():
                     model=LLMConfig(model_id=llm_defaults.default),
                 ),
             ],
-            workflow_code=(
+            code=(
                 "fetched = ops_http__http_fetch(question=question)\n"
                 "ctxs = fetched['contexts']\n"
                 "gen = synth__synthesize_answer(question=question, contexts=ctxs)\n"

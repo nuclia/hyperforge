@@ -39,7 +39,7 @@ CODEMODE_USAGE_GUIDANCE = (
     "Tool results are JSON data (dicts/lists) matching each tool's output. "
     "Use parallel([call(tool_fn, arg=...), ...]) to run multiple tool/capability calls concurrently. "
     "Use emit_step(title, reason='', value='') to record intermediate workflow steps, and read "
-    "workflow_context ('question', 'arguments', 'history', 'rules', 'user_info') for session state. "
+    "agent_context ('question', 'arguments', 'history', 'rules', 'user_info') for session state. "
     "Supported: assignments, loops, conditionals, indexing, comprehensions, and builtins including len, "
     "range, sum, sorted, min, max, any, all, map, filter, reversed, iter, and next. "
     "Imports and attributes on unapproved objects are unavailable. "
@@ -84,7 +84,7 @@ RESERVED_CAPABILITY_NAMES = frozenset(
         "question",
         *ALLOWED_GLOBAL_MODULES,
         "save",
-        "workflow_context",
+        "agent_context",
     }
 )
 _SENSITIVE_FIELD_PARTS = (
@@ -126,7 +126,7 @@ class CodemodeOutput(BaseModel):
     value: Any = None
 
 
-class WorkflowOutput(BaseModel):
+class CodeOutput(BaseModel):
     """Structured result envelope returned by deterministic or hybrid Code Mode workflows."""
 
     answer: str = ""
@@ -138,16 +138,16 @@ class WorkflowOutput(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-def parse_workflow_output(raw_value: Any) -> WorkflowOutput:
-    """Normalize a Code Mode `output(...)` value into a `WorkflowOutput` envelope."""
-    if isinstance(raw_value, WorkflowOutput):
+def parse_code_output(raw_value: Any) -> CodeOutput:
+    """Normalize a Code Mode `output(...)` value into a `CodeOutput` envelope."""
+    if isinstance(raw_value, CodeOutput):
         return raw_value
     if isinstance(raw_value, str):
-        return WorkflowOutput(answer=raw_value)
+        return CodeOutput(answer=raw_value)
     if raw_value is None:
-        return WorkflowOutput(answer="", is_answered=False)
+        return CodeOutput(answer="", is_answered=False)
     if isinstance(raw_value, dict) and "answer" in raw_value:
-        known_keys = set(WorkflowOutput.model_fields)
+        known_keys = set(CodeOutput.model_fields)
         extra_meta = {k: v for k, v in raw_value.items() if k not in known_keys}
         explicit_meta = raw_value.get("metadata")
         merged_meta = (
@@ -157,8 +157,8 @@ def parse_workflow_output(raw_value: Any) -> WorkflowOutput:
         )
         payload = {k: v for k, v in raw_value.items() if k in known_keys}
         payload["metadata"] = merged_meta
-        return WorkflowOutput.model_validate(payload)
-    return WorkflowOutput(
+        return CodeOutput.model_validate(payload)
+    return CodeOutput(
         answer=json.dumps(raw_value, ensure_ascii=False, default=str),
     )
 
@@ -1117,12 +1117,12 @@ def _build_worker_global_vars(
     input_value: CodemodeInput,
     invocation_state: _InvocationState,
 ) -> dict[str, Any]:
-    raw_ctx = harness.execution_context.get("workflow_context")
+    raw_ctx = harness.execution_context.get("agent_context")
     if raw_ctx is None:
         return {}
     if not isinstance(raw_ctx, dict):
         invocation_state.fail(
-            TypeError("execution_context['workflow_context'] must be a dictionary")
+            TypeError("execution_context['agent_context'] must be a dictionary")
         )
     merged = {
         "question": input_value.question or raw_ctx.get("question", ""),
@@ -1135,11 +1135,11 @@ def _build_worker_global_vars(
         normalized, _ = _normalize_worker_value(
             merged,
             _MAX_WORKFLOW_CONTEXT_BYTES,
-            "Code Mode workflow_context",
+            "Code Mode agent_context",
         )
     except (TypeError, ValueError) as exc:
         invocation_state.fail(exc)
-    return {"workflow_context": normalized}
+    return {"agent_context": normalized}
 
 
 # The convenience tool shares the factory's dispatch, limits, and output contract.
@@ -1156,8 +1156,8 @@ __all__ = [
     "CodemodeInput",
     "CodemodeOutput",
     "RESERVED_CAPABILITY_NAMES",
-    "WorkflowOutput",
+    "CodeOutput",
     "codemode",
     "create_codemode_tool",
-    "parse_workflow_output",
+    "parse_code_output",
 ]

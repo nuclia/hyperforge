@@ -6,18 +6,12 @@
         <h1 class="page-title">Procedural Graph & RL Studio</h1>
         <select
           class="select-sm"
-          :value="workflowStore.activeAgentId"
+          :value="configurationStore.activeAgentId"
           @change="onAgentChange(($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="id in workflowStore.agentIds" :key="id" :value="id">{{ id }}</option>
+          <option v-for="id in configurationStore.agentIds" :key="id" :value="id">{{ id }}</option>
         </select>
-        <select
-          class="select-sm"
-          :value="workflowStore.activeWorkflowId"
-          @change="onWorkflowChange(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="id in workflowStore.workflowIds" :key="id" :value="id">{{ id }}</option>
-        </select>
+
         <span v-if="binding?.active_version" class="ver-badge">
           Active v{{ binding.active_version.version_number }} · {{ binding.active_version.fingerprint.slice(0, 8) }}
         </span>
@@ -61,7 +55,7 @@
       <!-- Vue Flow Canvas -->
       <div class="flow-container">
         <div v-if="draftGraph.nodes.length === 0" class="empty-canvas">
-          <p>No Procedural Graph configured for workflow <code>{{ workflowStore.activeWorkflowId }}</code>.</p>
+          <p>No procedural graph configured for <code>{{ configurationStore.activeAgentId }}</code>.</p>
           <p class="desc">Initialize a skeleton graph (`Start` → `Answer`) or add nodes manually.</p>
           <button class="btn-primary" @click="initSkeleton">Initialize Skeleton Graph</button>
         </div>
@@ -451,7 +445,7 @@ import {
   putProceduralGraph,
   rollbackProceduralVersion,
 } from '@/api/v2'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import type {
   EdgeEmpiricalMetrics,
   EvolutionSettings,
@@ -464,7 +458,7 @@ import type {
   ProceduralGraphVersion,
 } from '@/types/arag'
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 
 const tab = ref<'editor' | 'versions' | 'settings' | 'analytics'>('editor')
 const loading = ref(false)
@@ -518,18 +512,17 @@ function applyGraphToDraft(g: ProceduralGraph) {
 }
 
 async function reloadAll() {
-  const agentId = workflowStore.activeAgentId
-  const wfId = workflowStore.activeWorkflowId
-  if (!agentId || !wfId) return
+  const agentId = configurationStore.activeAgentId
+  if (!agentId) return
   loading.value = true
   banner.value = null
   try {
     const [b, vers, em, gp, runs] = await Promise.all([
-      getProceduralBinding(agentId, wfId).catch(() => null),
-      listProceduralVersions(agentId, wfId).catch(() => []),
-      getEdgeMetrics(agentId, wfId).catch(() => []),
-      getGuidancePolicy(agentId, wfId).catch(() => []),
-      listEvolutionRuns(agentId, wfId).catch(() => []),
+      getProceduralBinding(agentId).catch(() => null),
+      listProceduralVersions(agentId).catch(() => []),
+      getEdgeMetrics(agentId).catch(() => []),
+      getGuidancePolicy(agentId).catch(() => []),
+      listEvolutionRuns(agentId).catch(() => []),
     ])
     binding.value = b
     versions.value = vers
@@ -559,19 +552,16 @@ onMounted(() => {
 })
 
 watch(
-  () => [workflowStore.activeAgentId, workflowStore.activeWorkflowId],
+  () => [configurationStore.activeAgentId],
   () => {
     void reloadAll()
   },
 )
 
 function onAgentChange(id: string) {
-  workflowStore.setActiveAgent(id)
+  configurationStore.setActiveAgent(id)
 }
 
-function onWorkflowChange(id: string) {
-  workflowStore.setActiveWorkflow(id)
-}
 
 // ── Automatic Layered Layout for VueFlow ──────────────────────────────────
 
@@ -697,13 +687,12 @@ function removeEdge(idx: number) {
 }
 
 async function initSkeleton() {
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   saving.value = true
   banner.value = null
   try {
     await putProceduralGraph(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
       { skeleton: true, promote: true, comment: 'Initialized skeleton from Studio' },
     )
     await reloadAll()
@@ -716,7 +705,7 @@ async function initSkeleton() {
 }
 
 async function saveGraphVersion(promote: boolean) {
-  if (!workflowStore.activeAgentId) return
+  if (!configurationStore.activeAgentId) return
   saving.value = true
   banner.value = null
   try {
@@ -742,8 +731,7 @@ async function saveGraphVersion(promote: boolean) {
       })),
     }
     const ver = await putProceduralGraph(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
       {
         graph: cleanGraph,
         promote,
@@ -775,8 +763,7 @@ function loadVersionIntoEditor(ver: ProceduralGraphVersion) {
 async function showVersionDiff(ver: ProceduralGraphVersion) {
   try {
     activeDiff.value = await diffProceduralVersion(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
       ver.id,
     )
   } catch (e: unknown) {
@@ -787,8 +774,7 @@ async function showVersionDiff(ver: ProceduralGraphVersion) {
 async function onPromote(versionId: string) {
   try {
     await promoteProceduralVersion(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
       versionId,
     )
     await reloadAll()
@@ -801,8 +787,7 @@ async function onPromote(versionId: string) {
 async function onRollback(versionId: string) {
   try {
     await rollbackProceduralVersion(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
       versionId,
       'Rollback from Studio',
     )
@@ -820,8 +805,7 @@ async function saveSettings() {
       model: guidanceSettings.model?.trim() || null,
     }
     await patchProceduralSettings(
-      workflowStore.activeAgentId,
-      workflowStore.activeWorkflowId,
+      configurationStore.activeAgentId,
       {
         guidance_settings: cleanGuidance,
         evolution_settings: evolutionSettings,

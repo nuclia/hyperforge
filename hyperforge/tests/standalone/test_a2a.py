@@ -1,14 +1,16 @@
 import socket
 from unittest.mock import AsyncMock
 
+import grpc
 import pytest
+from a2a.types import a2a_pb2, a2a_pb2_grpc
 
 from hyperforge.a2a.server import build_grpc_server_from_runtime
 from hyperforge.broker.redis import RedisBroker
 from hyperforge.server.settings import Settings as ServerSettings
 from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.standalone.app import StandaloneApplication
-from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
+from hyperforge.standalone.config import StandaloneAgentConfig
 from hyperforge.standalone.settings import StandaloneSettings
 
 
@@ -78,11 +80,7 @@ async def test_static_agent_manager_starts_shared_a2a_server():
         a2a_grpc_port=port,
     )
     manager = StaticAgentManager(
-        {
-            "venue": StandAloneAgentConfig(
-                workflows={"default": WorkflowConfig(name="Venue operations")}
-            )
-        }
+        {"venue": StandaloneAgentConfig(title="Venue operations")}
     )
     broker = RedisBroker.from_url(
         settings.broker_redis_dsn,
@@ -95,7 +93,14 @@ async def test_static_agent_manager_starts_shared_a2a_server():
     )
     await server.start()
     try:
-        assert server
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = a2a_pb2_grpc.A2AServiceStub(channel)
+            card = await stub.GetExtendedAgentCard(
+                a2a_pb2.GetExtendedAgentCardRequest(), timeout=5
+            )
+        assert [(skill.id, skill.name) for skill in card.skills] == [
+            ("venue", "Venue operations")
+        ]
     finally:
         await server.stop(grace=1)
         await broker.finalize()

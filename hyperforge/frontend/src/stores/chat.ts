@@ -139,8 +139,8 @@ export const useChatStore = defineStore('chat', () => {
     })
   }
 
-  function _ensureSocket(agentId: string, workflowId: string) {
-    const desiredKey = `${agentId}::${workflowId}::${sessionId.value}`
+  function _ensureSocket(agentId: string) {
+    const desiredKey = `${agentId}::${sessionId.value}`
     if (socket.value?.isOpen() && socketKey === desiredKey) return
 
     socket.value?.close()
@@ -148,7 +148,6 @@ export const useChatStore = defineStore('chat', () => {
 
     socket.value = connectChat(
       agentId,
-      workflowId,
       sessionId.value,
       (msg: AragAnswer) => {
         _recordFrame('in', msg, msg.operation)
@@ -191,7 +190,7 @@ export const useChatStore = defineStore('chat', () => {
     connected.value = true
   }
 
-  function newSession(agentId?: string, workflowId?: string, customId?: string) {
+  function newSession(agentId?: string, customId?: string) {
     socket.value?.close()
     socket.value = null
     socketKey = ''
@@ -202,21 +201,20 @@ export const useChatStore = defineStore('chat', () => {
     streaming.value = false
     connected.value = false
     sessionId.value = customId?.trim() || makeSessionId()
-    if (transportMode.value === 'websocket' && agentId && workflowId) {
-      _ensureSocket(agentId, workflowId)
+    if (transportMode.value === 'websocket' && agentId) {
+      _ensureSocket(agentId)
     }
   }
 
-  function setSessionId(newId: string, agentId?: string, workflowId?: string) {
+  function setSessionId(newId: string, agentId?: string) {
     const clean = newId.trim() || makeSessionId()
     if (clean === sessionId.value) return
-    newSession(agentId, workflowId, clean)
+    newSession(agentId, clean)
   }
 
   async function send(
     agentId: string,
     question: string,
-    workflowId = 'default',
     options: {
       arguments?: Record<string, string>
       headers?: Record<string, string>
@@ -273,8 +271,7 @@ export const useChatStore = defineStore('chat', () => {
       try {
         for await (const chunk of streamChatNdjson(
           agentId,
-          workflowId,
-          sessionId.value,
+              sessionId.value,
           question,
           options,
         )) {
@@ -302,7 +299,7 @@ export const useChatStore = defineStore('chat', () => {
       return
     }
 
-    _ensureSocket(agentId, workflowId)
+    _ensureSocket(agentId)
     _recordFrame('out', {
       question,
       arguments: options.arguments ?? {},

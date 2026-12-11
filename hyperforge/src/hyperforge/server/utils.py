@@ -15,7 +15,7 @@ async def get_memory(
     cache: Cache,
     config: MemoryConfig,
     agent: str,
-    workflow_id: str,
+    config_id: str,
     account_id: str = "",
 ) -> BaseSessionMemory:
     memory: BaseSessionMemory
@@ -38,18 +38,18 @@ async def get_memory(
         memory = NoMemorySessionMemory(
             config=MemoryConfig(nucliadb=None),
             agent_id=agent,
-            workflow_id=workflow_id,
+            config_id=config_id,
             cache=cache,
         )
     elif config.nucliadb is None:
         memory = EphemeralSessionMemory(
-            config=config, agent_id=agent, workflow_id=workflow_id, cache=cache
+            config=config, agent_id=agent, config_id=config_id, cache=cache
         )
     else:
         memory = SessionMemory(
             config=config,
             agent_id=agent,
-            workflow_id=workflow_id,
+            config_id=config_id,
             cache=cache,
         )
 

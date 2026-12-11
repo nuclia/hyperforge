@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 from contextlib import asynccontextmanager
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -13,6 +14,8 @@ import alembic.command
 import alembic.config
 import pytest
 import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from fastapi import FastAPI, UploadFile
 from httpx import ASGITransport, AsyncClient
 from RestrictedPython import compile_restricted
@@ -45,12 +48,72 @@ from hyperforge.harness_sdk import (
 from hyperforge.models import MemoryConfig, Rules
 from hyperforge.prompts import PromptConfig
 from hyperforge.standalone.agent import StaticAgentManager
-from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
-from hyperforge.workflows import WorkflowInput
+from hyperforge.standalone.config import StandaloneAgentConfig
 
 # ---------------------------------------------------------------------------
 # Lightweight async SQLite adapter matching `databases.Database` interface
 # ---------------------------------------------------------------------------
+
+
+def test_agent_configuration_rename_preserves_rows_and_toolkit_settings():
+    migration = import_module(
+        "hyperforge.alembic.versions.0f3a5baed924_rename_agent_configuration_storage"
+    )
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        conn.exec_driver_sql(
+            "CREATE TABLE harness_workflows (workflow_id TEXT PRIMARY KEY, workflow_code TEXT)"
+        )
+        conn.exec_driver_sql(
+            "CREATE TABLE agent_workflow_toolkits (workflow_id TEXT, toolkit TEXT, config TEXT, "
+            "FOREIGN KEY (workflow_id) REFERENCES harness_workflows (workflow_id))"
+        )
+        for table in (
+            "procedural_graphs",
+            "procedural_graph_versions",
+            "procedural_evolution_runs",
+            "harness_audit_episodes",
+            "harness_audit_decisions",
+        ):
+            conn.exec_driver_sql(f"CREATE TABLE {table} (workflow_id TEXT)")
+        conn.exec_driver_sql(
+            "INSERT INTO harness_workflows VALUES (?, ?)",
+            ("research", "output('ready')"),
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO agent_workflow_toolkits VALUES (?, ?, ?)",
+            (
+                "research",
+                "a2a",
+                json.dumps({"remote_workflow_id": "lookup", "source": "remote"}),
+            ),
+        )
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+            config_id, code = conn.exec_driver_sql(
+                "SELECT config_id, code FROM harness_agent_configurations"
+            ).one()
+            assert (config_id, code) == ("research", "output('ready')")
+            toolkit_id, config = conn.exec_driver_sql(
+                "SELECT config_id, config FROM agent_configuration_toolkits"
+            ).one()
+            assert toolkit_id == config_id
+            assert json.loads(config) == {
+                "remote_config_id": "lookup",
+                "source": "remote",
+            }
+            assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
+
+            migration.downgrade()
+            config = conn.exec_driver_sql(
+                "SELECT config FROM agent_workflow_toolkits"
+            ).scalar_one()
+            assert json.loads(config) == {
+                "remote_workflow_id": "lookup",
+                "source": "remote",
+            }
+            assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
 
 
 class _RowMapping:
@@ -152,32 +215,16 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             description TEXT,
             title TEXT,
             instructions TEXT,
-            PRIMARY KEY (account, agent_id)
-        );
-        CREATE TABLE harness_workflows (
-            account TEXT NOT NULL,
-            agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            description TEXT,
-            parameters TEXT,
-            required TEXT,
-            rules TEXT,
             execution_mode TEXT NOT NULL DEFAULT 'loop',
             harness_config TEXT NOT NULL DEFAULT '{}',
-            workflow_code TEXT,
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            modified TIMESTAMP,
-            is_deleted BOOLEAN NOT NULL DEFAULT 0,
-            deleted_by TEXT,
-            deleted_at TIMESTAMP,
-            PRIMARY KEY (account, agent_id, workflow_id)
+            code TEXT,
+            mcp TEXT,
+            PRIMARY KEY (account, agent_id)
         );
-        CREATE TABLE agent_workflow_toolkits (
+        CREATE TABLE agent_toolkits (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
             namespace TEXT NOT NULL,
             toolkit TEXT NOT NULL,
             title TEXT,
@@ -186,7 +233,7 @@ def _create_sqlite_harness_schema(conn: sa.Connection) -> None:
             config TEXT NOT NULL DEFAULT '{}',
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP,
-            UNIQUE (account, agent_id, workflow_id, namespace)
+            UNIQUE (account, agent_id, namespace)
         );
         CREATE TABLE agent_skills (
             id TEXT PRIMARY KEY,
@@ -921,7 +968,7 @@ async def test_agent_manager_api_crud_storage_and_export_import():
 
         # Add toolkit via REST endpoint
         tk_resp = await client.post(
-            "/api/v2/agent/agent-1/workflow/default/toolkits",
+            "/api/v2/agent/agent-1/toolkits",
             headers=headers,
             json={
                 "toolkit": "static",
@@ -932,53 +979,44 @@ async def test_agent_manager_api_crud_storage_and_export_import():
         assert tk_resp.status_code == 200
         tk_id = tk_resp.json()["id"]
 
-        list_tk = await client.get(
-            "/api/v2/agent/agent-1/workflow/default/toolkits", headers=headers
-        )
+        list_tk = await client.get("/api/v2/agent/agent-1/toolkits", headers=headers)
         assert list_tk.status_code == 200
         assert len(list_tk.json()) == 1
         assert list_tk.json()[0]["namespace"] == "kb_static"
 
         # Update workflow harness configuration to Code Mode via REST endpoint
-        patch_h = await client.patch(
-            "/api/v2/agent/agent-1/workflow/default/harness",
+        patch_h = await client.put(
+            "/api/v2/agent/agent-1/config",
             headers=headers,
             json={
                 "execution_mode": "code",
-                "harness_config": {"model": ""},
-                "workflow_code": "res = kb_static__get_static_context()\noutput(res['contexts'][0]['chunks'][0]['text'])\n",
+                "model": "",
+                "code": "res = kb_static__get_static_context()\noutput(res['contexts'][0]['chunks'][0]['text'])\n",
             },
         )
         assert patch_h.status_code == 200
 
-        get_h = await client.get(
-            "/api/v2/agent/agent-1/workflow/default/harness", headers=headers
-        )
+        get_h = await client.get("/api/v2/agent/agent-1/config", headers=headers)
         assert get_h.status_code == 200
         assert get_h.json()["execution_mode"] == "code"
 
         # Verify unified `get_agent_config()` returns executable `HarnessAgentConfig`
-        cfg = await manager.get_agent_config("acc", "agent-1", workflow_id="default")
+        cfg = await manager.get_agent_config("acc", "agent-1")
         assert isinstance(cfg, HarnessAgentConfig)
         assert cfg.execution_mode == "code"
         assert len(cfg.toolkits) == 1
         assert any(s.name == "domain-sop" for s in cfg.skills)
 
         # Legacy 4-stage endpoints are removed in v2 (404)
-        await manager.add_workflow(
-            "acc",
-            "agent-1",
-            WorkflowInput(id="extra_wf", name="Extra Workflow"),
-        )
         stage_resp = await client.post(
-            "/api/v2/agent/agent-1/workflow/extra_wf/context",
+            "/api/v2/agent/agent-1/configurations/extra_wf/context",
             headers=headers,
             json={"module": "static", "context": "Removed endpoint"},
         )
         assert stage_resp.status_code == 404
 
         del_tk = await client.delete(
-            f"/api/v2/agent/agent-1/workflow/default/toolkits/{tk_id}",
+            f"/api/v2/agent/agent-1/toolkits/{tk_id}",
             headers=headers,
         )
         assert del_tk.status_code == 200
@@ -1060,13 +1098,12 @@ async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy(
     GLOBAL_REGISTRY.clear()
     load_entry_point_plugins()
 
-    # 1) StaticAgentManager supports native Harness Code & Loop workflows
-    sa_cfg = StandAloneAgentConfig(
-        title="Unified Agent",
-        instructions="Follow instructions.",
-        workflows={
-            "native_code": WorkflowConfig(
-                name="Native Code",
+    # 1) StaticAgentManager supports native Harness Code & Loop agents.
+    static_mgr = StaticAgentManager(
+        {
+            "native_code": StandaloneAgentConfig(
+                title="Native Code",
+                system_prompt="Follow instructions.",
                 execution_mode="code",
                 toolkits=[
                     {
@@ -1075,14 +1112,14 @@ async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy(
                         "context": "Native Harness context payload",
                     }
                 ],
-                workflow_code=(
+                code=(
                     "res = docs__get_static_context()\n"
                     "text = res['contexts'][0]['chunks'][0]['text']\n"
                     "output({'answer': 'Answer: ' + text, 'contexts': res['contexts']})\n"
                 ),
             ),
-            "native_loop": WorkflowConfig(
-                name="Native Loop",
+            "native_loop": StandaloneAgentConfig(
+                title="Native Loop",
                 execution_mode="loop",
                 model="chatgpt-4.1",
                 toolkits=[
@@ -1093,17 +1130,12 @@ async def test_standalone_and_engine_execute_native_workflows_and_reject_legacy(
                     }
                 ],
             ),
-        },
+        }
     )
-    static_mgr = StaticAgentManager({"my_agent": sa_cfg})
-    native_resolved = await static_mgr.get_agent_config(
-        "standalone", "my_agent", workflow_id="native_code"
-    )
+    native_resolved = await static_mgr.get_agent_config("standalone", "native_code")
     assert native_resolved.execution_mode == "code"
 
-    loop_resolved = await static_mgr.get_agent_config(
-        "standalone", "my_agent", workflow_id="native_loop"
-    )
+    loop_resolved = await static_mgr.get_agent_config("standalone", "native_loop")
     assert loop_resolved.execution_mode == "loop"
     assert loop_resolved.model == "chatgpt-4.1"
 
