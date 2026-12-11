@@ -31,8 +31,9 @@ from . import HarnessTool, ToolCallContext
 CODEMODE_TOOL_NAME = "codemode"
 OUTPUT_FUNCTION_NAME = "output"
 CODEMODE_USAGE_GUIDANCE = (
-    "Execute restricted Python code. The agent's active external tools are available as "
-    "functions with the same names and arguments. Core agent tools are unavailable. "
+    "Execute restricted Python code. The agent's active external tools, including tools enabled "
+    "with activate_tools, are functions with the same names; pass arguments as keywords. "
+    "Core agent tools such as call_tool are unavailable. "
     "Tool results are JSON data (dicts/lists) matching each tool's output. "
     "Supported: assignments, loops, conditionals, indexing, comprehensions, and builtins including len, "
     "range, sum, sorted, min, max, any, all, map, filter, reversed, iter, and next. "
