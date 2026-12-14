@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hyperforge_google"
-version = "2.0.0"
+version = "2.0.0a1"
 license = "Apache-2.0"
 description = "Google Search Hyperforge agent"
 authors = [{ name = "Nuclia", email = "nucliadb@nuclia.com" }]
@@ -21,13 +21,7 @@ requires-python = ">=3.12, <4"
 dependencies = ["hyperforge", "google-genai"]
 
 [dependency-groups]
-dev = [
-    "mypy",
-    "pytest",
-    "pytest-asyncio",
-    "pytest-recording",
-    "ty",
-]
+dev = ["mypy", "pytest", "pytest-asyncio", "pytest-recording", "ty"]
 
 [project.entry-points."hyperforge.toolkits"]
 google = "hyperforge_google.toolkit:GoogleSearchToolkit"

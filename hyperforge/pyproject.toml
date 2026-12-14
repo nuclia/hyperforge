@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "hyperforge"
-version = "2.0.0"
+version = "2.0.0a1"
 authors = [{ name = "AI Data Team", email = "learning@nuclia.com" }]
 description = "Agentic Framework for Orchestrated Runtime, Governance, and Execution"
 readme = "README.md"
@@ -72,11 +72,7 @@ dev = [
 
 [tool.uv.build-backend]
 # Include additional non-Python asset files
-source-include = [
-    "alembic/**/*",
-    "alembic.ini",
-    "frontend/dist/**/*",
-]
+source-include = ["alembic/**/*", "alembic.ini", "frontend/dist/**/*"]
 source-exclude = ["tests/**/*"]
 
 [project.urls]
