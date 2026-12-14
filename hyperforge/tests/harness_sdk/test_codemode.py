@@ -626,9 +626,7 @@ async def test_codemode_description_is_stable_when_lazy_tools_activate() -> None
     model = CapturingModel()
     scoped = local_codemode()
     lazy = HarnessTool("lazy_upper", upper.handler, lazy_load=True)
-    harness = AgentHarness(
-        model="test", model_client=model, tools=[scoped, lazy]
-    )
+    harness = AgentHarness(model="test", model_client=model, tools=[scoped, lazy])
 
     await harness.llm()
     await harness.activate_tools([lazy.name])
