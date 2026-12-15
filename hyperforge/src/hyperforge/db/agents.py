@@ -32,6 +32,7 @@ from hyperforge.db.procedural_storage import (
     PostgresHarnessAuditStore,
     PostgresProceduralGraphStore,
 )
+from hyperforge.db.servers import PostgresServerStore
 from hyperforge.db.settings import DataManagerSettings
 from hyperforge.driver import DriverConfig
 from hyperforge.harness.config import (
@@ -255,6 +256,7 @@ class AgentManager:
         self.settings = settings
         self.procedural_store = PostgresProceduralGraphStore(database)
         self.audit_store = PostgresHarnessAuditStore(database)
+        self.server_store = PostgresServerStore(database, self.ensure_agent_exists)
 
     @classmethod
     async def from_settings(

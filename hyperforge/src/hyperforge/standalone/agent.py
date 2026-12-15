@@ -8,6 +8,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from hyperforge.agent_configurations import HarnessAgentRecord
 from hyperforge.db import exceptions
+from hyperforge.db.servers import InMemoryServerStore
 from hyperforge.harness.config import HarnessAgentConfig
 from hyperforge.harness_sdk import (
     AgentSkill,
@@ -34,6 +35,7 @@ class StaticAgentManager:
         self._oauth_credentials: dict[tuple[str, str, str, str, str], str] = {}
         self.procedural_store = InMemoryProceduralGraphStore()
         self.audit_store = InMemoryAuditStore()
+        self.server_store = InMemoryServerStore(self.ensure_agent_exists)
         self._harness_storages: dict[tuple[str, str], InMemoryHarnessStorage] = {}
         self._harness_memories: dict[tuple[str, str], InMemoryHarnessMemory] = {}
 

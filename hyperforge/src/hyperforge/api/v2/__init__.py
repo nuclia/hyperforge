@@ -1,9 +1,11 @@
 from . import (
+    a2a_servers,
     agents,
     configurations,
     interaction,
     mcp_content,
     mcp_interaction,
+    mcp_servers,
     memory,
     oauth,
     procedural,
@@ -20,6 +22,8 @@ for _module in (
     session,
     interaction,
     mcp_interaction,
+    mcp_servers,
+    a2a_servers,
     memory,
     oauth,
     procedural,
@@ -28,10 +32,12 @@ for _module in (
     router.include_router(_module.router)
 
 __all__ = [
+    "a2a_servers",
     "agents",
     "interaction",
     "mcp_content",
     "mcp_interaction",
+    "mcp_servers",
     "memory",
     "oauth",
     "procedural",

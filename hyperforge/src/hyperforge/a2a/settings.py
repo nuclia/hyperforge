@@ -40,6 +40,7 @@ class A2ASettings(BaseSettings):
     # workflow-derived Agent Card.
     a2a_account: Optional[str] = None
     a2a_agent_id: Optional[str] = None
+    a2a_server_id: Optional[str] = None
     a2a_auth_enabled: bool = False
     a2a_authorizer_url: Optional[str] = None
     a2a_authorizer_timeout_seconds: float = Field(default=5, gt=0)

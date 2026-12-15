@@ -12,10 +12,17 @@ from typing import Any
 import grpc
 from a2a.server.request_handlers import DefaultRequestHandler, GrpcHandler
 from a2a.types import a2a_pb2_grpc
+from a2a.utils import TransportProtocol
 
 from hyperforge.a2a import logger
 from hyperforge.a2a.auth import A2AAuthInterceptor, A2AAuthorizerClient
-from hyperforge.a2a.card import build_agent_card, build_agent_skills
+from hyperforge.a2a.card import (
+    _public_url,
+    build_a2a_server_card,
+    build_a2a_server_skills,
+    build_agent_card,
+    build_agent_skills,
+)
 from hyperforge.a2a.context import A2AServerContext
 from hyperforge.a2a.executor import HyperforgeA2AExecutor
 from hyperforge.a2a.settings import A2ASettings
@@ -61,8 +68,12 @@ async def build_grpc_server(
     data_manager_settings: DataManagerSettings,
 ) -> tuple[grpc.aio.Server, AgentManager, RedisBroker]:
     """Wire up SaaS dependencies and the A2A gRPC servicer."""
-    if not settings.a2a_account or not settings.a2a_agent_id:
-        raise ValueError("A2A_ACCOUNT and A2A_AGENT_ID must be configured")
+    if not settings.a2a_account or not (
+        settings.a2a_agent_id or settings.a2a_server_id
+    ):
+        raise ValueError(
+            "A2A_ACCOUNT and either A2A_AGENT_ID or A2A_SERVER_ID must be configured"
+        )
 
     GLOBAL_REGISTRY.clear()
 
@@ -96,8 +107,18 @@ async def build_grpc_server_from_runtime(
     broker: RedisBroker,
 ) -> grpc.aio.Server:
     """Build an A2A server from already-initialized Hyperforge runtime services."""
-    if not settings.a2a_account or not settings.a2a_agent_id:
-        raise ValueError("A2A_ACCOUNT and A2A_AGENT_ID must be configured")
+    if not settings.a2a_account or not (
+        settings.a2a_agent_id or settings.a2a_server_id
+    ):
+        raise ValueError(
+            "A2A_ACCOUNT and either A2A_AGENT_ID or A2A_SERVER_ID must be configured"
+        )
+
+    server_record = None
+    if settings.a2a_server_id:
+        server_record = await agent_manager.server_store.get_a2a_server(
+            settings.a2a_account, settings.a2a_server_id
+        )
 
     app_context = A2AServerContext(
         settings=settings,
@@ -108,18 +129,41 @@ async def build_grpc_server_from_runtime(
             settings.a2a_task_store_prefix,
             settings.a2a_task_ttl_seconds,
         ),
+        server_config=server_record,
     )
 
     executor = HyperforgeA2AExecutor(app_context)
-    skills = await build_agent_skills(
-        agent_manager, settings.a2a_account, settings.a2a_agent_id
-    )
-    if not skills:
-        raise ValueError(
-            "A2A server agent must have at least one configuration to advertise"
+    if server_record is not None:
+        skills = await build_a2a_server_skills(
+            agent_manager, settings.a2a_account, server_record
         )
-    agent_card = build_agent_card(settings, skills)
-    task_owner = f"{settings.a2a_account}:{settings.a2a_agent_id}"
+        if not skills:
+            raise ValueError(
+                "A2A server must have at least one enabled skill to advertise"
+            )
+        agent_card = build_a2a_server_card(
+            server_record,
+            skills,
+            interface_url=_public_url(settings),
+            protocol_binding=TransportProtocol.GRPC,
+            auth_enabled=settings.a2a_auth_enabled,
+        )
+        target_key = f"server:{server_record.server_id}"
+        auth_target = server_record.server_id
+    else:
+        assert settings.a2a_agent_id is not None
+        skills = await build_agent_skills(
+            agent_manager, settings.a2a_account, settings.a2a_agent_id
+        )
+        if not skills:
+            raise ValueError(
+                "A2A server agent must have at least one configuration to advertise"
+            )
+        agent_card = build_agent_card(settings, skills)
+        target_key = settings.a2a_agent_id
+        auth_target = settings.a2a_agent_id
+
+    task_owner = f"{settings.a2a_account}:{target_key}"
     request_handler = DefaultRequestHandler(
         agent_executor=executor,
         task_store=RedisA2ASDKTaskStore(
@@ -140,7 +184,7 @@ async def build_grpc_server_from_runtime(
             A2AAuthInterceptor(
                 A2AAuthorizerClient(
                     settings.a2a_authorizer_url,
-                    settings.a2a_agent_id,
+                    auth_target,
                     settings.a2a_authorizer_timeout_seconds,
                 )
             )

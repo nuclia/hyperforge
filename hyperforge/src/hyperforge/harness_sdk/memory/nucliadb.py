@@ -249,7 +249,7 @@ class NucliaDBHarnessMemory(NucliaDBNamespace):
                 item = (memory.created_datetime, counter, memory)
                 if len(newest) < limit:
                     heapq.heappush(newest, item)
-                elif item > newest[0]:
+                elif (item[0], item[1]) > (newest[0][0], newest[0][1]):
                     heapq.heapreplace(newest, item)
                 matched += 1
                 # Entries come newest first: older ones in this scope can't
