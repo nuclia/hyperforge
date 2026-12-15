@@ -237,6 +237,20 @@ def _mcp_resource_metadata_url(conn: HTTPConnection) -> str | None:
         if force_https_metadata(conn.app):
             replace_kwargs["scheme"] = "https"
         return str(conn.url.replace(**replace_kwargs))
+    if (
+        len(parts) == 5
+        and parts[:3] == ["api", "v2", "mcp-servers"]
+        and parts[4] == "mcp"
+    ):
+        server_id = parts[3]
+        replace_kwargs = {
+            "path": f"/.well-known/oauth-protected-resource/api/v2/mcp-servers/{server_id}/mcp",
+            "query": "",
+            "fragment": "",
+        }
+        if force_https_metadata(conn.app):
+            replace_kwargs["scheme"] = "https"
+        return str(conn.url.replace(**replace_kwargs))
     return None
 
 
@@ -275,9 +289,11 @@ class StandaloneApplication(FastAPI):
         self._standalone_settings = settings
         self.mcp_sessions: MCPSessionStore | None = None
 
-        # Interaction, MCP, procedural graph, audit, and memory inspection routes.
+        # Interaction, MCP, A2A, procedural graph, audit, and memory inspection routes.
         self.include_router(v2.interaction.router)
         self.include_router(v2.mcp_interaction.router)
+        self.include_router(v2.mcp_servers.router)
+        self.include_router(v2.a2a_servers.router)
         self.include_router(v2_oauth.router)
         self.include_router(v2.procedural.router)
         self.include_router(v2.memory.router)

@@ -23,7 +23,6 @@ drivers:
 context:
   - module: a2a
     source: remote-a2a
-    remote_workflow_id: default
     valid_headers:
       - authorization
 ```
@@ -69,7 +68,7 @@ The A2A server is gRPC-only and represents one configured Hyperforge agent. Set
 `A2A_ACCOUNT` and `A2A_AGENT_ID` before starting it; startup fails when either
 value is missing or the selected agent has no workflows. Its Agent Card exposes
 one text input/output skill per configured workflow. Skill IDs use
-`<agent_id>:<workflow_id>`.
+`<agent_id>:<config_id>`.
 
 Set `A2A_PUBLIC_URL` whenever the server binds a wildcard address or uses TLS;
 this is the address published in the Agent Card. TLS requires a certificate
@@ -85,7 +84,7 @@ authorizer failures deny the RPC.
 
 The server accepts these optional message metadata fields:
 
-- `workflow_id`: selects an advertised workflow and defaults to `default`.
+- `config_id`: selects an advertised workflow and defaults to `default`.
   Unknown workflows are rejected.
 - `session`: a non-empty session identifier. It defaults to the A2A context
   ID.

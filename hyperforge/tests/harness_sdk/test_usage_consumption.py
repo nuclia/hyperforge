@@ -339,7 +339,7 @@ async def test_code_workflow_and_subagent_aggregate_toolkit_consumption() -> Non
         "output({'answer': s['answer']})\n"
     )
     async with harness:
-        async for ev in harness.run_code_workflow(code, "Compare cloud regions"):
+        async for ev in harness.run_code(code, "Compare cloud regions"):
             await bridge.handle_event(ev)
     await bridge.finalize()
 

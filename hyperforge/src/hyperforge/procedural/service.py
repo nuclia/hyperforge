@@ -66,7 +66,7 @@ async def evolve_with_store(
     *,
     account: str,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     train_tasks: Sequence[EvaluationTask],
     validation_tasks: Sequence[EvaluationTask],
     runner: Runner,
@@ -111,7 +111,7 @@ async def evolve_with_store(
         if base_version is None:
             raise ValueError(f"Base graph version not found: {base_version_id}")
     else:
-        binding = await store.get_binding(account, agent_id, workflow_id)
+        binding = await store.get_binding(account, agent_id, config_id)
         if binding and binding.active_version is not None:
             base_version = binding.active_version
         else:
@@ -119,7 +119,7 @@ async def evolve_with_store(
             base_version = await store.create_version(
                 account,
                 agent_id,
-                workflow_id,
+                config_id,
                 seed_graph,
                 status="candidate",
                 source="skeleton" if initial_graph is None else "manual",
@@ -133,7 +133,7 @@ async def evolve_with_store(
         ProceduralEvolutionRun(
             account=account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             base_version_id=base_version.id,
             retained_version_id=base_version.id,
             status="running",
@@ -175,7 +175,7 @@ async def evolve_with_store(
             retained_version = await store.create_version(
                 account,
                 agent_id,
-                workflow_id,
+                config_id,
                 retained_graph,
                 parent_version_id=base_version.id,
                 status="candidate",
@@ -212,7 +212,7 @@ async def evolve_with_store(
                 rejections = await store.get_rejection_memory(
                     account,
                     agent_id,
-                    workflow_id,
+                    config_id,
                     limit=rejection_memory_limit,
                     max_chars=max_rejection_chars,
                 )
@@ -235,7 +235,7 @@ async def evolve_with_store(
                 await store.record_rejected_proposal(
                     account,
                     agent_id,
-                    workflow_id,
+                    config_id,
                     parent_version_id=retained_version.id,
                     fallback_graph=retained_graph,
                     raw_edits=proposal,
@@ -254,7 +254,7 @@ async def evolve_with_store(
                 await store.record_rejected_proposal(
                     account,
                     agent_id,
-                    workflow_id,
+                    config_id,
                     parent_version_id=retained_version.id,
                     fallback_graph=retained_graph,
                     raw_edits=edits,
@@ -271,7 +271,7 @@ async def evolve_with_store(
                 retained_version = await store.create_version(
                     account,
                     agent_id,
-                    workflow_id,
+                    config_id,
                     candidate_graph,
                     parent_version_id=retained_version.id,
                     edits_from_parent=edits,
@@ -294,7 +294,7 @@ async def evolve_with_store(
                 await store.record_rejected_proposal(
                     account,
                     agent_id,
-                    workflow_id,
+                    config_id,
                     parent_version_id=retained_version.id,
                     fallback_graph=retained_graph,
                     raw_edits=edits,
@@ -311,7 +311,7 @@ async def evolve_with_store(
 
         if auto_promote:
             retained_version = await store.promote_version(
-                account, agent_id, workflow_id, retained_version.id
+                account, agent_id, config_id, retained_version.id
             )
 
         completed_run = await store.update_evolution_run(
@@ -396,7 +396,7 @@ async def propose_candidate_from_audit(
     *,
     account: str,
     agent_id: str,
-    workflow_id: str,
+    config_id: str,
     refiner: Refiner,
     available_tools: Sequence[str],
     base_version_id: str | None = None,
@@ -412,13 +412,13 @@ async def propose_candidate_from_audit(
     if base_version_id is not None:
         parent = await store.get_version(base_version_id)
     else:
-        binding = await store.get_binding(account, agent_id, workflow_id)
+        binding = await store.get_binding(account, agent_id, config_id)
         parent = binding.active_version if binding else None
     if parent is None:
         parent = await store.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             ProceduralGraph.skeleton(),
             status="candidate",
             source="skeleton",
@@ -428,7 +428,7 @@ async def propose_candidate_from_audit(
     trajectories = await audit_store.query_episodes(
         account=account,
         agent_id=agent_id,
-        workflow_id=workflow_id,
+        config_id=config_id,
         graph_fingerprint=parent.fingerprint,
         limit=episode_limit,
     )
@@ -436,7 +436,7 @@ async def propose_candidate_from_audit(
         trajectories = await audit_store.query_episodes(
             account=account,
             agent_id=agent_id,
-            workflow_id=workflow_id,
+            config_id=config_id,
             limit=episode_limit,
         )
     if not trajectories:
@@ -449,7 +449,7 @@ async def propose_candidate_from_audit(
         max_chars=max_context_chars,
     )
     rejections = await store.get_rejection_memory(
-        account, agent_id, workflow_id, limit=rejection_memory_limit
+        account, agent_id, config_id, limit=rejection_memory_limit
     )
 
     proposal: Any = None
@@ -467,7 +467,7 @@ async def propose_candidate_from_audit(
         await store.record_rejected_proposal(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             parent_version_id=parent.id,
             fallback_graph=parent.graph,
             raw_edits=proposal,
@@ -483,7 +483,7 @@ async def propose_candidate_from_audit(
     return await store.create_version(
         account,
         agent_id,
-        workflow_id,
+        config_id,
         candidate,
         parent_version_id=parent.id,
         edits_from_parent=edits,

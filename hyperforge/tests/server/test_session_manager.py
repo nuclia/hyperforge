@@ -14,7 +14,7 @@ from hyperforge.server.session import SessionManager
 async def test_ephemeral_session_is_not_cached():
     manager = SessionManager(
         settings=SimpleNamespace(
-            answers_subject="arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.answer",
+            answers_subject="arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer",
             internal_nucliadb_url="",
             internal_nua_api="",
             internal_nua=False,
@@ -67,7 +67,7 @@ async def test_ephemeral_session_is_not_cached():
 async def test_activate_reports_sanitized_failure():
     manager = SessionManager(
         settings=SimpleNamespace(
-            answers_subject="arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.answer",
+            answers_subject="arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer",
             internal_nucliadb_url="",
         ),
         broker=None,  # type: ignore[arg-type]

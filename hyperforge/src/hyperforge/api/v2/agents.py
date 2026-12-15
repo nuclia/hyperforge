@@ -22,7 +22,7 @@ router = APIRouter()
     "/api/v2/agent/{agent_id}/rules",
     status_code=200,
     description="Set Agent Rules Configuration",
-    tags=["Workflows"],
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
 async def set_rules(
@@ -43,7 +43,7 @@ async def set_rules(
     "/api/v2/agent/{agent_id}/rules",
     status_code=200,
     description="Get Agent Rules Configuration",
-    tags=["Workflows"],
+    tags=["Agent Configurations"],
 )
 @requires_one([StashRoles.OWNER])
 async def get_rules(

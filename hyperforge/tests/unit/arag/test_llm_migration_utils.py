@@ -59,7 +59,7 @@ class TestMigrateLLMModelsDB:
 
     @pytest.fixture(autouse=True)
     def _seed_data(self, test_db):
-        """Insert test rows into agent_workflow_toolkits."""
+        """Insert test rows into agent_toolkits."""
         self.row_id = str(uuid.uuid4())
         toolkit_config = {
             "model": {"_type": LLM_CONFIG_TYPE, "model_id": "chatgpt-4.1"},
@@ -73,7 +73,7 @@ class TestMigrateLLMModelsDB:
             ],
         }
         # Insert parent rows to satisfy FK chain:
-        # harness_agents -> harness_workflows -> agent_workflow_toolkits
+        # harness_agents -> agent_toolkits
         test_db.execute(
             text(
                 "INSERT INTO harness_agents (account, agent_id, rules, memory) "
@@ -84,28 +84,14 @@ class TestMigrateLLMModelsDB:
         )
         test_db.execute(
             text(
-                "INSERT INTO harness_workflows (account, agent_id, workflow_id, name) "
-                "VALUES (:account, :agent_id, :workflow_id, :name) "
-                "ON CONFLICT DO NOTHING"
-            ),
-            {
-                "account": "test-account",
-                "agent_id": "test-agent",
-                "workflow_id": "test-workflow",
-                "name": "test",
-            },
-        )
-        test_db.execute(
-            text(
-                "INSERT INTO agent_workflow_toolkits "
-                "(id, account, agent_id, workflow_id, namespace, toolkit, config) "
-                "VALUES (:id, :account, :agent_id, :workflow_id, :namespace, :toolkit, CAST(:config AS jsonb))"
+                "INSERT INTO agent_toolkits "
+                "(id, account, agent_id, namespace, toolkit, config) "
+                "VALUES (:id, :account, :agent_id, :namespace, :toolkit, CAST(:config AS jsonb))"
             ),
             {
                 "id": self.row_id,
                 "account": "test-account",
                 "agent_id": "test-agent",
-                "workflow_id": "test-workflow",
                 "namespace": "synth_test",
                 "toolkit": "synthesis",
                 "config": json.dumps(toolkit_config),
@@ -124,7 +110,7 @@ class TestMigrateLLMModelsDB:
 
         # Read back and verify
         row = test_db.execute(
-            text("SELECT config FROM agent_workflow_toolkits WHERE id = :id"),
+            text("SELECT config FROM agent_toolkits WHERE id = :id"),
             {"id": self.row_id},
         ).fetchone()
         config = row[0] if isinstance(row[0], dict) else json.loads(row[0])

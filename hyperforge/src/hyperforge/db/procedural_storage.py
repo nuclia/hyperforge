@@ -65,18 +65,17 @@ procedural_graphs = sa.Table(
     metadata,
     sa.Column("account", sa.String, primary_key=True, nullable=False, index=True),
     sa.Column("agent_id", sa.String, primary_key=True, nullable=False, index=True),
-    sa.Column("workflow_id", sa.String, primary_key=True, nullable=False, index=True),
+    sa.Column("config_id", sa.String, primary_key=True, nullable=False, index=True),
     sa.Column("active_version_id", pg_dialect.UUID, nullable=True),
     sa.Column("guidance_config", JSONB, nullable=False),
     sa.Column("evolution_config", JSONB, nullable=False),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("modified_at", sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(
-        ["account", "agent_id", "workflow_id"],
+        ["account", "agent_id"],
         [
-            "harness_workflows.account",
-            "harness_workflows.agent_id",
-            "harness_workflows.workflow_id",
+            "harness_agents.account",
+            "harness_agents.agent_id",
         ],
         onupdate="CASCADE",
         ondelete="CASCADE",
@@ -89,7 +88,7 @@ procedural_graph_versions = sa.Table(
     sa.Column("id", pg_dialect.UUID, primary_key=True, nullable=False),
     sa.Column("account", sa.String, nullable=False, index=True),
     sa.Column("agent_id", sa.String, nullable=False, index=True),
-    sa.Column("workflow_id", sa.String, nullable=False, index=True),
+    sa.Column("config_id", sa.String, nullable=False, index=True),
     sa.Column("version_number", sa.Integer, nullable=False),
     sa.Column("fingerprint", sa.String, nullable=False, index=True),
     sa.Column("parent_version_id", pg_dialect.UUID, nullable=True),
@@ -105,11 +104,11 @@ procedural_graph_versions = sa.Table(
     sa.Column("comment", sa.Text, nullable=True),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(
-        ["account", "agent_id", "workflow_id"],
+        ["account", "agent_id", "config_id"],
         [
             "procedural_graphs.account",
             "procedural_graphs.agent_id",
-            "procedural_graphs.workflow_id",
+            "procedural_graphs.config_id",
         ],
         onupdate="CASCADE",
         ondelete="CASCADE",
@@ -117,7 +116,7 @@ procedural_graph_versions = sa.Table(
     sa.UniqueConstraint(
         "account",
         "agent_id",
-        "workflow_id",
+        "config_id",
         "version_number",
         name="uq_procedural_graph_versions_number",
     ),
@@ -129,7 +128,7 @@ procedural_evolution_runs = sa.Table(
     sa.Column("id", pg_dialect.UUID, primary_key=True, nullable=False),
     sa.Column("account", sa.String, nullable=False, index=True),
     sa.Column("agent_id", sa.String, nullable=False, index=True),
-    sa.Column("workflow_id", sa.String, nullable=False, index=True),
+    sa.Column("config_id", sa.String, nullable=False, index=True),
     sa.Column("base_version_id", pg_dialect.UUID, nullable=False),
     sa.Column("retained_version_id", pg_dialect.UUID, nullable=True),
     sa.Column("status", sa.String, nullable=False, index=True),
@@ -141,11 +140,11 @@ procedural_evolution_runs = sa.Table(
     sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("error", sa.Text, nullable=True),
     sa.ForeignKeyConstraint(
-        ["account", "agent_id", "workflow_id"],
+        ["account", "agent_id", "config_id"],
         [
             "procedural_graphs.account",
             "procedural_graphs.agent_id",
-            "procedural_graphs.workflow_id",
+            "procedural_graphs.config_id",
         ],
         onupdate="CASCADE",
         ondelete="CASCADE",
@@ -158,7 +157,7 @@ harness_audit_episodes = sa.Table(
     sa.Column("id", pg_dialect.UUID, primary_key=True, nullable=False),
     sa.Column("account", sa.String, nullable=False, index=True),
     sa.Column("agent_id", sa.String, nullable=False, index=True),
-    sa.Column("workflow_id", sa.String, nullable=False, index=True),
+    sa.Column("config_id", sa.String, nullable=False, index=True),
     sa.Column("conversation_id", sa.String, nullable=False, index=True),
     sa.Column("turn_id", sa.String, nullable=False, index=True),
     sa.Column("execution_mode", sa.String, nullable=False),
@@ -189,7 +188,7 @@ harness_audit_decisions = sa.Table(
     sa.Column("episode_id", pg_dialect.UUID, nullable=False, index=True),
     sa.Column("account", sa.String, nullable=False, index=True),
     sa.Column("agent_id", sa.String, nullable=False, index=True),
-    sa.Column("workflow_id", sa.String, nullable=False, index=True),
+    sa.Column("config_id", sa.String, nullable=False, index=True),
     sa.Column("step_index", sa.Integer, nullable=False),
     sa.Column("decision_id", sa.String, nullable=False),
     sa.Column("decision_type", sa.String, nullable=False, index=True),
@@ -225,7 +224,7 @@ def _row_to_version(row: Any) -> ProceduralGraphVersion:
         id=str(row["id"]),
         account=row["account"],
         agent_id=row["agent_id"],
-        workflow_id=row["workflow_id"],
+        config_id=row["config_id"],
         version_number=int(row["version_number"]),
         fingerprint=row["fingerprint"],
         parent_version_id=(
@@ -256,7 +255,7 @@ def _row_to_run(row: Any) -> ProceduralEvolutionRun:
         id=str(row["id"]),
         account=row["account"],
         agent_id=row["agent_id"],
-        workflow_id=row["workflow_id"],
+        config_id=row["config_id"],
         base_version_id=str(row["base_version_id"]),
         retained_version_id=(
             str(row["retained_version_id"]) if row["retained_version_id"] else None
@@ -279,13 +278,13 @@ class PostgresProceduralGraphStore:
         self.database = database
 
     async def _ensure_binding_row(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> None:
         existing = await self.database.fetch_one(
             procedural_graphs.select().where(
                 procedural_graphs.c.account == account,
                 procedural_graphs.c.agent_id == agent_id,
-                procedural_graphs.c.workflow_id == workflow_id,
+                procedural_graphs.c.config_id == config_id,
             )
         )
         if existing is None:
@@ -293,7 +292,7 @@ class PostgresProceduralGraphStore:
                 procedural_graphs.insert().values(
                     account=account,
                     agent_id=agent_id,
-                    workflow_id=workflow_id,
+                    config_id=config_id,
                     active_version_id=None,
                     guidance_config=GuidanceRuntimeSettings().model_dump(),
                     evolution_config=EvolutionSettings().model_dump(),
@@ -303,13 +302,13 @@ class PostgresProceduralGraphStore:
             )
 
     async def get_binding(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> ProceduralGraphBinding | None:
         row = await self.database.fetch_one(
             procedural_graphs.select().where(
                 procedural_graphs.c.account == account,
                 procedural_graphs.c.agent_id == agent_id,
-                procedural_graphs.c.workflow_id == workflow_id,
+                procedural_graphs.c.config_id == config_id,
             )
         )
         if row is None:
@@ -319,7 +318,7 @@ class PostgresProceduralGraphStore:
         return ProceduralGraphBinding(
             account=row["account"],
             agent_id=row["agent_id"],
-            workflow_id=row["workflow_id"],
+            config_id=row["config_id"],
             active_version_id=active_id,
             active_version=active_ver,
             guidance_settings=GuidanceRuntimeSettings.model_validate(
@@ -336,12 +335,12 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         guidance_settings: GuidanceRuntimeSettings | None = None,
         evolution_settings: EvolutionSettings | None = None,
     ) -> ProceduralGraphBinding:
-        await self._ensure_binding_row(account, agent_id, workflow_id)
+        await self._ensure_binding_row(account, agent_id, config_id)
         values: dict[str, Any] = {"modified_at": _utcnow()}
         if guidance_settings is not None:
             values["guidance_config"] = guidance_settings.model_dump()
@@ -352,18 +351,18 @@ class PostgresProceduralGraphStore:
             .where(
                 procedural_graphs.c.account == account,
                 procedural_graphs.c.agent_id == agent_id,
-                procedural_graphs.c.workflow_id == workflow_id,
+                procedural_graphs.c.config_id == config_id,
             )
             .values(**values)
         )
-        binding = await self.get_binding(account, agent_id, workflow_id)
+        binding = await self.get_binding(account, agent_id, config_id)
         assert binding is not None
         return binding
 
     async def get_active_guidance_config(
-        self, account: str, agent_id: str, workflow_id: str
+        self, account: str, agent_id: str, config_id: str
     ) -> tuple[ProceduralGraphVersion, ProceduralGuidanceConfig] | None:
-        binding = await self.get_binding(account, agent_id, workflow_id)
+        binding = await self.get_binding(account, agent_id, config_id)
         if binding is None or binding.active_version is None:
             return None
         cfg = binding.guidance_settings.to_guidance_config(binding.active_version.graph)
@@ -378,14 +377,14 @@ class PostgresProceduralGraphStore:
         return _row_to_version(row) if row is not None else None
 
     async def get_version_by_fingerprint(
-        self, account: str, agent_id: str, workflow_id: str, fingerprint: str
+        self, account: str, agent_id: str, config_id: str, fingerprint: str
     ) -> ProceduralGraphVersion | None:
         stmt = (
             procedural_graph_versions.select()
             .where(
                 procedural_graph_versions.c.account == account,
                 procedural_graph_versions.c.agent_id == agent_id,
-                procedural_graph_versions.c.workflow_id == workflow_id,
+                procedural_graph_versions.c.config_id == config_id,
                 procedural_graph_versions.c.fingerprint == fingerprint,
                 procedural_graph_versions.c.status != "rejected",
             )
@@ -399,7 +398,7 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         status: GraphVersionStatus | None = None,
         limit: int = 50,
@@ -408,7 +407,7 @@ class PostgresProceduralGraphStore:
         stmt = procedural_graph_versions.select().where(
             procedural_graph_versions.c.account == account,
             procedural_graph_versions.c.agent_id == agent_id,
-            procedural_graph_versions.c.workflow_id == workflow_id,
+            procedural_graph_versions.c.config_id == config_id,
         )
         if status is not None:
             stmt = stmt.where(procedural_graph_versions.c.status == status)
@@ -424,7 +423,7 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         graph: ProceduralGraph,
         *,
         parent_version_id: str | None = None,
@@ -439,13 +438,13 @@ class PostgresProceduralGraphStore:
         comment: str | None = None,
         promote: bool = False,
     ) -> ProceduralGraphVersion:
-        await self._ensure_binding_row(account, agent_id, workflow_id)
+        await self._ensure_binding_row(account, agent_id, config_id)
         latest_row = await self.database.fetch_one(
             procedural_graph_versions.select()
             .where(
                 procedural_graph_versions.c.account == account,
                 procedural_graph_versions.c.agent_id == agent_id,
-                procedural_graph_versions.c.workflow_id == workflow_id,
+                procedural_graph_versions.c.config_id == config_id,
             )
             .order_by(procedural_graph_versions.c.version_number.desc())
             .limit(1)
@@ -465,7 +464,7 @@ class PostgresProceduralGraphStore:
                 id=ver_id,
                 account=account,
                 agent_id=agent_id,
-                workflow_id=workflow_id,
+                config_id=config_id,
                 version_number=next_num,
                 fingerprint=graph.fingerprint,
                 parent_version_id=parent_version_id,
@@ -483,7 +482,7 @@ class PostgresProceduralGraphStore:
             )
         )
         if promote:
-            return await self.promote_version(account, agent_id, workflow_id, ver_id)
+            return await self.promote_version(account, agent_id, config_id, ver_id)
         loaded = await self.get_version(ver_id)
         assert loaded is not None
         return loaded
@@ -492,7 +491,7 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         parent_version_id: str,
         edits: GraphEdits,
@@ -507,7 +506,7 @@ class PostgresProceduralGraphStore:
             parent is None
             or parent.account != account
             or parent.agent_id != agent_id
-            or parent.workflow_id != workflow_id
+            or parent.config_id != config_id
         ):
             raise ValueError(f"Parent graph version not found: {parent_version_id}")
         candidate = prepare_candidate(
@@ -516,7 +515,7 @@ class PostgresProceduralGraphStore:
         return await self.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             candidate,
             parent_version_id=parent.id,
             edits_from_parent=edits,
@@ -531,7 +530,7 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         parent_version_id: str,
         fallback_graph: ProceduralGraph,
@@ -557,7 +556,7 @@ class PostgresProceduralGraphStore:
         return await self.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             stored_graph,
             parent_version_id=parent_version_id,
             edits_from_parent=edits_dict,
@@ -572,27 +571,27 @@ class PostgresProceduralGraphStore:
         )
 
     async def promote_version(
-        self, account: str, agent_id: str, workflow_id: str, version_id: str
+        self, account: str, agent_id: str, config_id: str, version_id: str
     ) -> ProceduralGraphVersion:
         target = await self.get_version(version_id)
         if (
             target is None
             or target.account != account
             or target.agent_id != agent_id
-            or target.workflow_id != workflow_id
+            or target.config_id != config_id
         ):
             raise ValueError(f"Procedural graph version not found: {version_id}")
         if target.status == "rejected":
             raise ValueError("Cannot promote a rejected procedural graph version")
 
-        await self._ensure_binding_row(account, agent_id, workflow_id)
+        await self._ensure_binding_row(account, agent_id, config_id)
         async with self.database.transaction():
             await self.database.execute(
                 procedural_graph_versions.update()
                 .where(
                     procedural_graph_versions.c.account == account,
                     procedural_graph_versions.c.agent_id == agent_id,
-                    procedural_graph_versions.c.workflow_id == workflow_id,
+                    procedural_graph_versions.c.config_id == config_id,
                     procedural_graph_versions.c.status == "active",
                 )
                 .values(status="archived")
@@ -607,7 +606,7 @@ class PostgresProceduralGraphStore:
                 .where(
                     procedural_graphs.c.account == account,
                     procedural_graphs.c.agent_id == agent_id,
-                    procedural_graphs.c.workflow_id == workflow_id,
+                    procedural_graphs.c.config_id == config_id,
                 )
                 .values(active_version_id=str(version_id), modified_at=_utcnow())
             )
@@ -619,7 +618,7 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         target_version_id: str,
         *,
         created_by: str | None = None,
@@ -630,12 +629,12 @@ class PostgresProceduralGraphStore:
             target is None
             or target.account != account
             or target.agent_id != agent_id
-            or target.workflow_id != workflow_id
+            or target.config_id != config_id
         ):
             raise ValueError(f"Target graph version not found: {target_version_id}")
         if target.status == "rejected":
             raise ValueError("Cannot rollback to a rejected procedural graph version")
-        binding = await self.get_binding(account, agent_id, workflow_id)
+        binding = await self.get_binding(account, agent_id, config_id)
         parent_id = (
             binding.active_version_id
             if binding and binding.active_version_id
@@ -645,7 +644,7 @@ class PostgresProceduralGraphStore:
         return await self.create_version(
             account,
             agent_id,
-            workflow_id,
+            config_id,
             target.graph,
             parent_version_id=parent_id,
             status="active",
@@ -661,7 +660,7 @@ class PostgresProceduralGraphStore:
         self,
         account: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         *,
         limit: int = 10,
         max_chars: int = 16000,
@@ -669,20 +668,20 @@ class PostgresProceduralGraphStore:
         if limit <= 0 or max_chars <= 0:
             return []
         rejected = await self.list_versions(
-            account, agent_id, workflow_id, status="rejected", limit=limit
+            account, agent_id, config_id, status="rejected", limit=limit
         )
         return format_rejection_memory(rejected, limit=limit, max_chars=max_chars)
 
     async def create_evolution_run(
         self, run: ProceduralEvolutionRun
     ) -> ProceduralEvolutionRun:
-        await self._ensure_binding_row(run.account, run.agent_id, run.workflow_id)
+        await self._ensure_binding_row(run.account, run.agent_id, run.config_id)
         await self.database.execute(
             procedural_evolution_runs.insert().values(
                 id=run.id,
                 account=run.account,
                 agent_id=run.agent_id,
-                workflow_id=run.workflow_id,
+                config_id=run.config_id,
                 base_version_id=run.base_version_id,
                 retained_version_id=run.retained_version_id,
                 status=run.status,
@@ -721,14 +720,14 @@ class PostgresProceduralGraphStore:
         return _row_to_run(row)
 
     async def list_evolution_runs(
-        self, account: str, agent_id: str, workflow_id: str, *, limit: int = 20
+        self, account: str, agent_id: str, config_id: str, *, limit: int = 20
     ) -> list[ProceduralEvolutionRun]:
         stmt = (
             procedural_evolution_runs.select()
             .where(
                 procedural_evolution_runs.c.account == account,
                 procedural_evolution_runs.c.agent_id == agent_id,
-                procedural_evolution_runs.c.workflow_id == workflow_id,
+                procedural_evolution_runs.c.config_id == config_id,
             )
             .order_by(procedural_evolution_runs.c.started_at.desc())
             .limit(max(1, limit))
@@ -742,7 +741,7 @@ def _row_to_episode(row: Any) -> AuditEpisode:
         id=str(row["id"]),
         account=row["account"],
         agent_id=row["agent_id"],
-        workflow_id=row["workflow_id"],
+        config_id=row["config_id"],
         conversation_id=row["conversation_id"],
         turn_id=row["turn_id"],
         execution_mode="code" if row["execution_mode"] == "code" else "loop",
@@ -776,7 +775,7 @@ def _row_to_decision(row: Any) -> AuditDecisionRecord:
         episode_id=str(row["episode_id"]),
         account=row["account"],
         agent_id=row["agent_id"],
-        workflow_id=row["workflow_id"],
+        config_id=row["config_id"],
         step_index=int(row["step_index"]),
         decision_id=row["decision_id"],
         decision_type=cast(DecisionType, row["decision_type"]),
@@ -819,7 +818,7 @@ class PostgresHarnessAuditStore:
                 id=episode.id,
                 account=episode.account,
                 agent_id=episode.agent_id,
-                workflow_id=episode.workflow_id,
+                config_id=episode.config_id,
                 conversation_id=episode.conversation_id,
                 turn_id=episode.turn_id,
                 execution_mode=episode.execution_mode,
@@ -852,7 +851,7 @@ class PostgresHarnessAuditStore:
                 episode_id=decision.episode_id,
                 account=decision.account,
                 agent_id=decision.agent_id,
-                workflow_id=decision.workflow_id,
+                config_id=decision.config_id,
                 step_index=decision.step_index,
                 decision_id=decision.decision_id,
                 decision_type=decision.decision_type,
@@ -978,7 +977,7 @@ class PostgresHarnessAuditStore:
         *,
         account: str | None = None,
         agent_id: str | None = None,
-        workflow_id: str | None = None,
+        config_id: str | None = None,
         graph_fingerprint: str | None = None,
         outcome_status: str | None = None,
         min_reward: float | None = None,
@@ -991,8 +990,8 @@ class PostgresHarnessAuditStore:
             stmt = stmt.where(harness_audit_episodes.c.account == account)
         if agent_id is not None:
             stmt = stmt.where(harness_audit_episodes.c.agent_id == agent_id)
-        if workflow_id is not None:
-            stmt = stmt.where(harness_audit_episodes.c.workflow_id == workflow_id)
+        if config_id is not None:
+            stmt = stmt.where(harness_audit_episodes.c.config_id == config_id)
         if graph_fingerprint is not None:
             stmt = stmt.where(
                 harness_audit_episodes.c.graph_fingerprint == graph_fingerprint

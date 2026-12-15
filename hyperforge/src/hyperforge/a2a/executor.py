@@ -2,8 +2,9 @@
 
 import asyncio
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, AsyncIterator
+from typing import TYPE_CHECKING, Any, AsyncIterator
 from uuid import uuid4
 
 from a2a.helpers import new_task
@@ -23,15 +24,27 @@ from hyperforge.db import exceptions
 from hyperforge.interaction import AnswerOperation, AragAnswer, ARAGException
 from hyperforge.pubsub import AgentAnswer, AgentDone, UserToAgentInteraction
 
+if TYPE_CHECKING:
+    from hyperforge.servers.models import A2AServerRecord
+
+_PLATFORM_IDENTITY_HEADERS = frozenset(
+    {
+        "x-stf-user",
+        "x-stf-account",
+        "x-stf-account-type",
+        "x-nucliadb-user",
+        "x-nucliadb-roles",
+        "x-nucliadb-security-groups",
+    }
+)
+
 # Metadata keys read from the incoming A2A message to route the interaction.
-META_WORKFLOW_ID = "workflow_id"
 META_SKILL_ID = "skill_id"
 META_SESSION = "session"
 META_HEADERS = "headers"
 META_ARGUMENTS = "arguments"
 META_FEEDBACK_ID = "feedback_id"
 _ALLOWED_METADATA = {
-    META_WORKFLOW_ID,
     META_SKILL_ID,
     META_SESSION,
     META_HEADERS,
@@ -44,7 +57,6 @@ _ALLOWED_METADATA = {
 class A2ARouting:
     account: str
     agent_id: str
-    workflow_id: str
     session: str
     headers: dict[str, str]
     arguments: dict[str, str]
@@ -126,23 +138,86 @@ def parse_routing_metadata(
         headers_list = ", ".join(sorted(disallowed_headers))
         raise ValueError(f"A2A metadata contains disallowed header(s): {headers_list}")
 
-    explicit_workflow_id = _optional_string(metadata, META_WORKFLOW_ID)
-    skill_id = _optional_string(metadata, META_SKILL_ID)
-    inferred_workflow_id: str | None = None
-    if skill_id:
-        prefix = f"{settings.a2a_agent_id}:"
-        if skill_id.startswith(prefix):
-            candidate = skill_id[len(prefix) :].strip()
-            if candidate:
-                inferred_workflow_id = candidate
-
     return A2ARouting(
         account=settings.a2a_account,
         agent_id=settings.a2a_agent_id,
-        workflow_id=explicit_workflow_id or inferred_workflow_id or "default",
         session=_optional_string(metadata, META_SESSION) or context_id,
         headers=headers,
         arguments=_string_mapping(metadata, META_ARGUMENTS),
+    )
+
+
+def resolve_server_routing_metadata(
+    metadata: dict[str, Any],
+    server_config: "A2AServerRecord",
+    context_id: str,
+    request_headers: Mapping[str, str] | None = None,
+) -> A2ARouting:
+    """Resolve A2A skill routing and metadata against a multi-skill A2AServerRecord."""
+    unknown_keys = set(metadata).difference(_ALLOWED_METADATA)
+    if unknown_keys:
+        keys = ", ".join(sorted(unknown_keys))
+        raise ValueError(f"Unknown A2A metadata field(s): {keys}")
+
+    enabled_skills = {s.id: s for s in server_config.skills if s.enabled}
+    if not enabled_skills:
+        raise ValueError(
+            f"A2A server {server_config.server_id!r} has no enabled skills"
+        )
+
+    skill_id = _optional_string(metadata, META_SKILL_ID)
+    if skill_id is not None:
+        selected_skill = enabled_skills.get(skill_id)
+        if selected_skill is None:
+            raise ValueError(f"Unknown or disabled A2A skill_id: {skill_id}")
+    elif (
+        server_config.default_skill_id
+        and server_config.default_skill_id in enabled_skills
+    ):
+        selected_skill = enabled_skills[server_config.default_skill_id]
+    elif len(enabled_skills) == 1:
+        selected_skill = next(iter(enabled_skills.values()))
+    else:
+        available = ", ".join(sorted(enabled_skills))
+        raise ValueError(
+            f"A2A metadata 'skill_id' is required; available skills: {available}"
+        )
+
+    raw_headers = _string_mapping(metadata, META_HEADERS)
+    headers: dict[str, str] = {}
+    for header, value in raw_headers.items():
+        normalized_header = header.lower()
+        if normalized_header in headers:
+            raise ValueError(
+                f"A2A metadata contains duplicate header: {normalized_header}"
+            )
+        headers[normalized_header] = value
+
+    allowed_headers = {h.lower() for h in server_config.allowed_forwarded_headers}
+    disallowed_headers = [h for h in headers if h not in allowed_headers]
+    if disallowed_headers:
+        headers_list = ", ".join(sorted(disallowed_headers))
+        raise ValueError(f"A2A metadata contains disallowed header(s): {headers_list}")
+
+    if request_headers:
+        for hdr_key, hdr_val in request_headers.items():
+            lower_key = hdr_key.lower()
+            if (
+                lower_key in _PLATFORM_IDENTITY_HEADERS or lower_key in allowed_headers
+            ) and lower_key not in headers:
+                headers[lower_key] = hdr_val
+
+    arguments = {
+        **selected_skill.default_arguments,
+        **_string_mapping(metadata, META_ARGUMENTS),
+    }
+
+    return A2ARouting(
+        account=server_config.account,
+        agent_id=selected_skill.agent_id,
+        session=_optional_string(metadata, META_SESSION) or context_id,
+        headers=headers,
+        arguments=arguments,
     )
 
 
@@ -189,6 +264,9 @@ class HyperforgeA2AExecutor(AgentExecutor):
         self._instance_id = uuid4().hex
         self._task_store = context.task_store
 
+    def _ttl_seconds(self) -> int:
+        return int(getattr(self.app.settings, "a2a_task_ttl_seconds", 300))
+
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         task_id = context.task_id or uuid4().hex
         context_id = context.context_id or uuid4().hex
@@ -208,9 +286,22 @@ class HyperforgeA2AExecutor(AgentExecutor):
         )
 
         try:
-            routing = parse_routing_metadata(
-                dict(context.metadata or {}), self.app.settings, context_id
-            )
+            if self.app.server_config is not None:
+                req_headers: Mapping[str, str] | None = None
+                if context.call_context is not None:
+                    raw_hdrs = context.call_context.state.get("headers")
+                    if isinstance(raw_hdrs, Mapping):
+                        req_headers = raw_hdrs
+                routing = resolve_server_routing_metadata(
+                    dict(context.metadata or {}),
+                    self.app.server_config,
+                    context_id,
+                    req_headers,
+                )
+            else:
+                routing = parse_routing_metadata(
+                    dict(context.metadata or {}), self.app.settings, context_id
+                )
         except ValueError as exc:
             await updater.failed(updater.new_agent_message([_text_part(str(exc))]))
             return
@@ -225,13 +316,13 @@ class HyperforgeA2AExecutor(AgentExecutor):
             return
 
         try:
-            await self.app.agent_manager.ensure_workflow_active(
-                routing.account, routing.agent_id, routing.workflow_id
+            await self.app.agent_manager.ensure_agent_exists(
+                routing.account, routing.agent_id
             )
         except exceptions.NotFoundError:
             await updater.failed(
                 updater.new_agent_message(
-                    [_text_part(f"Unknown workflow_id: {routing.workflow_id}")]
+                    [_text_part(f"Unknown agent: {routing.agent_id}")]
                 )
             )
             return
@@ -251,7 +342,6 @@ class HyperforgeA2AExecutor(AgentExecutor):
             routing.agent_id,
             routing.session,
             interaction,
-            workflow_id=routing.workflow_id,
         )
 
         await self._task_store.save_owner(task_id, self._instance_id)
@@ -393,7 +483,7 @@ class HyperforgeA2AExecutor(AgentExecutor):
 
     async def _subscribe_relay(self, relay_topic: str) -> AsyncIterator[Any]:
         cursor = "0"
-        async with asyncio.timeout(self.app.settings.a2a_task_ttl_seconds):
+        async with asyncio.timeout(self._ttl_seconds()):
             while True:
                 try:
                     async for next_cursor, message in self.app.broker.subscribe(
@@ -521,7 +611,7 @@ class HyperforgeA2AExecutor(AgentExecutor):
 
     async def _wait_for_cancel(self, task_id: str) -> None:
         waiter = asyncio.current_task()
-        lease_refresh_ms = max(1, self.app.settings.a2a_task_ttl_seconds * 1000 // 2)
+        lease_refresh_ms = max(1, self._ttl_seconds() * 1000 // 2)
         try:
             while task_id in self._active_receivers or task_id in self._pending_tasks:
                 payload = await self.app.broker.receive_reply(
@@ -551,7 +641,7 @@ class HyperforgeA2AExecutor(AgentExecutor):
         try:
             payload = await self.app.broker.receive_reply(
                 _owner_reply_subject(self._instance_id, task_id),
-                self.app.settings.a2a_task_ttl_seconds * 1000,
+                self._ttl_seconds() * 1000,
             )
             if payload is None:
                 await self._discard_pending_task(task_id)

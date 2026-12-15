@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from mcp.server.fastmcp.exceptions import ResourceError
-from mcp.types import ElicitResult
+from mcp.types import ElicitResult, Tool
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
@@ -60,9 +60,7 @@ def setup_call(monkeypatch, events):
         elicit_url=AsyncMock(return_value=ElicitResult(action="accept")),
         elicit_form=AsyncMock(),
     )
-    workflow = SimpleNamespace(
-        name="ask", description="Ask", required=[], id="workflow"
-    )
+    exported_tool = Tool(name="ask", description="Ask", inputSchema={"type": "object"})
     headers = Headers(
         {
             "x-stf-user": "user",
@@ -82,7 +80,7 @@ def setup_call(monkeypatch, events):
             ),
         )
     )
-    return app, server, workflow, headers, session, agent_manager
+    return app, server, exported_tool, headers, session, agent_manager
 
 
 @pytest.mark.asyncio
@@ -93,7 +91,7 @@ async def test_mcp_propagates_agent_error(monkeypatch):
             exception=ARAGException(detail="Unable to start agent"),
         )
     ]
-    app, server, workflow, headers, _, _ = setup_call(monkeypatch, events)
+    app, server, exported_tool, headers, _, _ = setup_call(monkeypatch, events)
 
     with pytest.raises(ResourceError, match="Unable to start agent"):
         await mcp_interaction.call_tool(
@@ -102,7 +100,7 @@ async def test_mcp_propagates_agent_error(monkeypatch):
             "account",
             "agent",
             "session",
-            [workflow],
+            exported_tool,
             "ask",
             {},
         )
@@ -128,7 +126,7 @@ async def test_mcp_elicits_url_and_persists_credentials(monkeypatch, provider):
             ),
         ),
     ]
-    app, server, workflow, headers, session, agent_manager = setup_call(
+    app, server, exported_tool, headers, session, agent_manager = setup_call(
         monkeypatch, events
     )
 
@@ -138,7 +136,7 @@ async def test_mcp_elicits_url_and_persists_credentials(monkeypatch, provider):
         "account",
         "agent",
         "session",
-        [workflow],
+        exported_tool,
         "ask",
         {},
     )
@@ -170,7 +168,7 @@ async def test_mcp_form_elicitation_only_enqueues_accepted_content(monkeypatch, 
             feedback=feedback(),
         )
     ]
-    app, server, workflow, _, session, _ = setup_call(monkeypatch, events)
+    app, server, exported_tool, _, session, _ = setup_call(monkeypatch, events)
     receiver = SimpleNamespace(queue=asyncio.Queue())
     monkeypatch.setattr(
         mcp_interaction, "WebsocketReceiver", lambda websocket: receiver
@@ -180,7 +178,7 @@ async def test_mcp_form_elicitation_only_enqueues_accepted_content(monkeypatch, 
 
     if action == "accept":
         await mcp_interaction.call_tool(
-            app, server, "account", "agent", "session", [workflow], "ask", {}
+            app, server, "account", "agent", "session", exported_tool, "ask", {}
         )
         response = receiver.queue.get_nowait()
         assert response.request_id == "request"
@@ -188,7 +186,7 @@ async def test_mcp_form_elicitation_only_enqueues_accepted_content(monkeypatch, 
     else:
         with pytest.raises(ResourceError, match=f"Form elicitation was {action}"):
             await mcp_interaction.call_tool(
-                app, server, "account", "agent", "session", [workflow], "ask", {}
+                app, server, "account", "agent", "session", exported_tool, "ask", {}
             )
     assert receiver.queue.empty()
     session.elicit_form.assert_awaited_once()
@@ -205,7 +203,7 @@ async def test_mcp_returns_stored_credentials_without_elicitation(
             feedback=feedback(get_credentials={"sync-config": provider}),
         )
     ]
-    app, server, workflow, headers, session, agent_manager = setup_call(
+    app, server, exported_tool, headers, session, agent_manager = setup_call(
         monkeypatch, events
     )
     agent_manager.get_sync_oauth_credentials.return_value = {
@@ -222,7 +220,7 @@ async def test_mcp_returns_stored_credentials_without_elicitation(
         "account",
         "agent",
         "session",
-        [workflow],
+        exported_tool,
         "ask",
         {},
     )
@@ -268,14 +266,16 @@ async def test_mcp_authenticates_mixed_providers(monkeypatch):
             feedback=feedback(credentials=credentials),
         ),
     ]
-    app, server, workflow, _, session, agent_manager = setup_call(monkeypatch, events)
+    app, server, exported_tool, _, session, agent_manager = setup_call(
+        monkeypatch, events
+    )
     receiver = SimpleNamespace(queue=asyncio.Queue())
     monkeypatch.setattr(
         mcp_interaction, "WebsocketReceiver", lambda websocket: receiver
     )
 
     await mcp_interaction.call_tool(
-        app, server, "account", "agent", "session", [workflow], "ask", {}
+        app, server, "account", "agent", "session", exported_tool, "ask", {}
     )
 
     assert [
@@ -317,7 +317,9 @@ async def test_mcp_discards_partial_stored_credentials(monkeypatch):
             ),
         )
     ]
-    app, server, workflow, headers, _, agent_manager = setup_call(monkeypatch, events)
+    app, server, exported_tool, headers, _, agent_manager = setup_call(
+        monkeypatch, events
+    )
     agent_manager.get_sync_oauth_credentials.side_effect = [
         {"external-connection": "secret"},
         None,
@@ -334,7 +336,7 @@ async def test_mcp_discards_partial_stored_credentials(monkeypatch):
         "account",
         "agent",
         "session",
-        [workflow],
+        exported_tool,
         "ask",
         {},
     )
@@ -360,7 +362,9 @@ async def test_mcp_rejects_partial_received_credentials(monkeypatch):
             feedback=feedback(credentials={"first": {"external-connection": "secret"}}),
         ),
     ]
-    app, server, workflow, headers, _, agent_manager = setup_call(monkeypatch, events)
+    app, server, exported_tool, headers, _, agent_manager = setup_call(
+        monkeypatch, events
+    )
 
     with pytest.raises(ResourceError, match="do not match"):
         await mcp_interaction.call_tool(
@@ -369,7 +373,7 @@ async def test_mcp_rejects_partial_received_credentials(monkeypatch):
             "account",
             "agent",
             "session",
-            [workflow],
+            exported_tool,
             "ask",
             {},
         )
@@ -399,7 +403,9 @@ async def test_mcp_validates_all_received_credentials_before_persisting(monkeypa
             ),
         ),
     ]
-    app, server, workflow, headers, _, agent_manager = setup_call(monkeypatch, events)
+    app, server, exported_tool, headers, _, agent_manager = setup_call(
+        monkeypatch, events
+    )
 
     with pytest.raises(ResourceError, match="invalid Sync OAuth credentials"):
         await mcp_interaction.call_tool(
@@ -408,7 +414,7 @@ async def test_mcp_validates_all_received_credentials_before_persisting(monkeypa
             "account",
             "agent",
             "session",
-            [workflow],
+            exported_tool,
             "ask",
             {},
         )
@@ -418,7 +424,7 @@ async def test_mcp_validates_all_received_credentials_before_persisting(monkeypa
 
 @pytest.mark.asyncio
 async def test_mcp_standalone_uses_current_request_headers(monkeypatch):
-    app, server, workflow, headers, _, _ = setup_call(monkeypatch, [])
+    app, server, exported_tool, headers, _, _ = setup_call(monkeypatch, [])
     server.request_context.request = Request(
         {
             "type": "http",
@@ -446,7 +452,7 @@ async def test_mcp_standalone_uses_current_request_headers(monkeypatch):
         "account",
         "agent",
         "session",
-        [workflow],
+        exported_tool,
         "ask",
         {},
     )
@@ -456,7 +462,7 @@ async def test_mcp_standalone_uses_current_request_headers(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_mcp_standalone_forwards_refreshed_token_in_same_session(monkeypatch):
-    app, server, workflow, _, _, _ = setup_call(monkeypatch, [])
+    app, server, exported_tool, _, _, _ = setup_call(monkeypatch, [])
     captured_authorization = []
 
     async def stream_response(*args, **kwargs):
@@ -486,7 +492,7 @@ async def test_mcp_standalone_forwards_refreshed_token_in_same_session(monkeypat
             "account",
             "agent",
             "session",
-            [workflow],
+            exported_tool,
             "ask",
             {},
         )
@@ -539,7 +545,7 @@ async def test_mcp_rejects_provider_not_in_allowlist(monkeypatch, provider):
             feedback=feedback(get_credentials={"server": provider}),
         )
     ]
-    app, server, workflow, headers, session, agent_manager = setup_call(
+    app, server, exported_tool, headers, session, agent_manager = setup_call(
         monkeypatch, events
     )
 
@@ -550,7 +556,7 @@ async def test_mcp_rejects_provider_not_in_allowlist(monkeypatch, provider):
             "account",
             "agent",
             "session",
-            [workflow],
+            exported_tool,
             "ask",
             {},
         )
@@ -583,7 +589,7 @@ async def test_mcp_stops_when_url_elicitation_is_rejected(
             ),
         ),
     ]
-    app, server, workflow, headers, session, agent_manager = setup_call(
+    app, server, exported_tool, headers, session, agent_manager = setup_call(
         monkeypatch, events
     )
     session.elicit_url.return_value = ElicitResult(action=action)
@@ -597,7 +603,7 @@ async def test_mcp_stops_when_url_elicitation_is_rejected(
             "account",
             "agent",
             "session",
-            [workflow],
+            exported_tool,
             "ask",
             {},
         )

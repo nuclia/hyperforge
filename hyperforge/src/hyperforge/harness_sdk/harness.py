@@ -47,7 +47,7 @@ from .tools import HarnessTool, ToolCallContext
 from .tools.codemode import (
     CodemodeInput,
     CodemodeOutput,
-    parse_workflow_output,
+    parse_code_output,
 )
 from .tools.codemode import (
     codemode as default_codemode_tool,
@@ -455,7 +455,7 @@ class AgentHarness:
                 audit_sink,
                 account=str(meta_map.get("account") or "default"),
                 agent_id=str(meta_map.get("agent_id") or self.agent_id),
-                workflow_id=str(meta_map.get("workflow_id") or "default"),
+                config_id=str(meta_map.get("config_id") or "default"),
                 graph=procedural_guidance.graph if procedural_guidance else None,
                 graph_version_id=procedural_graph_version_id,
             )
@@ -1287,7 +1287,7 @@ class AgentHarness:
         async for event in self._stream_turn(lambda: self._execute_turn(prompt)):
             yield event
 
-    async def run_code_workflow(
+    async def run_code(
         self,
         code: str,
         prompt: str,
@@ -1296,7 +1296,7 @@ class AgentHarness:
         arguments: Mapping[str, Any] | None = None,
         activate_lazy_tools: bool = True,
     ) -> AsyncIterator[HarnessEvent]:
-        """Execute a deterministic or hybrid RestrictedPython workflow in one turn.
+        """Execute a deterministic or hybrid RestrictedPython script in one turn.
 
         Runs inside the standard `AgentHarness` turn, event, storage, and usage
         lifecycle without making an outer solver LLM request.
@@ -1365,7 +1365,7 @@ class AgentHarness:
         activate_lazy_tools: bool = True,
     ) -> str:
         try:
-            return await self._run_code_workflow(
+            return await self._run_code(
                 code,
                 prompt,
                 codemode_tool=codemode_tool,
@@ -1382,7 +1382,7 @@ class AgentHarness:
                 return "interrupted"
             raise
 
-    async def _run_code_workflow(
+    async def _run_code(
         self,
         code: str,
         prompt: str,
@@ -1429,20 +1429,20 @@ class AgentHarness:
             default_codemode_tool,
         )
 
-        previous_wf_ctx = self.execution_context.get("workflow_context")
-        had_wf_ctx = "workflow_context" in self.execution_context
-        base_wf_ctx = (
-            dict(previous_wf_ctx) if isinstance(previous_wf_ctx, Mapping) else {}
+        previous_context = self.execution_context.get("agent_context")
+        had_context = "agent_context" in self.execution_context
+        base_context = (
+            dict(previous_context) if isinstance(previous_context, Mapping) else {}
         )
-        merged_args = dict(base_wf_ctx.get("arguments") or {})
+        merged_args = dict(base_context.get("arguments") or {})
         if arguments is not None:
             merged_args.update(arguments)
-        self.execution_context["workflow_context"] = {
+        self.execution_context["agent_context"] = {
             "question": prompt,
             "arguments": merged_args,
-            "history": base_wf_ctx.get("history") or prior_history,
-            "rules": list(base_wf_ctx.get("rules") or []),
-            "user_info": dict(base_wf_ctx.get("user_info") or {}),
+            "history": base_context.get("history") or prior_history,
+            "rules": list(base_context.get("rules") or []),
+            "user_info": dict(base_context.get("user_info") or {}),
         }
 
         call_id = uuid.uuid4().hex
@@ -1484,43 +1484,43 @@ class AgentHarness:
                 {
                     "call_id": call_id,
                     "tool": resolved_cm.name,
-                    "code_workflow": True,
+                    "direct_code_run": True,
                     "result": cm_output.model_dump(mode="json"),
                 },
             )
-            workflow_result = parse_workflow_output(cm_output.value)
-            if workflow_result.answer:
+            code_result = parse_code_output(cm_output.value)
+            if code_result.answer:
                 await self.emit(
                     HarnessEventType.TEXT_DELTA,
-                    {"text": workflow_result.answer},
+                    {"text": code_result.answer},
                     persist=False,
                 )
             await self._append_message(
-                HarnessMessage(role="assistant", content=workflow_result.answer)
+                HarnessMessage(role="assistant", content=code_result.answer)
             )
             turn_payload: dict[str, Any] = {
-                "text": workflow_result.answer,
-                "is_answered": workflow_result.is_answered,
+                "text": code_result.answer,
+                "is_answered": code_result.is_answered,
             }
-            if workflow_result.citations is not None:
-                turn_payload["citations"] = workflow_result.citations
-            if workflow_result.contexts:
-                turn_payload["contexts"] = workflow_result.contexts
-            if workflow_result.related_questions:
-                turn_payload["related_questions"] = workflow_result.related_questions
-            if workflow_result.visualizations:
-                turn_payload["visualizations"] = workflow_result.visualizations
-            if workflow_result.metadata:
-                turn_payload["metadata"] = workflow_result.metadata
+            if code_result.citations is not None:
+                turn_payload["citations"] = code_result.citations
+            if code_result.contexts:
+                turn_payload["contexts"] = code_result.contexts
+            if code_result.related_questions:
+                turn_payload["related_questions"] = code_result.related_questions
+            if code_result.visualizations:
+                turn_payload["visualizations"] = code_result.visualizations
+            if code_result.metadata:
+                turn_payload["metadata"] = code_result.metadata
             turn_payload["usage"] = self.usage.to_dict()
             await self.emit(HarnessEventType.TURN_COMPLETED, turn_payload)
             await self._stop_children()
-            return workflow_result.answer
+            return code_result.answer
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.exception(
-                "Code workflow turn failed: conversation=%s agent=%s turn=%s",
+                "Code Mode turn failed: conversation=%s agent=%s turn=%s",
                 self.conversation_id,
                 self.agent_id,
                 self._turn_id,
@@ -1529,10 +1529,10 @@ class AgentHarness:
             await self._stop_children()
             raise
         finally:
-            if had_wf_ctx:
-                self.execution_context["workflow_context"] = previous_wf_ctx
+            if had_context:
+                self.execution_context["agent_context"] = previous_context
             else:
-                self.execution_context.pop("workflow_context", None)
+                self.execution_context.pop("agent_context", None)
 
     async def _execute_turn(self, prompt: str) -> str:
         try:

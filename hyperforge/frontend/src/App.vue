@@ -32,7 +32,7 @@
 
       <button
         class="nav-link nav-btn"
-        :class="{ 'nav-btn--warn': workflowStore.authRequired }"
+        :class="{ 'nav-btn--warn': configurationStore.authRequired }"
         title="API v2 Connection & Authentication"
         @click="showConnModal = true"
       >
@@ -54,21 +54,21 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import { useSchemaStore } from '@/stores/schema'
 import ConnectionModal from '@/components/common/ConnectionModal.vue'
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 const schemaStore = useSchemaStore()
 const showConnModal = ref(false)
 
 onMounted(async () => {
-  await workflowStore.load()
-  await schemaStore.load(workflowStore.activeAgentId || undefined)
+  await configurationStore.load()
+  await schemaStore.load(configurationStore.activeAgentId || undefined)
 })
 
 watch(
-  () => workflowStore.authRequired,
+  () => configurationStore.authRequired,
   (needed) => {
     if (needed) showConnModal.value = true
   },

@@ -178,13 +178,12 @@ async def stream_response(
     agent_id: str,
     session: str,
     interaction: InteractionRequest,
-    workflow_id: str = "default",
 ) -> AsyncIterator[AragAnswer]:
     settings = app.settings
     agent_manager: AgentManager = app.agent_manager
 
     try:
-        await agent_manager.ensure_workflow_active(account, agent_id, workflow_id)
+        await agent_manager.ensure_agent_exists(account, agent_id)
     except exceptions.NotFoundError as exc:
         yield AragAnswer(
             exception=ARAGException(detail=str(exc)),
@@ -198,7 +197,7 @@ async def stream_response(
         agent_id=agent_id,
         session=session,
         question=question_id,
-        workflow_id=workflow_id,
+        config_id="default",
     )
 
     request = StartInteraction(
@@ -210,7 +209,6 @@ async def stream_response(
         headers=interaction.headers,
         arguments=interaction.arguments,
         chat_history=interaction.chat_history,
-        workflow_id=workflow_id,
         streaming=interaction.streaming,
     )
 
@@ -303,9 +301,6 @@ async def close_websocket_with_error(
 
 
 @router.websocket("/api/v2/agent/{agent_id}/session/{session}/ws")
-@router.websocket(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/session/{session}/ws"
-)
 @requires_one([AgentRole.MEMBER])
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -315,7 +310,6 @@ async def websocket_endpoint(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     keep_open: bool = False,
-    workflow_id: str = "default",
     create_session_if_not_exists: Annotated[bool, Query()] = True,
 ):
     await websocket.accept()
@@ -324,9 +318,9 @@ async def websocket_endpoint(
 
     agent_manager: AgentManager = websocket.app.agent_manager
     try:
-        await agent_manager.ensure_workflow_active(x_stf_account, agent_id, workflow_id)
+        await agent_manager.ensure_agent_exists(x_stf_account, agent_id)
         if session != "ephemeral" and await agent_has_nucliadb_memory(
-            agent_manager, x_stf_account, agent_id, workflow_id
+            agent_manager, x_stf_account, agent_id
         ):
             ndb: NucliaDBAsync = websocket.app.arag_reader
             session, error_message = await ensure_session_exists(
@@ -370,7 +364,6 @@ async def websocket_endpoint(
             agent_id,
             session,
             interaction,
-            workflow_id=workflow_id,
         ):
             try:
                 await websocket.send_text(msg.model_dump_json())
@@ -390,12 +383,6 @@ async def websocket_endpoint(
     description="Interact session",
     tags=["Sessions"],
 )
-@router.post(
-    "/api/v2/agent/{agent_id}/workflow/{workflow_id}/session/{session}",
-    status_code=200,
-    description="Interact session",
-    tags=["Sessions"],
-)
 @requires_one([AgentRole.MEMBER])
 async def interaction(
     request: Request,
@@ -405,7 +392,6 @@ async def interaction(
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-    workflow_id: str = "default",
 ):
     async def responder():
         async for msg in stream_response(
@@ -415,7 +401,6 @@ async def interaction(
             agent_id,
             session,
             item,
-            workflow_id=workflow_id,
         ):
             yield msg.model_dump_json() + "\n"
 

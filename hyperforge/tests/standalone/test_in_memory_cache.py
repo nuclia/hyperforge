@@ -34,14 +34,8 @@ def local_agents_config(load_agents):
         {
             _AGENT_ID: {
                 "title": "Memory Test Agent",
-                "instructions": "Test agent for cache tests.",
-                "workflows": {
-                    "default": {
-                        "name": "Default",
-                        "execution_mode": "loop",
-                        "model": "chatgpt-4.1",
-                    },
-                },
+                "system_prompt": "Test agent for cache tests.",
+                "model": "chatgpt-4.1",
             }
         }
     )
@@ -165,7 +159,7 @@ async def test_ephemeral_session_memory_history_via_in_memory_cache():
     cache = InMemoryCache()
     config = MemoryConfig()
     memory = EphemeralSessionMemory(
-        config=config, agent_id="agent1", workflow_id="default", cache=cache
+        config=config, agent_id="agent1", config_id="default", cache=cache
     )
     memory.init("session-1")
 

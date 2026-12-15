@@ -1,25 +1,29 @@
 from . import (
+    a2a_servers,
     agents,
+    configurations,
     interaction,
     mcp_content,
     mcp_interaction,
+    mcp_servers,
     memory,
     oauth,
     procedural,
     prompt,
     schema,
     session,
-    workflows,
 )
 from .router import router
 
 for _module in (
     agents,
-    workflows,
+    configurations,
     prompt,
     session,
     interaction,
     mcp_interaction,
+    mcp_servers,
+    a2a_servers,
     memory,
     oauth,
     procedural,
@@ -28,10 +32,12 @@ for _module in (
     router.include_router(_module.router)
 
 __all__ = [
+    "a2a_servers",
     "agents",
     "interaction",
     "mcp_content",
     "mcp_interaction",
+    "mcp_servers",
     "memory",
     "oauth",
     "procedural",
@@ -39,5 +45,5 @@ __all__ = [
     "router",
     "schema",
     "session",
-    "workflows",
+    "configurations",
 ]

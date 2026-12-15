@@ -88,7 +88,7 @@ class MCPOAuthRoutingParams(BaseModel):
 
     account_id: str
     agent_id: str
-    workflow_id: str
+    config_id: str
     session_id: str
     question_id: str
     oauth_uuid: str
@@ -99,7 +99,7 @@ class MCPOAuthRoutingParams(BaseModel):
         return cls(
             account_id=memory.get_account_id(),
             agent_id=memory.get_agent_id(),
-            workflow_id=memory.get_workflow_id(),
+            config_id=memory.get_config_id(),
             session_id=memory.get_session_id(),
             question_id=memory.original_question_uuid,
             oauth_uuid=memory.original_question_uuid,
@@ -792,7 +792,7 @@ class MCPHTTPDriver(Driver):
                 pkce=self.config.pkce,
                 single_flight_key=(
                     f"{routing.account_id}.{routing.agent_id}."
-                    f"{routing.workflow_id}.{routing.session_id}."
+                    f"{routing.config_id}.{routing.session_id}."
                     f"{routing.question_id}.{self.config.uri}"
                 ),
                 redirect_handler=partial(handle_redirect, memory),

@@ -152,33 +152,16 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
             description TEXT,
             title TEXT,
             instructions TEXT,
-            PRIMARY KEY (account, agent_id)
-        );
-        CREATE TABLE harness_workflows (
-            account TEXT NOT NULL,
-            agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            description TEXT,
-            parameters TEXT,
-            required TEXT,
-            rules TEXT,
             execution_mode TEXT NOT NULL DEFAULT 'loop',
             harness_config TEXT NOT NULL DEFAULT '{}',
-            workflow_code TEXT,
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            modified TIMESTAMP,
-            is_deleted BOOLEAN NOT NULL DEFAULT 0,
-            deleted_by TEXT,
-            deleted_at TIMESTAMP,
-            PRIMARY KEY (account, agent_id, workflow_id),
-            FOREIGN KEY (account, agent_id) REFERENCES harness_agents (account, agent_id) ON DELETE CASCADE
+            code TEXT,
+            mcp TEXT,
+            PRIMARY KEY (account, agent_id)
         );
-        CREATE TABLE agent_workflow_toolkits (
+        CREATE TABLE agent_toolkits (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
             namespace TEXT NOT NULL,
             toolkit TEXT NOT NULL,
             title TEXT,
@@ -187,8 +170,8 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
             config TEXT NOT NULL DEFAULT '{}',
             created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             modified TIMESTAMP,
-            UNIQUE (account, agent_id, workflow_id, namespace),
-            FOREIGN KEY (account, agent_id, workflow_id) REFERENCES harness_workflows (account, agent_id, workflow_id) ON DELETE CASCADE
+            UNIQUE (account, agent_id, namespace),
+            FOREIGN KEY (account, agent_id) REFERENCES harness_agents (account, agent_id) ON DELETE CASCADE
         );
         CREATE TABLE agent_skills (
             id TEXT PRIMARY KEY,
@@ -237,20 +220,20 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
         CREATE TABLE procedural_graphs (
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
+            config_id TEXT NOT NULL,
             active_version_id TEXT,
             guidance_config TEXT NOT NULL DEFAULT '{}',
             evolution_config TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL,
             modified_at TEXT,
-            PRIMARY KEY (account, agent_id, workflow_id),
-            FOREIGN KEY (account, agent_id, workflow_id) REFERENCES harness_workflows (account, agent_id, workflow_id) ON DELETE CASCADE
+            PRIMARY KEY (account, agent_id, config_id),
+            FOREIGN KEY (account, agent_id) REFERENCES harness_agents (account, agent_id) ON DELETE CASCADE
         );
         CREATE TABLE procedural_graph_versions (
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
+            config_id TEXT NOT NULL,
             version_number INTEGER NOT NULL,
             fingerprint TEXT NOT NULL,
             parent_version_id TEXT,
@@ -270,7 +253,7 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
+            config_id TEXT NOT NULL,
             base_version_id TEXT NOT NULL,
             retained_version_id TEXT,
             status TEXT NOT NULL,
@@ -286,7 +269,7 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
             id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
+            config_id TEXT NOT NULL,
             conversation_id TEXT NOT NULL,
             turn_id TEXT NOT NULL,
             execution_mode TEXT NOT NULL,
@@ -314,7 +297,7 @@ def _create_harness_sqlite_tables(conn: sa.Connection) -> None:
             episode_id TEXT NOT NULL,
             account TEXT NOT NULL,
             agent_id TEXT NOT NULL,
-            workflow_id TEXT NOT NULL,
+            config_id TEXT NOT NULL,
             step_index INTEGER NOT NULL,
             decision_id TEXT NOT NULL,
             decision_type TEXT NOT NULL,
@@ -471,10 +454,10 @@ async def test_v2_schema_only_exposes_drivers_toolkits_and_skills_and_v1_is_404(
         "/api/v1/agent/agent-1/schema",
         "/api/v1/agent/agent-1/workflows",
         "/api/v1/agent/agent-1/prompts",
-        "/api/v2/agent/agent-1/workflow/default/preprocess",
-        "/api/v2/agent/agent-1/workflow/default/context",
-        "/api/v2/agent/agent-1/workflow/default/generation",
-        "/api/v2/agent/agent-1/workflow/default/postprocess",
+        "/api/v2/agent/agent-1/configurations/default/preprocess",
+        "/api/v2/agent/agent-1/configurations/default/context",
+        "/api/v2/agent/agent-1/configurations/default/generation",
+        "/api/v2/agent/agent-1/configurations/default/postprocess",
     ):
         r = await client.get(legacy_path, headers=HEADERS)
         assert r.status_code == 404, (
@@ -597,139 +580,42 @@ async def test_v2_agents_rules_drivers_and_skills_crud(v2_test_env):
     ).json() == []
 
 
-async def test_v2_harness_workflows_loop_and_code_modes_and_validation(v2_test_env):
+async def test_v2_edits_one_flat_agent_configuration(v2_test_env):
     client, _, manager, _ = v2_test_env
-
-    # 1) Create a `loop` mode workflow + attach toolkits
-    loop_resp = await client.post(
-        "/api/v2/agent/agent-1/workflows",
-        headers=HEADERS,
-        json={
-            "id": "research_loop",
-            "name": "Research Loop",
-            "description": "Iterative Harness loop with toolkits",
-            "execution_mode": "loop",
-            "harness_config": {
-                "model": "chatgpt-4.1",
-                "system_prompt": "Use the static toolkit to answer.",
-                "codemode_enabled": True,
+    url = "/api/v2/agent/agent-1/config"
+    settings = {
+        "title": "Research Assistant",
+        "execution_mode": "code",
+        "code": "res = kb__get_static_context()\noutput(res['contexts'][0]['chunks'][0]['text'])",
+        "mcp": {"tool_name": "research"},
+    }
+    assert (await client.put(url, headers=HEADERS, json=settings)).status_code == 200
+    assert (
+        await client.post(
+            "/api/v2/agent/agent-1/toolkits",
+            headers=HEADERS,
+            json={
+                "toolkit": "static",
+                "namespace": "kb",
+                "context": "Flat configuration works",
             },
-        },
-    )
-    assert loop_resp.status_code == 200
+        )
+    ).status_code == 200
+    config = (await client.get(url, headers=HEADERS)).json()
+    assert config["title"] == settings["title"]
+    assert config["code"] == settings["code"]
+    assert config["mcp"]["tool_name"] == "research"
+    assert "id" not in config
+    assert (await client.get(url + "urations", headers=HEADERS)).status_code == 404
+    runtime = await manager.get_agent_config("acc-1", "agent-1", default_memory=True)
+    qmem = await engine_main(retrieval_config=runtime, question="Run agent")
+    assert qmem.final_answer == "Flat configuration works"
 
-    get_loop = await client.get(
-        "/api/v2/agent/agent-1/workflow/research_loop", headers=HEADERS
-    )
-    assert get_loop.status_code == 200
-    assert get_loop.json()["execution_mode"] == "loop"
-    assert get_loop.json()["harness_config"]["model"] == "chatgpt-4.1"
-
-    tk_resp = await client.post(
-        "/api/v2/agent/agent-1/workflow/research_loop/toolkits",
-        headers=HEADERS,
-        json={
-            "toolkit": "static",
-            "namespace": "handbook",
-            "context": "Hyperforge v2 runs 100% on AgentHarness.",
-        },
-    )
-    assert tk_resp.status_code == 200
-
-    loop_cfg = await manager.get_agent_config(
-        "acc-1", "agent-1", workflow_id="research_loop"
-    )
-    assert loop_cfg.execution_mode == "loop"
-    assert loop_cfg.model == "chatgpt-4.1"
-    assert loop_cfg.codemode_enabled is True
-    assert [t.namespace for t in loop_cfg.toolkits] == ["handbook"]
-
-    # 2) Create a `code` mode workflow + execute it end-to-end via `engine.main`
-    code_resp = await client.post(
-        "/api/v2/agent/agent-1/workflows",
-        headers=HEADERS,
-        json={
-            "id": "deterministic_code",
-            "name": "Deterministic Code",
-            "description": "Zero-LLM Code Mode pipeline",
-            "execution_mode": "code",
-            "workflow_code": (
-                "res = kb__get_static_context()\n"
-                "chunk_text = res['contexts'][0]['chunks'][0]['text']\n"
-                "output({'answer': 'Verified: ' + chunk_text, 'contexts': res['contexts']})\n"
-            ),
-        },
-    )
-    assert code_resp.status_code == 200
-
-    await client.post(
-        "/api/v2/agent/agent-1/workflow/deterministic_code/toolkits",
-        headers=HEADERS,
-        json={
-            "toolkit": "static",
-            "namespace": "kb",
-            "context": "Code Mode v2 works!",
-        },
-    )
-
-    code_cfg = await manager.get_agent_config(
-        "acc-1", "agent-1", default_memory=True, workflow_id="deterministic_code"
-    )
-    qmem = await engine_main(
-        retrieval_config=code_cfg,
-        question="Run deterministic pipeline",
-    )
-    assert qmem.final_answer == "Verified: Code Mode v2 works!"
-
-    # 3) Validation errors (422) for invalid `loop` or `code` configurations
-    # Missing workflow_code in code mode
-    bad_code_missing = await client.post(
-        "/api/v2/agent/agent-1/workflows",
-        headers=HEADERS,
-        json={"id": "bad1", "name": "Bad 1", "execution_mode": "code"},
-    )
-    assert bad_code_missing.status_code == 422
-
-    # Disallowed import in workflow_code
-    bad_code_import = await client.patch(
-        "/api/v2/agent/agent-1/workflow/default/harness",
-        headers=HEADERS,
-        json={
-            "execution_mode": "code",
-            "workflow_code": "import os\noutput(os.getcwd())\n",
-        },
-    )
-    assert bad_code_import.status_code == 422
-
-    # RestrictedPython underscore violation in workflow_code
-    bad_code_restricted = await client.patch(
-        "/api/v2/agent/agent-1/workflow/default/harness",
-        headers=HEADERS,
-        json={
-            "execution_mode": "code",
-            "workflow_code": "_private = 1\noutput(_private)\n",
-        },
-    )
-    assert bad_code_restricted.status_code == 422
-
-    # Syntax error in workflow_code
-    bad_code_syntax = await client.patch(
-        "/api/v2/agent/agent-1/workflow/default/harness",
-        headers=HEADERS,
-        json={
-            "execution_mode": "code",
-            "workflow_code": "def broken(:\n    pass\n",
-        },
-    )
-    assert bad_code_syntax.status_code == 422
-
-    # Explicit blank model in loop mode
-    bad_loop_model = await client.patch(
-        "/api/v2/agent/agent-1/workflow/default/harness",
-        headers=HEADERS,
-        json={"execution_mode": "loop", "harness_config": {"model": "   "}},
-    )
-    assert bad_loop_model.status_code == 422
+    for invalid_code in (None, "import os", "_private = 1", "def broken(:"):
+        result = await client.put(
+            url, headers=HEADERS, json={**settings, "code": invalid_code}
+        )
+        assert result.status_code == 422
 
 
 async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
@@ -854,7 +740,7 @@ async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
 
     # Procedural Graph & Audit endpoints on `/api/v2/`
     pg_put = await client.put(
-        "/api/v2/agent/agent-1/workflow/default/procedural-graph",
+        "/api/v2/agent/agent-1/procedural-graph",
         headers=HEADERS,
         json={"skeleton": True, "promote": True, "comment": "v2 init"},
     )
@@ -862,7 +748,7 @@ async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
     v1_id = pg_put.json()["id"]
 
     pg_get = await client.get(
-        "/api/v2/agent/agent-1/workflow/default/procedural-graph",
+        "/api/v2/agent/agent-1/procedural-graph",
         headers=HEADERS,
     )
     assert pg_get.status_code == 200
@@ -873,7 +759,7 @@ async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
             id=str(uuid4()),
             account="acc-1",
             agent_id="agent-1",
-            workflow_id="default",
+            config_id="default",
             conversation_id="conv-1",
             turn_id="turn-1",
             execution_mode="loop",
@@ -889,7 +775,7 @@ async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
                 episode_id="unused",
                 account="acc-1",
                 agent_id="agent-1",
-                workflow_id="default",
+                config_id="default",
                 step_index=0,
                 decision_id="d1",
                 decision_type="llm_action",
@@ -904,7 +790,7 @@ async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
     await manager.audit_store.record_decision(traj.decisions[0])
 
     reward_resp = await client.post(
-        f"/api/v2/agent/agent-1/workflow/default/audit/episodes/{traj.episode.id}/reward",
+        f"/api/v2/agent/agent-1/audit/episodes/{traj.episode.id}/reward",
         headers=HEADERS,
         json={"reward": 0.95, "source": "human"},
     )
@@ -912,7 +798,7 @@ async def test_v2_prompts_and_sessions_and_procedural_endpoints(v2_test_env):
     assert reward_resp.json()["episode"]["reward"] == 0.95
 
     export_resp = await client.get(
-        "/api/v2/agent/agent-1/workflow/default/audit/export",
+        "/api/v2/agent/agent-1/audit/export",
         headers=HEADERS,
     )
     assert export_resp.status_code == 200
@@ -930,7 +816,7 @@ async def test_v2_interaction_ndjson_websocket_and_mcp_end_to_end():
         {
             "demo": {
                 "title": "Demo v2 Agent",
-                "instructions": "Answer concisely.",
+                "system_prompt": "Answer concisely.",
                 "prompts": [
                     PromptConfig(
                         name="greet",
@@ -938,25 +824,23 @@ async def test_v2_interaction_ndjson_websocket_and_mcp_end_to_end():
                         prompt="Say hello to {person}",
                     ).model_dump()
                 ],
-                "workflows": {
-                    "default": {
-                        "name": "default_code",
-                        "description": "Deterministic static workflow",
-                        "execution_mode": "code",
-                        "toolkits": [
-                            {
-                                "toolkit": "static",
-                                "namespace": "docs",
-                                "context": "Hyperforge v2 live!",
-                            }
-                        ],
-                        "workflow_code": (
-                            "res = docs__get_static_context()\n"
-                            "txt = res['contexts'][0]['chunks'][0]['text']\n"
-                            "output({'answer': txt, 'contexts': res['contexts']})\n"
-                        ),
-                    }
+                "mcp": {
+                    "tool_name": "default_code",
+                    "description": "Deterministic static response",
                 },
+                "execution_mode": "code",
+                "toolkits": [
+                    {
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "context": "Hyperforge v2 live!",
+                    }
+                ],
+                "code": (
+                    "res = docs__get_static_context()\n"
+                    "txt = res['contexts'][0]['chunks'][0]['text']\n"
+                    "output({'answer': txt, 'contexts': res['contexts']})\n"
+                ),
             }
         }
     )
@@ -1065,19 +949,27 @@ async def test_v2_openapi_schema_extraction(tmp_path: Path, monkeypatch):
         "/agent/{agent_id}/rules",
         "/agent/{agent_id}/drivers",
         "/agent/{agent_id}/skills",
-        "/agent/{agent_id}/workflows",
-        "/agent/{agent_id}/workflow/{workflow_id}",
-        "/agent/{agent_id}/workflow/{workflow_id}/harness",
-        "/agent/{agent_id}/workflow/{workflow_id}/toolkits",
+        "/agent/{agent_id}/config",
+        "/agent/{agent_id}/toolkits",
         "/agent/{agent_id}/prompts",
         "/agent/{agent_id}/sessions",
         "/agent/{agent_id}/session/{session}",
         "/agent/{agent_id}/session/{session}/mcp",
-        "/agent/{agent_id}/workflow/{workflow_id}/procedural-graph",
-        "/agent/{agent_id}/workflow/{workflow_id}/audit/episodes",
+        "/agent/{agent_id}/procedural-graph",
+        "/agent/{agent_id}/audit/episodes",
     }.issubset(paths)
+    assert "/agent/{agent_id}/configurations/{config_id}/session/{session}" not in paths
+    assert all(
+        parameter["name"] != "config_id"
+        for parameter in doc["paths"]["/agent/{agent_id}/session/{session}"]["post"][
+            "parameters"
+        ]
+    )
+    assert not any("/configurations/" in path and "/agent/" in path for path in paths)
     for removed in ("preprocess", "context", "generation", "postprocess"):
-        assert f"/agent/{{agent_id}}/workflow/{{workflow_id}}/{removed}" not in paths
+        assert (
+            f"/agent/{{agent_id}}/configurations/{{config_id}}/{removed}" not in paths
+        )
 
 
 async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_env):
@@ -1086,7 +978,7 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
 
     # 1) RestrictedPython & AST code validation
     valid_resp = await client.post(
-        "/api/v2/workflows/validate-code",
+        "/api/v2/agents/validate-code",
         headers=HEADERS,
         json={
             "code": (
@@ -1105,7 +997,7 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
     assert "kb__ask" in vbody["calls"]
 
     invalid_resp = await client.post(
-        "/api/v2/workflows/validate-code",
+        "/api/v2/agents/validate-code",
         headers=HEADERS,
         json={"code": "import os\noutput({'answer': 'bad'})"},
     )
@@ -1150,23 +1042,18 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
         {
             "studio-agent": {
                 "title": "Studio Demo",
-                "workflows": {
-                    "default": {
-                        "name": "Default",
-                        "execution_mode": "code",
-                        "toolkits": [
-                            {
-                                "toolkit": "static",
-                                "namespace": "docs",
-                                "context": "Studio trace context chunk",
-                            }
-                        ],
-                        "workflow_code": (
-                            "res = docs__get_static_context()\n"
-                            "output({'answer': '42 from studio', 'contexts': res['contexts'], 'is_answered': True})\n"
-                        ),
+                "execution_mode": "code",
+                "toolkits": [
+                    {
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "context": "Studio trace context chunk",
                     }
-                },
+                ],
+                "code": (
+                    "res = docs__get_static_context()\n"
+                    "output({'answer': '42 from studio', 'contexts': res['contexts'], 'is_answered': True})\n"
+                ),
             }
         }
     )
@@ -1187,7 +1074,7 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
 
         # Initialize procedural graph skeleton via v2 endpoint on StandaloneApplication
         pg_init = await sclient.put(
-            "/api/v2/agent/studio-agent/workflow/default/procedural-graph",
+            "/api/v2/agent/studio-agent/procedural-graph",
             json={"skeleton": True, "promote": True},
         )
         assert pg_init.status_code == 200
@@ -1227,9 +1114,7 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
 
         # Inspect recorded audit episode
         episodes = (
-            await sclient.get(
-                "/api/v2/agent/studio-agent/workflow/default/audit/episodes"
-            )
+            await sclient.get("/api/v2/agent/studio-agent/audit/episodes")
         ).json()
         assert len(episodes) >= 1
         assert episodes[0]["episode"]["query"] == "Test trace"

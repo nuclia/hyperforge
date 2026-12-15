@@ -15,7 +15,7 @@
             <option value="rest_v2">Multi-Tenant REST v2 (/api/v2/agent/{id}/*)</option>
           </select>
           <span class="desc">
-            Active mode: <strong>{{ workflowStore.resolvedMode }}</strong>
+            Active mode: <strong>{{ configurationStore.resolvedMode }}</strong>
           </span>
         </div>
 
@@ -88,16 +88,16 @@
 <script setup lang="ts">
 import { connectionSettings } from '@/api/client'
 import { useSchemaStore } from '@/stores/schema'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 const schemaStore = useSchemaStore()
 
 async function reconnect() {
   await Promise.all([
-    workflowStore.load(connectionSettings.defaultAgentId),
+    configurationStore.load(connectionSettings.defaultAgentId),
     schemaStore.load(connectionSettings.defaultAgentId),
   ])
   emit('close')

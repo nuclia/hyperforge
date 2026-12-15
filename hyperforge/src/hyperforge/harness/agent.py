@@ -1,3 +1,4 @@
+import json
 from typing import Any, cast
 
 from hyperforge.configure import (
@@ -92,7 +93,7 @@ class HarnessAgent:
             for rule in memory.get_rules()
             if isinstance(rule, str) or rule.prompt
         ]
-        workflow_context = {
+        agent_context = {
             "question": memory.original_question,
             "arguments": dict(memory.arguments),
             "history": [
@@ -108,7 +109,7 @@ class HarnessAgent:
         conv_metadata: dict[str, Any] = {
             "account": self.account,
             "agent_id": memory.get_agent_id(),
-            "workflow_id": memory.get_workflow_id(),
+            "config_id": memory.get_config_id(),
             "question_id": memory.original_question_uuid,
         }
         if self.config.description:
@@ -120,7 +121,7 @@ class HarnessAgent:
             "manager": manager,
             "drivers": manager.drivers,
             "nua_client": manager.nua,
-            "workflow_context": workflow_context,
+            "agent_context": agent_context,
         }
         runtime = ToolkitRuntime(
             drivers=manager.drivers,
@@ -180,9 +181,9 @@ class HarnessAgent:
         bridge = HarnessEventBridge(harness, memory)
         async with harness:
             if self.config.execution_mode == "code":
-                assert self.config.workflow_code is not None
-                event_stream = harness.run_code_workflow(
-                    self.config.workflow_code,
+                assert self.config.code is not None
+                event_stream = harness.run_code(
+                    self.config.code,
                     memory.original_question,
                     codemode_tool=configured_codemode,
                     arguments=memory.arguments,
@@ -245,4 +246,23 @@ class HarnessAgent:
         ]
         if rules:
             system_prompt += "\n\nRules:\n" + "\n".join(f"- {rule}" for rule in rules)
+        if memory.arguments:
+            parsed_args: dict[str, Any] = {}
+            for key, raw_val in memory.arguments.items():
+                if isinstance(raw_val, str) and raw_val[:1] in {"{", "["}:
+                    try:
+                        parsed_args[key] = json.loads(raw_val)
+                        continue
+                    except json.JSONDecodeError:
+                        pass
+                parsed_args[key] = raw_val
+            formatted_args = json.dumps(
+                parsed_args, indent=2, ensure_ascii=False, sort_keys=True
+            )
+            system_prompt += (
+                "\n\n<CONTEXT_PARAMETERS>\n"
+                "Structured context parameters provided for this invocation:\n"
+                f"{formatted_args}\n"
+                "</CONTEXT_PARAMETERS>"
+            )
         return system_prompt

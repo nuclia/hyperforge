@@ -11,7 +11,7 @@
         <div v-if="isNew" class="form-field">
           <label class="form-label">Agent <span class="required">*</span></label>
           <select class="form-input" v-model="localAgentId">
-            <option v-for="id in workflowStore.agentIds" :key="id" :value="id">{{ id }}</option>
+            <option v-for="id in configurationStore.agentIds" :key="id" :value="id">{{ id }}</option>
           </select>
         </div>
 
@@ -85,7 +85,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useSchemaStore } from '@/stores/schema'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import type { DriverConfig, JsonSchema } from '@/types/arag'
 import SchemaForm from '@/components/sidebar/SchemaForm.vue'
 
@@ -103,7 +103,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 
 const isNew = computed(() => props.driver === null)
 
@@ -195,7 +195,7 @@ watch(localIdentifier, (val, old) => {
 
 // Pre-populate suggestions from existing driver identifiers (for add mode)
 const existingIdentifiers = computed(() =>
-  workflowStore.allDrivers.map((d) => d.identifier),
+  configurationStore.allDrivers.map((d) => d.identifier),
 )
 
 const identifierConflict = computed(() => {

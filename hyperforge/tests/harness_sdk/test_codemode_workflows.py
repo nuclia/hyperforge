@@ -20,7 +20,7 @@ from hyperforge.harness_sdk import (
     ToolCallContext,
     ToolkitConfig,
     create_codemode_tool,
-    parse_workflow_output,
+    parse_code_output,
     tool,
 )
 from hyperforge.llm import NoopNuaClient
@@ -187,7 +187,7 @@ async def test_codemode_emit_step_and_workflow_context_globals() -> None:
         model_client=FailIfCalledModel(),
         tools=[cm],
         execution_context={
-            "workflow_context": {
+            "agent_context": {
                 "arguments": {"department": "finance"},
                 "history": [{"role": "user", "content": "prior q"}],
                 "rules": ["Be accurate"],
@@ -208,7 +208,7 @@ output({
 """
     events = [
         event
-        async for event in harness.run_code_workflow(
+        async for event in harness.run_code(
             code,
             "What is Q4 revenue?",
             codemode_tool=cm,
@@ -220,6 +220,12 @@ output({
     assert len(step_events) == 1
     assert step_events[0].payload["title"] == "Preprocess"
     assert step_events[0].payload["value"] == "finance"
+
+    tool_completed = next(
+        e for e in events if e.type == HarnessEventType.TOOL_COMPLETED
+    )
+    assert tool_completed.payload["tool"] == cm.name
+    assert tool_completed.payload["direct_code_run"] is True
 
     completed = events[-1]
     assert completed.type == HarnessEventType.TURN_COMPLETED
@@ -306,7 +312,7 @@ async def test_full_four_stage_pipeline_with_restart_runs_via_harness_code_mode(
         ),
     )
 
-    workflow_code = """
+    code = """
 attempt = 0
 answered = False
 queries = []
@@ -345,7 +351,7 @@ output({
     config = HarnessAgentConfig.model_validate(
         {
             "execution_mode": "code",
-            "workflow_code": workflow_code,
+            "code": code,
             "toolkits": [
                 {
                     "toolkit": "pipeline_demo",
@@ -364,7 +370,7 @@ output({
     session = BaseSessionMemory.from_config(
         MemoryConfig(),
         agent_id="rag-agent",
-        workflow_id="default",
+        config_id="default",
         rules=Rules(rules=["Strict grounding"]),
     )
     session.init("conv-rag-1")
@@ -397,13 +403,13 @@ output({
     assert "Restart" in step_titles
 
 
-def test_parse_workflow_output_variants() -> None:
-    assert parse_workflow_output("plain text").answer == "plain text"
-    none_out = parse_workflow_output(None)
+def test_parse_code_output_variants() -> None:
+    assert parse_code_output("plain text").answer == "plain text"
+    none_out = parse_code_output(None)
     assert none_out.answer == ""
     assert none_out.is_answered is False
 
-    structured = parse_workflow_output(
+    structured = parse_code_output(
         {
             "answer": "42",
             "related_questions": ["Why 42?"],
@@ -414,5 +420,5 @@ def test_parse_workflow_output_variants() -> None:
     assert structured.related_questions == ["Why 42?"]
     assert structured.metadata == {"extra_metric": 0.98}
 
-    arbitrary = parse_workflow_output({"count": 5})
+    arbitrary = parse_code_output({"count": 5})
     assert arbitrary.answer == '{"count": 5}'

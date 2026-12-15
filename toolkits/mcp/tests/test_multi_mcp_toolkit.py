@@ -341,7 +341,7 @@ async def test_multi_mcp_sdk_summarizes_servers_and_performs_deep_interaction(
         session = EphemeralSessionMemory.from_config(
             config=MemoryConfig(),
             agent_id="multi-mcp-sdk-test",
-            workflow_id="default",
+            config_id="default",
             rules=Rules(),
         )
         session.init("multi-mcp-sdk-session")
@@ -457,7 +457,7 @@ async def test_multi_mcp_harness_e2e_selects_server_and_chains_deep_tools(
             session = EphemeralSessionMemory.from_config(
                 config=MemoryConfig(),
                 agent_id="multi-mcp-e2e-agent",
-                workflow_id="default",
+                config_id="default",
                 rules=Rules(),
             )
             session.init("multi-mcp-e2e-session")

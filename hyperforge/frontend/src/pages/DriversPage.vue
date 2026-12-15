@@ -4,7 +4,7 @@
       <div class="page-header-left">
         <h1 class="page-title">Drivers & Data Connectors</h1>
         <span class="page-subtitle">
-          Configured external backends (NucliaDB, Sync OAuth, MCP HTTP/Stdio, A2A, Google, Perplexity) referenced by workflow toolkits
+          Configured external backends (NucliaDB, Sync OAuth, MCP HTTP/Stdio, A2A, Google, Perplexity) referenced by configuration toolkits
         </span>
       </div>
       <div class="header-actions">
@@ -18,11 +18,11 @@
     </div>
 
     <!-- Empty state -->
-    <div v-if="workflowStore.allDrivers.length === 0" class="empty-state">
+    <div v-if="configurationStore.allDrivers.length === 0" class="empty-state">
       <div class="empty-icon">⛁</div>
       <p>No drivers configured yet.</p>
       <p class="empty-hint">
-        Add a Knowledge Box, MCP server, A2A endpoint, or web search provider, then bind its identifier in a workflow Toolkit.
+        Add a Knowledge Box, MCP server, A2A endpoint, or web search provider, then bind its identifier in a configuration Toolkit.
       </p>
       <button class="btn-primary" @click="openAdd">+ Add First Driver</button>
     </div>
@@ -42,7 +42,7 @@
         </thead>
         <tbody>
           <tr
-            v-for="d in workflowStore.allDrivers"
+            v-for="d in configurationStore.allDrivers"
             :key="`${d.agentId}:${d.identifier}`"
             class="driver-row"
             @click="openEdit(d)"
@@ -96,7 +96,7 @@
           <code>{{ deleteTarget.agentId }}</code>?
         </p>
         <p class="modal-warn">
-          Any workflow toolkit referencing <code>{{ deleteTarget.identifier }}</code> will fail until rebound.
+          Any configuration toolkit referencing <code>{{ deleteTarget.identifier }}</code> will fail until rebound.
         </p>
         <div class="modal-actions">
           <button class="btn-ghost" @click="deleteTarget = null">Cancel</button>
@@ -109,11 +109,11 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useWorkflowStore } from '@/stores/workflow'
+import { useConfigurationStore } from '@/stores/configuration'
 import type { DriverConfig } from '@/types/arag'
 import DriverEditPanel from '@/components/drivers/DriverEditPanel.vue'
 
-const workflowStore = useWorkflowStore()
+const configurationStore = useConfigurationStore()
 
 const panelOpen = ref(false)
 const editingDriver = ref<DriverConfig | null>(null)
@@ -122,7 +122,7 @@ const actionError = ref<string | null>(null)
 
 function openAdd() {
   editingDriver.value = null
-  editingAgentId.value = workflowStore.activeAgentId || workflowStore.agentIds[0] || 'default'
+  editingAgentId.value = configurationStore.activeAgentId || configurationStore.agentIds[0] || 'default'
   panelOpen.value = true
 }
 
@@ -136,16 +136,16 @@ async function onSave(payload: { agentId: string; driver: DriverConfig; isNew: b
   actionError.value = null
   try {
     if (payload.isNew) {
-      await workflowStore.addDriver(payload.agentId, payload.driver)
+      await configurationStore.addDriver(payload.agentId, payload.driver)
     } else {
-      await workflowStore.updateDriver(
+      await configurationStore.updateDriver(
         payload.agentId,
         payload.driver.identifier,
         payload.driver,
       )
     }
-    if (workflowStore.resolvedMode === 'standalone') {
-      await workflowStore.save()
+    if (configurationStore.resolvedMode === 'standalone') {
+      await configurationStore.save()
     }
     panelOpen.value = false
   } catch (e: unknown) {
@@ -154,16 +154,13 @@ async function onSave(payload: { agentId: string; driver: DriverConfig; isNew: b
 }
 
 function usagesForDriver(agentId: string, identifier: string): string[] {
-  const agent = workflowStore.config[agentId]
+  const agent = configurationStore.config[agentId]
   if (!agent) return []
   const refs: string[] = []
-  for (const [wfId, wf] of Object.entries(agent.workflows ?? {})) {
-    for (const tk of wf.toolkits ?? []) {
-      const src = tk.source
-      const srcs = Array.isArray(tk.sources) ? tk.sources : []
-      if (src === identifier || srcs.includes(identifier)) {
-        refs.push(`${wfId}/${tk.namespace || tk.toolkit}`)
-      }
+  for (const toolkit of agent.toolkits) {
+    const sources = Array.isArray(toolkit.sources) ? toolkit.sources : []
+    if (toolkit.source === identifier || sources.includes(identifier)) {
+      refs.push(toolkit.namespace || toolkit.toolkit)
     }
   }
   return refs
@@ -179,12 +176,12 @@ async function doDelete() {
   if (!deleteTarget.value) return
   actionError.value = null
   try {
-    await workflowStore.removeDriver(
+    await configurationStore.removeDriver(
       deleteTarget.value.agentId,
       deleteTarget.value.identifier,
     )
-    if (workflowStore.resolvedMode === 'standalone') {
-      await workflowStore.save()
+    if (configurationStore.resolvedMode === 'standalone') {
+      await configurationStore.save()
     }
     deleteTarget.value = null
   } catch (e: unknown) {

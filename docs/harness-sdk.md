@@ -146,12 +146,6 @@ config = {
     ],
     "rules": {"rules": ["Be concise"]},
     "memory": {},
-    "workflow": {
-        "id": "default",
-        "name": "Default workflow",
-        "description": None,
-        "parameters": {},
-    },
 }
 
 memory = await hyperforge.engine.main(
@@ -334,7 +328,7 @@ rejected. Tool and utility results share the same serialization and size limits.
 
 Capability names must be unique ASCII public, non-keyword Python identifiers and must not
 conflict with worker names such as `codemode`, `output`, `call`, `parallel`,
-`emit_step`, `workflow_context`, `save`, `question`, `agent_id`, `dataclass`,
+`emit_step`, `agent_context`, `save`, `question`, `agent_id`, `dataclass`,
 `Chunk`, `Context`, `List`, `Any`, `Dict`, `re`, or `math`.
 Utility names must not collide with active tool names; collisions fail rather
 than silently shadowing a tool. Function arguments named `agent_id` pass through
@@ -351,11 +345,11 @@ generation $\rightarrow$ postprocess/restart loops):
   call order while enforcing `max_nested_calls` and `UsageLimits.max_tool_calls`.
 - `emit_step(title, reason="", value="")` emits a bounded `WORKFLOW_STEP` event
   attributed to the outer Code Mode invocation.
-- `workflow_context` provides read-only JSON session state (`question`,
+- `agent_context` provides read-only JSON session state (`question`,
   `arguments`, `history`, `rules`, `user_info`).
-- `AgentHarness.run_code_workflow(code, prompt, ...)` (or
-  `HarnessAgentConfig(execution_mode="code", workflow_code=...)`) executes a
-  workflow script inside a normal `AgentHarness` turn without an outer solver LLM
+- `AgentHarness.run_code(code, prompt, ...)` (or
+  `HarnessAgentConfig(execution_mode="code", code=...)`) executes a script
+  inside a normal `AgentHarness` turn without an outer solver LLM
   request, normalizing `output({...})` through `WorkflowOutput` (`answer`,
   `citations`, `contexts`, `related_questions`, `visualizations`, `is_answered`).
 
