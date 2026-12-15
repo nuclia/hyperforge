@@ -24,3 +24,7 @@ class ExportEncryptionError(RetrievalAgentError):
 
 class InvalidTargetAgentError(RetrievalAgentError):
     """Exception raised when the target agent is invalid for an operation."""
+
+
+class ConflictError(RetrievalAgentError):
+    """Exception raised when creating or updating a resource violates uniqueness."""
