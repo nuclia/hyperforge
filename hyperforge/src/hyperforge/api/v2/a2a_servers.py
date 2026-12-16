@@ -9,6 +9,7 @@ from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.request_handlers.response_helpers import agent_card_to_dict
 from a2a.server.routes.jsonrpc_dispatcher import JsonRpcDispatcher
 from a2a.server.tasks import InMemoryTaskStore, TaskStore
+from a2a.types import a2a_pb2
 from a2a.utils import TransportProtocol
 from fastapi import APIRouter, Header, HTTPException
 from starlette.requests import Request
@@ -56,6 +57,7 @@ class _A2AServerRuntime:
     executor: HyperforgeA2AExecutor
     request_handler: DefaultRequestHandler
     dispatcher: JsonRpcDispatcher
+    agent_card: a2a_pb2.AgentCard
 
 
 def _runtime_cache(app: Any) -> dict[tuple[str, str], _A2AServerRuntime]:
@@ -103,7 +105,8 @@ async def _get_or_create_runtime(
     existing = cache.get(key)
     if existing is not None:
         existing.context.server_config = record
-        existing.request_handler.agent_card = card
+        existing.agent_card = card
+        existing.request_handler._agent_card = card
         existing.request_handler.extended_agent_card = card
         return existing
 
@@ -147,6 +150,7 @@ async def _get_or_create_runtime(
         executor=executor,
         request_handler=request_handler,
         dispatcher=dispatcher,
+        agent_card=card,
     )
     cache[key] = runtime
     return runtime
@@ -405,6 +409,6 @@ async def a2a_server_jsonrpc_handler(
         raise HTTPException(status_code=404, detail="A2A server is disabled")
 
     runtime = await _get_or_create_runtime(request, x_stf_account, record)
-    if not runtime.request_handler.agent_card.skills:
+    if not runtime.agent_card.skills:
         raise HTTPException(status_code=404, detail="A2A server has no enabled skills")
     return await runtime.dispatcher.handle_requests(request)

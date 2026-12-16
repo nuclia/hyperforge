@@ -60,6 +60,23 @@ class MCPServerPrompt(PromptConfig):
     """Prompt template with arguments exposed on an MCP Server."""
 
 
+class MCPServerParameter(BaseModel):
+    """Server-level parameter defined on an MCP Server and injected into tool/agent context."""
+
+    name: str = Field(min_length=1)
+    value: str = ""
+    description: str | None = None
+    inject_in_context: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("MCPServerParameter name must not be blank")
+        return cleaned
+
+
 class MCPExposedToolkit(BaseModel):
     """Configures a registered Hyperforge toolkit and filters which tools are exposed."""
 
@@ -287,7 +304,14 @@ def _validate_mcp_collections(
     toolkits: list[MCPExposedToolkit],
     agent_tools: list[MCPAgentTool],
     drivers: list[DriverConfig[Any]],
+    parameters: list[MCPServerParameter] | None = None,
 ) -> None:
+    param_names: set[str] = set()
+    for param in parameters or []:
+        if param.name in param_names:
+            raise ValueError(f"Duplicate MCP server parameter name: {param.name!r}")
+        param_names.add(param.name)
+
     prompt_names: set[str] = set()
     for p in prompts:
         if p.name in prompt_names:
@@ -324,6 +348,10 @@ class MCPServerCreate(BaseModel):
     instructions: str | None = None
     version: str = Field(default="1.0.0", min_length=1)
     enabled: bool = True
+    parameters: list[MCPServerParameter] = Field(
+        default_factory=list,
+        description="Server-level parameters injected into wrapped agent and toolkit execution context.",
+    )
     prompts: list[MCPServerPrompt] = Field(default_factory=list)
     toolkits: list[MCPExposedToolkit] = Field(default_factory=list)
     agent_tools: list[MCPAgentTool] = Field(default_factory=list)
@@ -339,7 +367,11 @@ class MCPServerCreate(BaseModel):
     @model_validator(mode="after")
     def check_uniqueness(self) -> "MCPServerCreate":
         _validate_mcp_collections(
-            self.prompts, self.toolkits, self.agent_tools, self.drivers
+            self.prompts,
+            self.toolkits,
+            self.agent_tools,
+            self.drivers,
+            self.parameters,
         )
         return self
 
@@ -350,6 +382,7 @@ class MCPServerUpdate(BaseModel):
     instructions: str | None = None
     version: str | None = Field(default=None, min_length=1)
     enabled: bool | None = None
+    parameters: list[MCPServerParameter] | None = None
     prompts: list[MCPServerPrompt] | None = None
     toolkits: list[MCPExposedToolkit] | None = None
     agent_tools: list[MCPAgentTool] | None = None
@@ -364,12 +397,20 @@ class MCPServerRecord(BaseModel):
     instructions: str | None = None
     version: str = "1.0.0"
     enabled: bool = True
+    parameters: list[MCPServerParameter] = Field(default_factory=list)
     prompts: list[MCPServerPrompt] = Field(default_factory=list)
     toolkits: list[MCPExposedToolkit] = Field(default_factory=list)
     agent_tools: list[MCPAgentTool] = Field(default_factory=list)
     drivers: list[Any] = Field(default_factory=list)
     created: datetime | None = None
     modified: datetime | None = None
+
+    def injected_context_parameters(self) -> dict[str, str]:
+        return {
+            param.name: param.value
+            for param in self.parameters
+            if param.inject_in_context
+        }
 
 
 class MCPToolPreview(BaseModel):

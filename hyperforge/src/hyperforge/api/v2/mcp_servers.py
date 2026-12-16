@@ -376,6 +376,7 @@ async def _call_wrapped_agent_tool(
     account: str,
     wrapped: MCPAgentTool,
     arguments: dict[str, Any],
+    server_context_params: dict[str, str] | None = None,
 ) -> Sequence[TextContent | ImageContent | EmbeddedResource]:
     schema = wrapped.resolved_input_schema()
     effective_args = wrapped.apply_defaults(arguments)
@@ -408,8 +409,13 @@ async def _call_wrapped_agent_tool(
     else:
         target_session = current_request.headers.get("mcp-session-id") or "ephemeral"
 
-    question = wrapped.render_question(effective_args)
-    context_arguments = wrapped.extract_context_arguments(effective_args)
+    question = wrapped.render_question(
+        {**(server_context_params or {}), **effective_args}
+    )
+    context_arguments = {
+        **(server_context_params or {}),
+        **wrapped.extract_context_arguments(effective_args),
+    }
     interaction = InteractionRequest(
         question=question,
         headers=interaction_headers,
@@ -538,6 +544,7 @@ async def _dispatch_mcp_server_tool(
     manager: Manager,
     direct_tools: dict[str, HarnessTool[Any, Any]],
     agent_tools: dict[str, MCPAgentTool],
+    server_context_params: dict[str, str],
     name: str,
     arguments: dict[str, Any] | None,
 ) -> Sequence[TextContent | ImageContent | EmbeddedResource]:
@@ -555,7 +562,7 @@ async def _dispatch_mcp_server_tool(
             manager=manager,
             mcp_server=mcp_server,
             headers=headers,
-            arguments=call_args,
+            arguments={**server_context_params, **call_args},
             conversation_id=conv_id,
         )
         try:
@@ -578,6 +585,7 @@ async def _dispatch_mcp_server_tool(
             account=account,
             wrapped=agent_tools[name],
             arguments=call_args,
+            server_context_params=server_context_params,
         )
 
     raise ResourceError(f"Unknown tool: {name}")
@@ -588,7 +596,11 @@ async def _list_server_prompts(prompts: list[MCPServerPrompt]) -> list[Prompt]:
         Prompt(
             name=p.name,
             description=p.description,
-            arguments=p.arguments,  # type: ignore[arg-type]
+            arguments=(
+                [a.model_dump(exclude_none=True) for a in p.arguments]  # type: ignore[misc]
+                if p.arguments is not None
+                else None
+            ),
         )
         for p in prompts
     ]
@@ -596,14 +608,16 @@ async def _list_server_prompts(prompts: list[MCPServerPrompt]) -> list[Prompt]:
 
 async def _get_server_prompt(
     prompts: list[MCPServerPrompt],
+    server_context_params: dict[str, str],
     name: str,
     arguments: dict[str, Any] | None = None,
 ) -> GetPromptResult:
     prompt = next((p for p in prompts if p.name == name), None)
     if prompt is None:
         raise ResourceError(f"Unknown prompt: {name}")
+    merged_args = {**server_context_params, **(arguments or {})}
     try:
-        rendered = render_prompt_config(prompt, arguments)
+        rendered = render_prompt_config(prompt, merged_args)
     except (ValueError, KeyError) as exc:
         raise ResourceError(str(exc)) from exc
     return GetPromptResult(
@@ -646,6 +660,8 @@ async def _create_configured_mcp_server(
     async def list_tools_handler() -> list[Tool]:
         return list(mcp_tools)
 
+    server_context_params = record.injected_context_parameters()
+
     mcp_server.call_tool()(
         partial(
             _dispatch_mcp_server_tool,
@@ -656,10 +672,13 @@ async def _create_configured_mcp_server(
             driver_manager,
             direct_tools,
             agent_tools,
+            server_context_params,
         )
     )
     mcp_server.list_prompts()(partial(_list_server_prompts, record.prompts))
-    mcp_server.get_prompt()(partial(_get_server_prompt, record.prompts))
+    mcp_server.get_prompt()(
+        partial(_get_server_prompt, record.prompts, server_context_params)
+    )
 
     transport_manager: MCPTransport | StreamableHTTPSessionManager
     if app.mcp_sessions is not None:

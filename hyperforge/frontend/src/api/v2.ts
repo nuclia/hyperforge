@@ -1,5 +1,9 @@
 import { apiFetch, buildAuthHeaders } from './client'
 import type {
+  A2AServerCreate,
+  A2AServerRecord,
+  A2AServerSkill,
+  A2AServerUpdate,
   AragAnswer,
   AuditTrajectory,
   DriverConfig,
@@ -12,6 +16,13 @@ import type {
   HarnessMemory,
   HarnessSkill,
   JsonSchema,
+  MCPAgentTool,
+  MCPExposedToolkit,
+  MCPServerCreate,
+  MCPServerPrompt,
+  MCPServerRecord,
+  MCPServerUpdate,
+  MCPToolPreview,
   NodeGuidancePolicy,
   ProceduralEvolutionRun,
   ProceduralGraph,
@@ -541,4 +552,227 @@ export async function* streamChatNdjson(
       // ignore
     }
   }
+}
+
+// ── MCP Servers (/api/v2/mcp-servers) ─────────────────────────────────────
+
+export async function listMcpServersV2(): Promise<MCPServerRecord[]> {
+  return apiFetch<MCPServerRecord[]>('/api/v2/mcp-servers')
+}
+
+export async function createMcpServerV2(
+  payload: MCPServerCreate,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>('/api/v2/mcp-servers', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function getMcpServerV2(serverId: string): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}`,
+  )
+}
+
+export async function updateMcpServerV2(
+  serverId: string,
+  payload: MCPServerUpdate,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+  )
+}
+
+export async function deleteMcpServerV2(serverId: string): Promise<void> {
+  await apiFetch(`/api/v2/mcp-servers/${encodeURIComponent(serverId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function previewMcpServerToolsV2(
+  serverId: string,
+): Promise<MCPToolPreview[]> {
+  return apiFetch<MCPToolPreview[]>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/tools`,
+  )
+}
+
+export async function addMcpServerPromptV2(
+  serverId: string,
+  prompt: MCPServerPrompt,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/prompts`,
+    { method: 'POST', body: JSON.stringify(prompt) },
+  )
+}
+
+export async function updateMcpServerPromptV2(
+  serverId: string,
+  promptIdOrName: string,
+  prompt: MCPServerPrompt,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/prompts/${encodeURIComponent(promptIdOrName)}`,
+    { method: 'PATCH', body: JSON.stringify(prompt) },
+  )
+}
+
+export async function deleteMcpServerPromptV2(
+  serverId: string,
+  promptIdOrName: string,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/prompts/${encodeURIComponent(promptIdOrName)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function addMcpServerToolkitV2(
+  serverId: string,
+  toolkit: MCPExposedToolkit,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/toolkits`,
+    { method: 'POST', body: JSON.stringify(toolkit) },
+  )
+}
+
+export async function updateMcpServerToolkitV2(
+  serverId: string,
+  toolkitIdOrNs: string,
+  toolkit: MCPExposedToolkit,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/toolkits/${encodeURIComponent(toolkitIdOrNs)}`,
+    { method: 'PATCH', body: JSON.stringify(toolkit) },
+  )
+}
+
+export async function deleteMcpServerToolkitV2(
+  serverId: string,
+  toolkitIdOrNs: string,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/toolkits/${encodeURIComponent(toolkitIdOrNs)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function addMcpServerAgentToolV2(
+  serverId: string,
+  agentTool: MCPAgentTool,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/agent-tools`,
+    { method: 'POST', body: JSON.stringify(agentTool) },
+  )
+}
+
+export async function updateMcpServerAgentToolV2(
+  serverId: string,
+  toolIdOrName: string,
+  agentTool: MCPAgentTool,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/agent-tools/${encodeURIComponent(toolIdOrName)}`,
+    { method: 'PATCH', body: JSON.stringify(agentTool) },
+  )
+}
+
+export async function deleteMcpServerAgentToolV2(
+  serverId: string,
+  toolIdOrName: string,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/agent-tools/${encodeURIComponent(toolIdOrName)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function addMcpServerDriverV2(
+  serverId: string,
+  driver: DriverConfig,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/drivers`,
+    { method: 'POST', body: JSON.stringify(driver) },
+  )
+}
+
+export async function deleteMcpServerDriverV2(
+  serverId: string,
+  driverIdOrIdentifier: string,
+): Promise<MCPServerRecord> {
+  return apiFetch<MCPServerRecord>(
+    `/api/v2/mcp-servers/${encodeURIComponent(serverId)}/drivers/${encodeURIComponent(driverIdOrIdentifier)}`,
+    { method: 'DELETE' },
+  )
+}
+
+// ── A2A Servers (/api/v2/a2a-servers) ─────────────────────────────────────
+
+export async function listA2aServersV2(): Promise<A2AServerRecord[]> {
+  return apiFetch<A2AServerRecord[]>('/api/v2/a2a-servers')
+}
+
+export async function createA2aServerV2(
+  payload: A2AServerCreate,
+): Promise<A2AServerRecord> {
+  return apiFetch<A2AServerRecord>('/api/v2/a2a-servers', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function getA2aServerV2(serverId: string): Promise<A2AServerRecord> {
+  return apiFetch<A2AServerRecord>(
+    `/api/v2/a2a-servers/${encodeURIComponent(serverId)}`,
+  )
+}
+
+export async function updateA2aServerV2(
+  serverId: string,
+  payload: A2AServerUpdate,
+): Promise<A2AServerRecord> {
+  return apiFetch<A2AServerRecord>(
+    `/api/v2/a2a-servers/${encodeURIComponent(serverId)}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+  )
+}
+
+export async function deleteA2aServerV2(serverId: string): Promise<void> {
+  await apiFetch(`/api/v2/a2a-servers/${encodeURIComponent(serverId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function upsertA2aServerSkillV2(
+  serverId: string,
+  skill: A2AServerSkill,
+): Promise<A2AServerRecord> {
+  return apiFetch<A2AServerRecord>(
+    `/api/v2/a2a-servers/${encodeURIComponent(serverId)}/skills`,
+    { method: 'POST', body: JSON.stringify(skill) },
+  )
+}
+
+export async function deleteA2aServerSkillV2(
+  serverId: string,
+  skillId: string,
+): Promise<A2AServerRecord> {
+  return apiFetch<A2AServerRecord>(
+    `/api/v2/a2a-servers/${encodeURIComponent(serverId)}/skills/${encodeURIComponent(skillId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function fetchA2aAgentCardV2(
+  serverId: string,
+): Promise<Record<string, unknown>> {
+  return apiFetch<Record<string, unknown>>(
+    `/api/v2/a2a-servers/${encodeURIComponent(serverId)}/.well-known/agent-card.json`,
+  )
 }

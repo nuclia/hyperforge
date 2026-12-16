@@ -13,6 +13,11 @@
         <span>Drivers</span>
       </RouterLink>
 
+      <RouterLink to="/servers" class="nav-link" active-class="nav-link--active">
+        <span class="nav-icon">⇄</span>
+        <span>Servers</span>
+      </RouterLink>
+
       <RouterLink to="/procedural" class="nav-link" active-class="nav-link--active">
         <span class="nav-icon">◈</span>
         <span>Graphs</span>

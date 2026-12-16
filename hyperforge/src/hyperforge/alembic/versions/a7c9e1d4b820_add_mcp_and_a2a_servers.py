@@ -28,6 +28,12 @@ def upgrade() -> None:
         sa.Column("instructions", sa.Text(), nullable=True),
         sa.Column("version", sa.String(), server_default="1.0.0", nullable=False),
         sa.Column("enabled", sa.Boolean(), server_default=sa.true(), nullable=False),
+        sa.Column(
+            "parameters",
+            json_type,
+            server_default=sa.text("'[]'::jsonb"),
+            nullable=False,
+        ),
         sa.Column("created", sa.DateTime(), nullable=True),
         sa.Column("modified", sa.DateTime(), nullable=True),
         sa.PrimaryKeyConstraint("account", "server_id"),

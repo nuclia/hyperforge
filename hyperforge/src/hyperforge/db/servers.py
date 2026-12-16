@@ -33,6 +33,7 @@ from hyperforge.servers.models import (
     MCPAgentToolParameter,
     MCPExposedToolkit,
     MCPServerCreate,
+    MCPServerParameter,
     MCPServerPrompt,
     MCPServerRecord,
     MCPServerUpdate,
@@ -74,6 +75,7 @@ mcp_servers = sa.Table(
     sa.Column("instructions", sa.Text, nullable=True),
     sa.Column("version", sa.String, nullable=False, server_default="1.0.0"),
     sa.Column("enabled", sa.Boolean, nullable=False, server_default=sa.true()),
+    sa.Column("parameters", JSONB, nullable=False, default=list),
     sa.Column("created", sa.DateTime, default=sa.func.now()),
     sa.Column("modified", sa.DateTime, onupdate=sa.func.now()),
 )
@@ -752,6 +754,7 @@ class InMemoryServerStore(_BaseSubresourceMixin):
             instructions=payload.instructions,
             version=payload.version,
             enabled=payload.enabled,
+            parameters=copy.deepcopy(payload.parameters),
             prompts=prompts,
             toolkits=copy.deepcopy(payload.toolkits),
             agent_tools=copy.deepcopy(payload.agent_tools),
@@ -770,6 +773,11 @@ class InMemoryServerStore(_BaseSubresourceMixin):
         if existing is None:
             raise exceptions.NotFoundError(f"MCP server {server_id!r} not found")
 
+        parameters = (
+            copy.deepcopy(payload.parameters)
+            if payload.parameters is not None
+            else existing.parameters
+        )
         prompts = (
             [
                 p.model_copy(update={"prompt_id": p.prompt_id or str(uuid.uuid4())})
@@ -798,7 +806,9 @@ class InMemoryServerStore(_BaseSubresourceMixin):
         )
 
         try:
-            _validate_mcp_collections(prompts, toolkits, agent_tools, drivers)
+            _validate_mcp_collections(
+                prompts, toolkits, agent_tools, drivers, parameters
+            )
         except ValueError as exc:
             raise exceptions.ConflictError(str(exc)) from exc
 
@@ -825,6 +835,7 @@ class InMemoryServerStore(_BaseSubresourceMixin):
                 "enabled": (
                     payload.enabled if payload.enabled is not None else existing.enabled
                 ),
+                "parameters": parameters,
                 "prompts": prompts,
                 "toolkits": toolkits,
                 "agent_tools": agent_tools,
@@ -1234,12 +1245,16 @@ class PostgresServerStore(_BaseSubresourceMixin):
                     instructions=row["instructions"],
                     version=row["version"],
                     enabled=bool(row["enabled"]),
+                    parameters=[
+                        MCPServerParameter.model_validate(p)
+                        for p in _decode_json(dict(row).get("parameters"), [])
+                    ],
                     prompts=prompts,
                     toolkits=toolkits,
                     agent_tools=agent_tools,
                     drivers=drivers,
-                    created=row["created"],
-                    modified=row["modified"],
+                    created=dict(row).get("created"),
+                    modified=dict(row).get("modified"),
                 )
             )
         return result
@@ -1266,12 +1281,16 @@ class PostgresServerStore(_BaseSubresourceMixin):
             instructions=row["instructions"],
             version=row["version"],
             enabled=bool(row["enabled"]),
+            parameters=[
+                MCPServerParameter.model_validate(p)
+                for p in _decode_json(dict(row).get("parameters"), [])
+            ],
             prompts=prompts,
             toolkits=toolkits,
             agent_tools=agent_tools,
             drivers=drivers,
-            created=row["created"],
-            modified=row["modified"],
+            created=dict(row).get("created"),
+            modified=dict(row).get("modified"),
         )
 
     async def create_mcp_server(
@@ -1299,6 +1318,7 @@ class PostgresServerStore(_BaseSubresourceMixin):
                     instructions=payload.instructions,
                     version=payload.version,
                     enabled=payload.enabled,
+                    parameters=[p.model_dump() for p in payload.parameters],
                 )
             )
             await self._replace_mcp_children(
@@ -1315,6 +1335,11 @@ class PostgresServerStore(_BaseSubresourceMixin):
         self, account: str, server_id: str, payload: MCPServerUpdate
     ) -> MCPServerRecord:
         existing = await self.get_mcp_server(account, server_id, redact_drivers=False)
+        parameters = (
+            payload.parameters
+            if payload.parameters is not None
+            else existing.parameters
+        )
         prompts = payload.prompts if payload.prompts is not None else existing.prompts
         toolkits = (
             payload.toolkits if payload.toolkits is not None else existing.toolkits
@@ -1331,7 +1356,9 @@ class PostgresServerStore(_BaseSubresourceMixin):
         )
 
         try:
-            _validate_mcp_collections(prompts, toolkits, agent_tools, drivers)
+            _validate_mcp_collections(
+                prompts, toolkits, agent_tools, drivers, parameters
+            )
         except ValueError as exc:
             raise exceptions.ConflictError(str(exc)) from exc
 
@@ -1357,6 +1384,7 @@ class PostgresServerStore(_BaseSubresourceMixin):
             "enabled": (
                 payload.enabled if payload.enabled is not None else existing.enabled
             ),
+            "parameters": [p.model_dump() for p in parameters],
         }
         async with self.database.transaction():
             await self.database.execute(
@@ -1467,8 +1495,8 @@ class PostgresServerStore(_BaseSubresourceMixin):
                         row["allowed_forwarded_headers"], []
                     ),
                     skills=skills,
-                    created=row["created"],
-                    modified=row["modified"],
+                    created=dict(row).get("created"),
+                    modified=dict(row).get("modified"),
                 )
             )
         return result
@@ -1503,8 +1531,8 @@ class PostgresServerStore(_BaseSubresourceMixin):
                 row["allowed_forwarded_headers"], []
             ),
             skills=skills,
-            created=row["created"],
-            modified=row["modified"],
+            created=dict(row).get("created"),
+            modified=dict(row).get("modified"),
         )
 
     async def create_a2a_server(

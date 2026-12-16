@@ -598,3 +598,174 @@ export const KNOWN_MODELS: string[] = [
   'gcp-claude-4-5-haiku',
   'gcp-claude-4-5-sonnet',
 ]
+
+// ── MCP Servers & A2A Servers (/api/v2/mcp-servers & /api/v2/a2a-servers) ─
+
+export interface MCPServerParameter {
+  name: string
+  value: string
+  description?: string | null
+  inject_in_context: boolean
+}
+
+export type MCPServerPrompt = PromptConfig
+
+export interface MCPExposedToolkit {
+  id?: string
+  toolkit: string
+  namespace?: string | null
+  title?: string | null
+  config: Record<string, unknown>
+  source_agent_id?: string | null
+  enabled_tools?: string[] | null
+  disabled_tools: string[]
+}
+
+export type MCPParameterType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'array'
+  | 'object'
+
+export interface MCPAgentToolParameter {
+  name: string
+  type: MCPParameterType
+  description?: string | null
+  required: boolean
+  default?: unknown
+  enum?: unknown[] | null
+  items?: Record<string, unknown> | null
+  properties?: Record<string, unknown> | null
+}
+
+export type MCPContextMapping = 'all' | 'selected'
+export type MCPSessionMode = 'mcp_session' | 'ephemeral' | 'fixed'
+
+export interface MCPAgentTool {
+  id?: string
+  tool_name: string
+  description: string
+  agent_id: string
+  parameters?: MCPAgentToolParameter[] | null
+  input_schema?: JsonSchema | null
+  question_template?: string | null
+  context_mapping: MCPContextMapping
+  context_parameters: string[]
+  session_mode: MCPSessionMode
+  fixed_session_id?: string | null
+}
+
+export interface MCPServerCreate {
+  server_id?: string | null
+  name: string
+  description?: string | null
+  instructions?: string | null
+  version?: string
+  enabled?: boolean
+  parameters?: MCPServerParameter[]
+  prompts?: MCPServerPrompt[]
+  toolkits?: MCPExposedToolkit[]
+  agent_tools?: MCPAgentTool[]
+  drivers?: DriverConfig[]
+}
+
+export interface MCPServerUpdate {
+  name?: string
+  description?: string | null
+  instructions?: string | null
+  version?: string
+  enabled?: boolean
+  parameters?: MCPServerParameter[]
+  prompts?: MCPServerPrompt[]
+  toolkits?: MCPExposedToolkit[]
+  agent_tools?: MCPAgentTool[]
+  drivers?: DriverConfig[]
+}
+
+export interface MCPServerRecord {
+  account: string
+  server_id: string
+  name: string
+  description?: string | null
+  instructions?: string | null
+  version: string
+  enabled: boolean
+  parameters: MCPServerParameter[]
+  prompts: MCPServerPrompt[]
+  toolkits: MCPExposedToolkit[]
+  agent_tools: MCPAgentTool[]
+  drivers: DriverConfig[]
+  created?: string | null
+  modified?: string | null
+}
+
+export interface MCPToolPreview {
+  name: string
+  description?: string | null
+  input_schema: JsonSchema
+  source_type: 'toolkit' | 'agent'
+  source_id: string
+}
+
+export interface A2AServerSkill {
+  id: string
+  agent_id: string
+  name?: string | null
+  description?: string | null
+  tags: string[]
+  examples: string[]
+  input_modes: string[]
+  output_modes: string[]
+  default_arguments: Record<string, string>
+  enabled: boolean
+}
+
+export interface A2AServerCreate {
+  server_id?: string | null
+  name: string
+  description?: string
+  version?: string
+  enabled?: boolean
+  provider_organization?: string
+  provider_url?: string
+  default_input_modes?: string[]
+  default_output_modes?: string[]
+  default_skill_id?: string | null
+  allowed_forwarded_headers?: string[]
+  skills?: A2AServerSkill[]
+}
+
+export interface A2AServerUpdate {
+  name?: string
+  description?: string
+  version?: string
+  enabled?: boolean
+  provider_organization?: string
+  provider_url?: string
+  default_input_modes?: string[]
+  default_output_modes?: string[]
+  default_skill_id?: string | null
+  clear_default_skill_id?: boolean
+  allowed_forwarded_headers?: string[]
+  skills?: A2AServerSkill[]
+}
+
+export interface A2AServerRecord {
+  account: string
+  server_id: string
+  name: string
+  description: string
+  version: string
+  enabled: boolean
+  provider_organization: string
+  provider_url: string
+  default_input_modes: string[]
+  default_output_modes: string[]
+  default_skill_id?: string | null
+  allowed_forwarded_headers: string[]
+  skills: A2AServerSkill[]
+  created?: string | null
+  modified?: string | null
+}

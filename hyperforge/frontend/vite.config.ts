@@ -17,6 +17,10 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
       },
+      '/.well-known': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
     },
   },
   build: {
