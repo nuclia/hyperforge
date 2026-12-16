@@ -9,7 +9,7 @@ RUN apt-get update \
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY hyperforge/ hyperforge/
-COPY agents/ agents/
+COPY toolkits/ toolkits/
 
 RUN uv venv /opt/venv \
     && VIRTUAL_ENV=/opt/venv uv sync --active --frozen --no-dev --no-editable --compile-bytecode

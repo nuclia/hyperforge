@@ -45,13 +45,12 @@ import hyperforge.standalone.run as standalone_run
 from hyperforge.configure import GLOBAL_REGISTRY
 
 standalone_run.BUILTIN_MODULES = (
-    "hyperforge_static",
     "hyperforge_mcp",
     "hyperforge_mcp.stdio",
 )
 standalone_run.load_hyperforge_builtins()
 print(json.dumps({
-    "static": GLOBAL_REGISTRY.context_agents["static"].klass.__module__,
+    "mcp": GLOBAL_REGISTRY.toolkits["mcp"].klass.__module__,
     "mcphttp": GLOBAL_REGISTRY.drivers["mcphttp"].klass.__module__,
     "mcpstdio": GLOBAL_REGISTRY.drivers["mcpstdio"].klass.__module__,
 }))
@@ -64,14 +63,14 @@ print(json.dumps({
     )
 
     assert json.loads(result.stdout) == {
-        "static": "hyperforge_static.agent",
+        "mcp": "hyperforge_mcp.toolkit",
         "mcphttp": "hyperforge_mcp.http",
         "mcpstdio": "hyperforge_mcp.stdio",
     }
 
 
 def test_builtin_modules_include_agents_and_drivers():
-    assert "hyperforge_static" in BUILTIN_MODULES
+    assert "hyperforge_nucliadb" in BUILTIN_MODULES
     assert "hyperforge_mcp" in BUILTIN_MODULES
 
 

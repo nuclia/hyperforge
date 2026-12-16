@@ -15,7 +15,6 @@ from nucliadb_models.resource import (
     Resource,
     ResourceField,
 )
-from nucliadb_models.search import FindOptions, FindRequest, KnowledgeboxFindResults
 from nucliadb_sdk.v2 import NucliaDBAsync
 from nucliadb_sdk.v2.exceptions import NotFoundError
 from redis.asyncio import Redis
@@ -87,7 +86,7 @@ class BaseSessionMemory:
     id: str = "invalid"
 
     agent_id: str = ""
-    workflow_id: str = ""
+    config_id: str = ""
     account_id: str = ""
     kbid: Optional[str] = None
 
@@ -100,18 +99,18 @@ class BaseSessionMemory:
 
     @classmethod
     def from_config(
-        cls, config: MemoryConfig, agent_id: str, workflow_id: str, rules: Rules
+        cls, config: MemoryConfig, agent_id: str, config_id: str, rules: Rules
     ):
-        memory = cls(config, agent_id, workflow_id, NoCache())
+        memory = cls(config, agent_id, config_id, NoCache())
         memory.rules = rules.rules
         return memory
 
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.cache = cache
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.user_info = {}
         self.rules = []
         nucliadb_config = config.nucliadb
@@ -131,9 +130,6 @@ class BaseSessionMemory:
         for key, value in self.user_info.items():
             result += f"- {key}: {value}\n"
         return result
-
-    async def search_in_questions(self, question: str, all: bool):
-        return KnowledgeboxFindResults(total=0, resources={})
 
     async def get_chat_history(self) -> List[Message]:
         return _qa_list_to_chat_messages(await self.qa_history())
@@ -171,13 +167,13 @@ class BaseSessionMemory:
 
 class NoMemorySessionMemory(BaseSessionMemory):
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.cache = cache
         self.user_info = {}
         self.rules = []
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.debug = False
 
     def start_question(
@@ -226,24 +222,24 @@ class EphemeralSessionMemory(BaseSessionMemory):
         cls,
         config: MemoryConfig,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         rules: Rules,
         client: Optional[Redis] = None,
     ):
         if client is None:
-            memory = cls(config, agent_id, workflow_id, NoCache())
+            memory = cls(config, agent_id, config_id, NoCache())
         else:
-            memory = cls(config, agent_id, workflow_id, ValkeyCache(client=client))
+            memory = cls(config, agent_id, config_id, ValkeyCache(client=client))
 
         memory.rules = rules.rules
         return memory
 
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.cache = cache
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.user_info = {}
         self.rules = []
         self.debug = False
@@ -307,10 +303,10 @@ class EphemeralSessionMemory(BaseSessionMemory):
 
 class SessionMemory(BaseSessionMemory):
     def __init__(
-        self, config: MemoryConfig, agent_id: str, workflow_id: str, cache: Cache
+        self, config: MemoryConfig, agent_id: str, config_id: str, cache: Cache
     ):
         self.agent_id = agent_id
-        self.workflow_id = workflow_id
+        self.config_id = config_id
         self.internal_nucliadb = (
             config.nucliadb is not None and config.nucliadb.internal
         )
@@ -373,22 +369,6 @@ class SessionMemory(BaseSessionMemory):
             cache=self.cache, agent_id=self.kbid, source=source_id
         )
         return await entry.get()
-
-    async def search_in_questions(self, question: str, all: bool):
-        request = FindRequest(
-            query=question,
-            fields=["c/questions"],
-            min_score=0.9,
-            features=[FindOptions.SEMANTIC, FindOptions.KEYWORD],
-        )
-        if not all and self.id:
-            request.resource_filters = [self.id]
-        headers = {"X-NDB-Client": "agentic"}
-        if self.internal_nucliadb:
-            headers["X-NUCLIADB-ACCOUNT"] = self.account_id
-        return await self.nucliadb_search.find(
-            kbid=self.kbid, content=request, headers=headers
-        )
 
     async def qa_history(self) -> list[HistoryQuestionAnswer]:
         if self.kbid is None:
@@ -648,6 +628,7 @@ class QuestionMemory:
         self.final_answer_urls = []
         self.agent_contexts = {}
         self.generation_rules = OrderedDict()
+        self.usage: Optional[Dict[str, Any]] = None
 
         self.set_actual_question(question, question_id)
 
@@ -659,9 +640,9 @@ class QuestionMemory:
         """Returns the agent ID for the current question. The agent ID is a unique identifier that is shared across all questions and interactions that belong to the same agent. This can be used to group related interactions together, and to keep track of the conversation history in a coherent way."""
         return self.session.agent_id
 
-    def get_workflow_id(self) -> str:
+    def get_config_id(self) -> str:
         """Returns the workflow ID for the current question. The workflow ID is a unique identifier that is shared across all questions and interactions that belong to the same workflow. This can be used to group related interactions together, and to keep track of the conversation history in a coherent way."""
-        return self.session.workflow_id
+        return self.session.config_id
 
     def get_account_id(self) -> str:
         """Returns the account ID for the current question."""
@@ -674,12 +655,6 @@ class QuestionMemory:
     def get_rules(self) -> list[Rule | str]:
         """Returns the rules for the current question. The rules are a unique identifier that is shared across all questions and interactions that belong to the same set of rules. This can be used to group related interactions together, and to keep track of the conversation history in a coherent way."""
         return self.session.rules
-
-    async def search_in_questions(
-        self, question: str, all: bool = False
-    ) -> KnowledgeboxFindResults:
-        """Searches for similar questions in the conversation history. This can be used to find relevant information that has been previously discussed in the conversation, and to provide a more accurate and personalized response."""
-        return await self.session.search_in_questions(question, all)
 
     def user_info(self) -> Dict[str, str]:
         """Returns a string with user information that can be used in the context of the agent. This can include information such as user preferences, user history, or any other relevant information about the user that can help the agent to generate a more personalized and accurate response."""
@@ -722,12 +697,10 @@ class QuestionMemory:
     async def save_context(
         self, flow_id: str, context: Context, agent_id: str | None = None
     ):
-        context.original_question_uuid = self.original_question_uuid
-        context.actual_question_uuid = self.actual_question_uuid
         self.contexts.append(context)
         if self.agent_contexts.get(flow_id) is None:
             self.agent_contexts[flow_id] = {}
-        context_agent_id = agent_id or context.agent_id
+        context_agent_id = agent_id or ""
         if self.agent_contexts[flow_id].get(context_agent_id) is None:
             self.agent_contexts[flow_id][context_agent_id] = []
         self.agent_contexts[flow_id][context_agent_id].append(context)
@@ -759,13 +732,7 @@ class QuestionMemory:
         for context in self.contexts:
             result = ""
             if context.citations_id is not None:
-                if context.title:
-                    result += f"## Context [{context.citations_id}] {context.title}\n\n"
-                else:
-                    result += f"## Context [{context.citations_id}]\n\n"
-            else:
-                if context.title:
-                    result += f"## {context.title}\n\n"
+                result += f"## Context [{context.citations_id}]\n\n"
             if include_summaries and context.summary.strip() != "":
                 result += f"### Existing context summary\n\n{context.summary}\n\n"
             result += "### Context chunks\n\n"
@@ -806,13 +773,7 @@ class QuestionMemory:
         for context in self.contexts:
             result = ""
             if context.citations_id is not None:
-                if context.title:
-                    result += f"## [{context.citations_id}] {context.title}\n\n"
-                else:
-                    result += f"## [{context.citations_id}]\n\n"
-            else:
-                if context.title:
-                    result += f"## {context.title}\n\n"
+                result += f"## [{context.citations_id}]\n\n"
             if context.summary.strip() != "":
                 result += f"{context.answer_summary_markdown()}"
             else:
@@ -826,13 +787,6 @@ class QuestionMemory:
         Minimal contexts include summaries if available, otherwise full context (i.e: the chunk texts)
         """
         return "\n\n".join(self.list_contexts_minimal())
-
-    def get_prompt_texts(self) -> List[str]:
-        prompts = []
-        for context in self.contexts:
-            for prompt in context.prompts:
-                prompts.append(prompt.render())
-        return prompts
 
     async def add_generated_text(self, generation_id: str, generated_text: str):
         self.generated_texts[generation_id] = generated_text
@@ -1033,7 +987,7 @@ class QuestionMemory:
 
     def get_tracking_session(self) -> str:
         """Returns a composite session key combining workflow and session IDs for activity tracking."""
-        return f"{self.get_workflow_id()}_{self.get_session_id()}"
+        return f"{self.get_config_id()}_{self.get_session_id()}"
 
     def get_streaming(self) -> bool:
         """Returns whether streaming is enabled for this interaction."""

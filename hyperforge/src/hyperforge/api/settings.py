@@ -26,9 +26,11 @@ class Settings(BaseSettings):
     valkey_url: str = "redis://arag-valkey-cluster"
     valkey_cluster_mode: bool = False
     answers_subject: str = (
-        "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.answer"
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer"
     )
-    oauth_subject: str = "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.oauth.{oauth_uuid}"
+    oauth_subject: str = (
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.oauth.{oauth_uuid}"
+    )
     activate_subject: str = "arag.activate"
     pubsub_keepalive_seconds: float = 20
     pubsub_stream_ttl_seconds: int = 300

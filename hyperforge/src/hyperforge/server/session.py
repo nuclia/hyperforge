@@ -16,10 +16,19 @@ from nucliadb_telemetry.utils import get_telemetry
 from opentelemetry import trace
 
 from hyperforge.broker import Broker
-from hyperforge.configure import load_all_configurations, scan
+from hyperforge.configure import (
+    load_all_configurations,
+    load_entry_point_plugins,
+    scan,
+)
 from hyperforge.db.agents import AgentManager
+from hyperforge.db.harness_storage import (
+    PostgresHarnessMemory,
+    PostgresHarnessStorage,
+)
 from hyperforge.engine import State, get_state
 from hyperforge.errors import actionable_exception_group, exception_detail
+from hyperforge.harness_sdk import HarnessMemoryProtocol, HarnessStorageProtocol
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -109,6 +118,7 @@ class SessionManager:
                 load_all_configurations(load_module)
             except ImportError:
                 logger.error(f"Module {load_module} could not be loaded")
+        load_entry_point_plugins()
 
         self.activation_task = asyncio.create_task(self.activation_listener())
         if health_check and self.settings.health_check_enabled:
@@ -151,7 +161,7 @@ class SessionManager:
                 message.agent_id,
                 message.session,
                 message.question_id,
-                message.workflow_id,
+                "default",
             )
 
             # Get or load session
@@ -159,8 +169,31 @@ class SessionManager:
                 account=message.account,
                 agent_id=message.agent_id,
                 internal_nucliadb_url=self.settings.internal_nucliadb_url,
-                workflow_id=message.workflow_id,
             )
+
+            harness_storage: HarnessStorageProtocol | None = None
+            harness_memory: HarnessMemoryProtocol | None = None
+            if message.session != "ephemeral":
+                if isinstance(self.agent_manager, AgentManager):
+                    harness_storage = PostgresHarnessStorage(
+                        self.agent_manager.database,
+                        account=message.account,
+                        agent_id=message.agent_id,
+                    )
+                    harness_memory = PostgresHarnessMemory(
+                        self.agent_manager.database,
+                        account=message.account,
+                        agent_id=message.agent_id,
+                    )
+                elif hasattr(self.agent_manager, "get_harness_storage"):
+                    harness_storage = self.agent_manager.get_harness_storage(
+                        message.account, message.agent_id
+                    )
+                    harness_memory = self.agent_manager.get_harness_memory(
+                        message.account, message.agent_id
+                    )
+
+            audit_sink = getattr(self.agent_manager, "audit_store", None)
 
             state = await get_state(
                 agent_id=message.agent_id,
@@ -172,6 +205,9 @@ class SessionManager:
                 account=message.account,
                 kbid=None if self.settings.standalone else message.agent_id,
                 allow_private_network_endpoints=self.settings.allow_private_network_endpoints,
+                storage=harness_storage,
+                harness_memory=harness_memory,
+                audit_sink=audit_sink,
             )
 
             if message.session not in self.memory:
@@ -181,7 +217,7 @@ class SessionManager:
                     cache=self.cache,
                     config=config.memory,
                     agent=message.agent_id,
-                    workflow_id=message.workflow_id,
+                    config_id="default",
                     account_id=message.account,
                 )
                 # Ephemeral sessions are short-lived and should not be persisted in
@@ -206,7 +242,7 @@ class SessionManager:
                 self.answer(
                     message.account,
                     message.agent_id,
-                    message.workflow_id,
+                    "default",
                     topic,
                     state,
                     question,
@@ -251,14 +287,14 @@ class SessionManager:
         agent_id: str,
         session: str,
         question: str,
-        workflow_id: str = "default",
+        config_id: str = "default",
     ):
         return self.settings.answers_subject.format(
             account=account,
             agent_id=agent_id,
             session=session,
             question=question,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
 
     async def send_message(
@@ -284,7 +320,7 @@ class SessionManager:
         account_id: str,
         agent_id: str,
         session_id: str,
-        workflow_id: str,
+        config_id: str,
         question_uuid: str,
         oauth_uuid: str,
         timeout_ms: int = 300000,
@@ -295,7 +331,7 @@ class SessionManager:
             session=session_id,
             question=question_uuid,
             oauth_uuid=oauth_uuid,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
         # Cap the XREAD block time so it doesn't exceed the overall question
         # timeout.  We leave a 10 s margin so the caller can still handle the
@@ -351,7 +387,7 @@ class SessionManager:
         self,
         account_id: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         topic: str,
         state: State,
         question_memory: QuestionMemory,
@@ -378,7 +414,7 @@ class SessionManager:
                 account_id,
                 agent_id,
                 question_memory.session.id,
-                workflow_id,
+                config_id,
             )
             question_memory.set_oauth_callback_fn(oauth_callback)
 

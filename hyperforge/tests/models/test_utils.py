@@ -419,14 +419,7 @@ def test_json_object_roundtrip():
 
 
 def _make_context(**kwargs) -> Context:
-    defaults = dict(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="Q",
-        source="test",
-        agent="test-agent",
-    )
-    return Context(**{**defaults, **kwargs})
+    return Context(**kwargs)
 
 
 def test_context_json_objects_defaults_empty():

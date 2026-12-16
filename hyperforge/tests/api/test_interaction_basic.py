@@ -1,6 +1,6 @@
 import asyncio
 import json
-from typing import Any, List, Optional
+from typing import List, Optional
 from unittest.mock import patch
 
 import pytest
@@ -10,11 +10,8 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 import hyperforge.engine
-from hyperforge.agent import Agent
 from hyperforge.api.app import HTTPApplication
 from hyperforge.api.models import InteractionOperation, InteractionRequest
-from hyperforge.context.agent import ContextAgent, trace_agent
-from hyperforge.context.config import ContextAgentConfig
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -23,7 +20,6 @@ from hyperforge.interaction import (
 from hyperforge.manager import Manager
 from hyperforge.memory import QuestionMemory
 from hyperforge.pubsub import UserToAgentInteraction
-from hyperforge.retrieval.agent import RetrievalAgent
 from hyperforge.server.session import SessionManager
 
 pytestmark = [
@@ -34,20 +30,11 @@ pytestmark = [
 
 @pytest.fixture
 def mock_agent():
-    class MockAgent(Agent[ContextAgentConfig], ContextAgent):
-        config: ContextAgentConfig = ContextAgentConfig(module="mock")
-        agent_id: str = "mock"
-
-        @trace_agent
-        async def get_question_context(
-            self,
-            memory: QuestionMemory,
-            manager: Manager,
-            question_uuid: Optional[str] = None,
-            question: Optional[str] = None,
-            flow_id: Optional[str] = None,
-            extra_context: Optional[dict[str, Any]] = None,
-        ):
+    class _MockRunner:
+        async def __call__(
+            self, memory: QuestionMemory, manager: Optional[Manager]
+        ) -> None:
+            question = memory.original_question
             if question and question.startswith("Answer:"):
                 response = question.split("Answer:")[1].strip()
             else:
@@ -56,7 +43,7 @@ def mock_agent():
             await memory.add_step(
                 step_module="mock",
                 step_title="step",
-                step_agent_path="path",
+                step_agent_path="/harness",
                 step_value="q",
                 step_reason=None,
                 timeit=1.1,
@@ -64,12 +51,10 @@ def mock_agent():
                 output_nuclia_tokens=0,
                 error=None,
             )
-            await memory.add_answer(response, "mock", "path")
+            await memory.add_answer(response, "mock", "/harness")
+            memory.final_answer = response
 
-    retrieval_agent = RetrievalAgent(
-        context=[MockAgent(config=ContextAgentConfig(module="mock"))]
-    )
-    state = hyperforge.engine.State(manager=None, agent=retrieval_agent)
+    state = hyperforge.engine.State(manager=None, agent=_MockRunner())  # type: ignore[arg-type]
     with (
         patch("hyperforge.engine.get_state", return_value=state),
         patch("hyperforge.server.session.get_state", return_value=state),
@@ -79,25 +64,15 @@ def mock_agent():
 
 @pytest.fixture
 def slow_agent():
-    class MockAgent(Agent[ContextAgentConfig], ContextAgent):
-        config: ContextAgentConfig = ContextAgentConfig(module="mock")
-        agent_id: str = "mock"
-
-        @trace_agent
-        async def get_question_context(
-            self,
-            memory: QuestionMemory,
-            manager: Manager,
-            question_uuid: Optional[str] = None,
-            question: Optional[str] = None,
-            flow_id: Optional[str] = None,
-            extra_context: Optional[dict[str, Any]] = None,
-        ):
+    class _SlowRunner:
+        async def __call__(
+            self, memory: QuestionMemory, manager: Optional[Manager]
+        ) -> None:
             await asyncio.sleep(2)
             await memory.add_step(
                 step_module="mock",
                 step_title="step",
-                step_agent_path="path",
+                step_agent_path="/harness",
                 step_value="q",
                 step_reason=None,
                 timeit=1.1,
@@ -105,12 +80,10 @@ def slow_agent():
                 output_nuclia_tokens=0,
                 error=None,
             )
-            await memory.add_answer("forlayos", "mock", "path")
+            await memory.add_answer("forlayos", "mock", "/harness")
+            memory.final_answer = "forlayos"
 
-    retrieval_agent = RetrievalAgent(
-        context=[MockAgent(config=ContextAgentConfig(module="mock"))]
-    )
-    state = hyperforge.engine.State(manager=None, agent=retrieval_agent)
+    state = hyperforge.engine.State(manager=None, agent=_SlowRunner())  # type: ignore[arg-type]
     with (
         patch("hyperforge.engine.get_state", return_value=state),
         patch("hyperforge.server.session.get_state", return_value=state),
@@ -120,26 +93,13 @@ def slow_agent():
 
 @pytest.fixture
 def failing_agent():
-    class MockAgent(Agent[ContextAgentConfig], ContextAgent):
-        config: ContextAgentConfig = ContextAgentConfig(module="mock")
-        agent_id: str = "mock"
-
-        @trace_agent
-        async def get_question_context(
-            self,
-            memory: QuestionMemory,
-            manager: Manager,
-            question_uuid: Optional[str] = None,
-            question: Optional[str] = None,
-            flow_id: Optional[str] = None,
-            extra_context: Optional[dict[str, Any]] = None,
-        ):
+    class _FailingRunner:
+        async def __call__(
+            self, memory: QuestionMemory, manager: Optional[Manager]
+        ) -> None:
             raise Exception("Agent failure")
 
-    retrieval_agent = RetrievalAgent(
-        context=[MockAgent(config=ContextAgentConfig(module="mock"))]
-    )
-    state = hyperforge.engine.State(manager=None, agent=retrieval_agent)
+    state = hyperforge.engine.State(manager=None, agent=_FailingRunner())  # type: ignore[arg-type]
     with (
         patch("hyperforge.engine.get_state", return_value=state),
         patch("hyperforge.server.session.get_state", return_value=state),
@@ -149,24 +109,14 @@ def failing_agent():
 
 @pytest.fixture
 def feedback_agent():
-    class MockAgent(Agent[ContextAgentConfig], ContextAgent):
-        config: ContextAgentConfig = ContextAgentConfig(module="mock")
-        agent_id: str = "mock"
-
-        @trace_agent
-        async def get_question_context(
-            self,
-            memory: QuestionMemory,
-            manager: Manager,
-            question_uuid: Optional[str] = None,
-            question: Optional[str] = None,
-            flow_id: Optional[str] = None,
-            extra_context: Optional[dict[str, Any]] = None,
-        ):
+    class _FeedbackRunner:
+        async def __call__(
+            self, memory: QuestionMemory, manager: Optional[Manager]
+        ) -> None:
             await memory.add_step(
                 step_module="mock",
                 step_title="step",
-                step_agent_path="path",
+                step_agent_path="/harness",
                 step_value="q",
                 step_reason=None,
                 timeit=1.1,
@@ -185,14 +135,11 @@ def feedback_agent():
                 )
             )
             if answer is not None:
-                await memory.add_answer(
-                    f"Your name is {answer.response}", "mock", "path"
-                )
+                resp_text = f"Your name is {answer.response}"
+                await memory.add_answer(resp_text, "mock", "/harness")
+                memory.final_answer = resp_text
 
-    retrieval_agent = RetrievalAgent(
-        context=[MockAgent(config=ContextAgentConfig(module="mock"))]
-    )
-    state = hyperforge.engine.State(manager=None, agent=retrieval_agent)
+    state = hyperforge.engine.State(manager=None, agent=_FeedbackRunner())  # type: ignore[arg-type]
     with (
         patch("hyperforge.engine.get_state", return_value=state),
         patch("hyperforge.server.session.get_state", return_value=state),
@@ -215,7 +162,7 @@ async def test_arag_websocket_interaction(
     }
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -275,7 +222,7 @@ async def test_arag_websocket_interaction_fails(
     }
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -324,7 +271,7 @@ async def test_arag_interaction_from_cursor(
     result: List[AragAnswer] = []
     async with arag_api.stream(
         "POST",
-        f"/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}?from_cursor=1",
+        f"/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}?from_cursor=1",
         json=InteractionRequest(
             question="What certifications does Nuclia have?",
             operation=InteractionOperation.QUESTION,
@@ -353,7 +300,7 @@ async def test_arag_interaction_durable(
     result: List[AragAnswer] = []
     async with arag_api.stream(
         "POST",
-        f"/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}",
+        f"/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}",
         json=InteractionRequest(
             question="What certifications does Nuclia have?",
             operation=InteractionOperation.QUESTION,
@@ -373,7 +320,7 @@ async def test_arag_interaction_durable(
     result = []
     async with arag_api.stream(
         "POST",
-        f"/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}",
+        f"/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}",
         json=InteractionRequest(
             question="What certifications does Nuclia have?",
             operation=InteractionOperation.QUESTION,
@@ -407,7 +354,7 @@ async def test_arag_keepalive(
         result: List[AragAnswer] = []
         async with arag_api.stream(
             "POST",
-            f"/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}",
+            f"/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}",
             json=InteractionRequest(
                 question="What certifications does Nuclia have?",
                 operation=InteractionOperation.QUESTION,
@@ -435,7 +382,7 @@ async def test_arag_keepalive(
         result = []
         async with arag_api.stream(
             "POST",
-            f"/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}",
+            f"/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}",
             json=InteractionRequest(
                 question="What certifications does Nuclia have?",
                 operation=InteractionOperation.QUESTION,
@@ -471,7 +418,7 @@ async def test_arag_websocket_interaction_feedback(
     }
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -542,7 +489,7 @@ async def test_arag_pull_interaction_feedback(
 
     async with arag_api.stream(
         "POST",
-        f"/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}",
+        f"/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}",
         json=InteractionRequest(
             question="What certifications does Nuclia have?",
             operation=InteractionOperation.QUESTION,
@@ -573,7 +520,7 @@ async def test_arag_websocket_interaction_ephemeral_feedback(
     }
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/ephemeral/ws",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/ephemeral/ws",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -643,7 +590,7 @@ async def test_arag_websocket_interaction_unexpected_message(
     }
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}/ws",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -719,7 +666,7 @@ async def test_arag_websocket_interaction_multiple(
     }
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{arag_api_session}/ws?keep_open=true",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{arag_api_session}/ws?keep_open=true",
         additional_headers=headers,
     ) as websocket:
         initial_message = {

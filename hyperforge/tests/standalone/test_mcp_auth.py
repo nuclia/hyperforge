@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from httpx import ASGITransport, AsyncClient
 from starlette.datastructures import Headers
 
-from hyperforge.api.v1.mcp_interaction import _prepare_interaction_headers
+from hyperforge.api.v2.mcp_interaction import _prepare_interaction_headers
 from hyperforge.standalone import oauth as standalone_oauth
 from hyperforge.standalone.app import StandaloneApplication
 from hyperforge.standalone.config import StandaloneConfig
@@ -36,46 +36,42 @@ def agents_config(load_agents):
         {
             AGENT_ID: {
                 "title": "Protected Agent",
-                "mcp_auth": {
-                    "enabled": True,
-                    "authorization_server": "https://auth.example.test",
-                    "protected_resource_metadata_url": PROTECTED_RESOURCE_METADATA_URL,
-                    "protected_resource": AUDIENCE,
-                    "scopes_supported": ["openid", "offline_access", REQUIRED_SCOPE],
-                    "required_scopes": [REQUIRED_SCOPE],
-                    "jwks_url": "https://auth.example.test/jwks",
-                    "issuer": ISSUER,
-                    "audience": AUDIENCE,
+                "mcp": {
+                    "tool_name": "default",
+                    "auth": {
+                        "enabled": True,
+                        "authorization_server": "https://auth.example.test",
+                        "protected_resource_metadata_url": PROTECTED_RESOURCE_METADATA_URL,
+                        "protected_resource": AUDIENCE,
+                        "scopes_supported": [
+                            "openid",
+                            "offline_access",
+                            REQUIRED_SCOPE,
+                        ],
+                        "required_scopes": [REQUIRED_SCOPE],
+                        "jwks_url": "https://auth.example.test/jwks",
+                        "issuer": ISSUER,
+                        "audience": AUDIENCE,
+                    },
                 },
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "generation": [{"module": "summarize"}],
-                    }
-                },
+                "model": "chatgpt-4.1",
             },
             OPEN_AGENT_ID: {
                 "title": "Open Agent",
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "generation": [{"module": "summarize"}],
-                    }
-                },
+                "mcp": {"tool_name": "default"},
+                "model": "chatgpt-4.1",
             },
             DEFAULT_METADATA_AGENT_ID: {
                 "title": "Protected Agent With Default Metadata URL",
-                "mcp_auth": {
-                    "enabled": True,
-                    "authorization_server": "https://auth.example.test",
-                    "jwks_url": "https://auth.example.test/jwks",
+                "mcp": {
+                    "tool_name": "default",
+                    "auth": {
+                        "enabled": True,
+                        "authorization_server": "https://auth.example.test",
+                        "jwks_url": "https://auth.example.test/jwks",
+                    },
                 },
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "generation": [{"module": "summarize"}],
-                    }
-                },
+                "model": "chatgpt-4.1",
             },
         }
     )
@@ -192,15 +188,12 @@ async def test_enabled_mcp_auth_requires_authorization_server(load_agents):
         StandaloneConfig.validate_python(
             {
                 AGENT_ID: {
-                    "mcp_auth": {
-                        "enabled": True,
-                        "jwks_url": "https://auth.example.test/jwks",
-                    },
-                    "workflows": {
-                        "default": {
-                            "name": "default",
-                            "generation": [{"module": "summarize"}],
-                        }
+                    "mcp": {
+                        "tool_name": "default",
+                        "auth": {
+                            "enabled": True,
+                            "jwks_url": "https://auth.example.test/jwks",
+                        },
                     },
                 }
             }
@@ -212,15 +205,12 @@ async def test_enabled_mcp_auth_requires_jwks_url(load_agents):
         StandaloneConfig.validate_python(
             {
                 AGENT_ID: {
-                    "mcp_auth": {
-                        "enabled": True,
-                        "authorization_server": "https://auth.example.test",
-                    },
-                    "workflows": {
-                        "default": {
-                            "name": "default",
-                            "generation": [{"module": "summarize"}],
-                        }
+                    "mcp": {
+                        "tool_name": "default",
+                        "auth": {
+                            "enabled": True,
+                            "authorization_server": "https://auth.example.test",
+                        },
                     },
                 }
             }
@@ -228,14 +218,14 @@ async def test_enabled_mcp_auth_requires_jwks_url(load_agents):
 
 
 async def test_mcp_auth_is_optional(client: AsyncClient):
-    response = await client.delete(f"/api/v1/agent/{OPEN_AGENT_ID}/session/s1/mcp")
+    response = await client.delete(f"/api/v2/agent/{OPEN_AGENT_ID}/session/s1/mcp")
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Missing Mcp-Session-Id"
 
 
 async def test_protected_mcp_requires_bearer(client: AsyncClient):
-    response = await client.delete(f"/api/v1/agent/{AGENT_ID}/session/s1/mcp")
+    response = await client.delete(f"/api/v2/agent/{AGENT_ID}/session/s1/mcp")
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == (
@@ -245,18 +235,18 @@ async def test_protected_mcp_requires_bearer(client: AsyncClient):
 
 async def test_protected_mcp_default_metadata_url_uses_https(client: AsyncClient):
     response = await client.delete(
-        f"/api/v1/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
+        f"/api/v2/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
     )
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == (
-        'Bearer resource_metadata="https://test/.well-known/oauth-protected-resource/api/v1/agent/default-metadata-agent/session/s1/mcp"'
+        'Bearer resource_metadata="https://test/.well-known/oauth-protected-resource/api/v2/agent/default-metadata-agent/session/s1/mcp"'
     )
 
 
 async def test_protected_mcp_accepts_signed_bearer(client: AsyncClient, signing_key):
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={"Authorization": f"Bearer {make_token(signing_key)}"},
     )
 
@@ -268,7 +258,7 @@ async def test_protected_mcp_rejects_token_with_wrong_audience(
     client: AsyncClient, signing_key
 ):
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={
             "Authorization": f"Bearer {make_token(signing_key, aud='api://other')}"
         },
@@ -291,7 +281,7 @@ async def test_protected_mcp_rejects_tampered_token(client: AsyncClient, signing
     tampered_token = f"{header_raw}.{_b64encode_json(tampered_claims)}.{signature_raw}"
 
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={"Authorization": f"Bearer {tampered_token}"},
     )
 
@@ -306,7 +296,7 @@ async def test_protected_mcp_rejects_token_without_required_scope(
     client: AsyncClient, signing_key
 ):
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={
             "Authorization": f"Bearer {make_token(signing_key, scp='other:read')}"
         },
@@ -320,7 +310,7 @@ async def test_protected_mcp_rejects_token_without_exp(
     client: AsyncClient, signing_key
 ):
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={"Authorization": f"Bearer {make_token(signing_key, exp=None)}"},
     )
 
@@ -337,7 +327,7 @@ async def test_protected_mcp_returns_401_when_jwks_fetch_fails(
     monkeypatch.setattr(standalone_oauth.JWKSCache, "get", fail_get)
 
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={"Authorization": f"Bearer {make_token(signing_key)}"},
     )
 
@@ -356,7 +346,7 @@ async def test_protected_mcp_rejects_token_without_kid_when_jwks_has_multiple_ke
     monkeypatch.setattr(standalone_oauth.JWKSCache, "get", get)
 
     response = await client.delete(
-        f"/api/v1/agent/{AGENT_ID}/session/s1/mcp",
+        f"/api/v2/agent/{AGENT_ID}/session/s1/mcp",
         headers={"Authorization": f"Bearer {make_token(signing_key, kid=None)}"},
     )
 
@@ -368,7 +358,7 @@ async def test_protected_resource_metadata_uses_agent_oauth_config(
     client: AsyncClient,
 ):
     response = await client.get(
-        f"/.well-known/oauth-protected-resource/api/v1/agent/{AGENT_ID}/session/s1/mcp"
+        f"/.well-known/oauth-protected-resource/api/v2/agent/{AGENT_ID}/session/s1/mcp"
     )
 
     assert response.status_code == 200
@@ -396,12 +386,12 @@ async def test_protected_resource_metadata_without_auth_has_no_hydra_fallback(
     client: AsyncClient,
 ):
     response = await client.get(
-        f"/.well-known/oauth-protected-resource/api/v1/agent/{OPEN_AGENT_ID}/session/s1/mcp"
+        f"/.well-known/oauth-protected-resource/api/v2/agent/{OPEN_AGENT_ID}/session/s1/mcp"
     )
 
     assert response.status_code == 200
     assert response.json() == {
-        "resource": "https://test/api/v1/agent/open-agent/session/s1/mcp",
+        "resource": "https://test/api/v2/agent/open-agent/session/s1/mcp",
         "scopes_supported": [],
         "authorization_servers": [],
     }
@@ -414,12 +404,7 @@ async def test_protected_resource_metadata_root_without_auth_has_no_hydra_fallba
         {
             OPEN_AGENT_ID: {
                 "title": "Open Agent",
-                "workflows": {
-                    "default": {
-                        "name": "default",
-                        "generation": [{"module": "summarize"}],
-                    }
-                },
+                "mcp": {"tool_name": "default"},
             },
         }
     )
@@ -452,22 +437,22 @@ async def test_protected_mcp_default_metadata_url_allows_http_when_flag_disabled
     client_http_metadata: AsyncClient,
 ):
     challenge_response = await client_http_metadata.delete(
-        f"/api/v1/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
+        f"/api/v2/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
     )
 
     assert challenge_response.status_code == 401
     header = challenge_response.headers["www-authenticate"]
     assert (
-        "http://test/.well-known/oauth-protected-resource/api/v1/agent/default-metadata-agent/session/s1/mcp"
+        "http://test/.well-known/oauth-protected-resource/api/v2/agent/default-metadata-agent/session/s1/mcp"
         in header
     )
     assert "https://test/.well-known/oauth-protected-resource/" not in header
 
     metadata_response = await client_http_metadata.get(
-        f"/.well-known/oauth-protected-resource/api/v1/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
+        f"/.well-known/oauth-protected-resource/api/v2/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
     )
 
     assert metadata_response.status_code == 200
     assert metadata_response.json()["resource"] == (
-        f"http://test/api/v1/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
+        f"http://test/api/v2/agent/{DEFAULT_METADATA_AGENT_ID}/session/s1/mcp"
     )

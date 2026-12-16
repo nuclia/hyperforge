@@ -35,7 +35,7 @@ async def test_memory_save_load(sdk: NucliaDB, arag_kb: KnowledgeBoxObj):
 
     # Initially empty
     memory = SessionMemory.from_config(
-        config, "agent", workflow_id="default", rules=Rules(rules=[])
+        config, "agent", config_id="default", rules=Rules(rules=[])
     )
     memory.init(rid)
     result, interactions = await memory.context_history()
@@ -55,7 +55,7 @@ async def test_memory_save_load(sdk: NucliaDB, arag_kb: KnowledgeBoxObj):
     )
     # After a reload, it still has the Q & A
     memory = SessionMemory.from_config(
-        config, "agent", workflow_id="default", rules=Rules(rules=[])
+        config, "agent", config_id="default", rules=Rules(rules=[])
     )
     memory.init(rid)
     result, interactions = await memory.context_history()
@@ -68,16 +68,11 @@ async def test_memory_save_load(sdk: NucliaDB, arag_kb: KnowledgeBoxObj):
 
 def test_contexts_markdown_can_include_summaries_with_chunks():
     session = SessionMemory.from_config(
-        MemoryConfig(), "agent", workflow_id="default", rules=Rules(rules=[])
+        MemoryConfig(), "agent", config_id="default", rules=Rules(rules=[])
     )
     memory = QuestionMemory(session, "What is the answer?")
     memory.contexts = [
         Context(
-            original_question_uuid="question-1",
-            actual_question_uuid="question-1",
-            question="What is the answer?",
-            source="test",
-            agent="test",
             summary="The answer is already known from an upstream tool.",
             citations_id="block-AA",
             chunks=[Chunk(chunk_id="chunk-1", text="Supporting source text")],

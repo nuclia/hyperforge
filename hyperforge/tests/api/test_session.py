@@ -1,5 +1,5 @@
 import json
-from typing import Any, Optional
+from typing import Optional
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -8,17 +8,13 @@ from nucliadb_models.resource import KnowledgeBoxObj
 from websockets.asyncio.client import connect
 
 import hyperforge.engine
-from hyperforge.agent import Agent
 from hyperforge.api.models import InteractionOperation
-from hyperforge.context.agent import ContextAgent, trace_agent
-from hyperforge.context.config import ContextAgentConfig
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
 )
 from hyperforge.manager import Manager
 from hyperforge.memory import QuestionMemory
-from hyperforge.retrieval.agent import RetrievalAgent
 from hyperforge.server.session import SessionManager
 
 pytestmark = [
@@ -27,49 +23,39 @@ pytestmark = [
 ]
 
 
+class _MockSessionHarnessAgent:
+    async def __call__(
+        self, memory: QuestionMemory, manager: Optional[Manager]
+    ) -> None:
+        question = memory.original_question
+        if question and question.startswith("Answer:"):
+            response = question.split("Answer:")[1].strip()
+        else:
+            response = "forlayos"
+
+        await memory.add_step(
+            step_module="mock",
+            step_title="step",
+            step_agent_path="/harness",
+            step_value="q",
+            step_reason=None,
+            timeit=1.1,
+        )
+        await memory.add_answer(response, "mock", "/harness")
+        memory.final_answer = response
+
+
 @pytest.fixture
 def mock_agent_mem():
     """Mock agent fixture for testing interactions."""
-
-    class MockAgent(Agent[ContextAgentConfig], ContextAgent):
-        config: ContextAgentConfig = ContextAgentConfig(module="mock")
-        agent_id: str = "mock"
-
-        @trace_agent
-        async def get_question_context(
-            self,
-            memory: QuestionMemory,
-            manager: Manager,
-            question_uuid: Optional[str] = None,
-            question: Optional[str] = None,
-            flow_id: Optional[str] = None,
-            extra_context: Optional[dict[str, Any]] = None,
-        ):
-            if question and question.startswith("Answer:"):
-                response = question.split("Answer:")[1].strip()
-            else:
-                response = "forlayos"
-
-            await memory.add_step(
-                step_module="mock",
-                step_title="step",
-                step_agent_path="path",
-                step_value="q",
-                step_reason=None,
-                timeit=1.1,
-            )
-            await memory.add_answer(response, "mock", "path")
-
-    retrieval_agent = RetrievalAgent(
-        context=[MockAgent(config=ContextAgentConfig(module="mock"))]
-    )
+    mock_runner = _MockSessionHarnessAgent()
     with (
         patch(
             "hyperforge.engine.get_state",
-            return_value=hyperforge.engine.State(manager=None, agent=retrieval_agent),
+            return_value=hyperforge.engine.State(manager=None, agent=mock_runner),
         ),
         patch(
-            "hyperforge.api.v1.interaction.agent_has_nucliadb_memory",
+            "hyperforge.api.v2.interaction.agent_has_nucliadb_memory",
             new_callable=AsyncMock,
             return_value=True,
         ),
@@ -80,42 +66,10 @@ def mock_agent_mem():
 @pytest.fixture
 def mock_agent_no_memory():
     """Mock agent fixture that doesn't patch agent_has_nucliadb_memory."""
-
-    class MockAgent(Agent[ContextAgentConfig], ContextAgent):
-        config: ContextAgentConfig = ContextAgentConfig(module="mock")
-        agent_id: str = "mock"
-
-        @trace_agent
-        async def get_question_context(
-            self,
-            memory: QuestionMemory,
-            manager: Manager,
-            question_uuid: Optional[str] = None,
-            question: Optional[str] = None,
-            flow_id: Optional[str] = None,
-            extra_context: Optional[dict[str, Any]] = None,
-        ):
-            if question and question.startswith("Answer:"):
-                response = question.split("Answer:")[1].strip()
-            else:
-                response = "forlayos"
-
-            await memory.add_step(
-                step_module="mock",
-                step_title="step",
-                step_agent_path="path",
-                step_value="q",
-                step_reason=None,
-                timeit=1.1,
-            )
-            await memory.add_answer(response, "mock", "path")
-
-    retrieval_agent = RetrievalAgent(
-        context=[MockAgent(config=ContextAgentConfig(module="mock"))]
-    )
+    mock_runner = _MockSessionHarnessAgent()
     with patch(
         "hyperforge.engine.get_state",
-        return_value=hyperforge.engine.State(manager=None, agent=retrieval_agent),
+        return_value=hyperforge.engine.State(manager=None, agent=mock_runner),
     ):
         yield
 
@@ -125,7 +79,7 @@ async def test_arag_session(
 ):
     for arag in [arag_kb, arag_kb_legacy]:
         resp = await arag_api.post(
-            f"/api/v1/agent/{arag.uuid}/sessions",
+            f"/api/v2/agent/{arag.uuid}/sessions",
             json={
                 "slug": "slug1",
                 "name": "My Title",
@@ -145,7 +99,7 @@ async def test_arag_session(
         session_id = resp.json()["uuid"]
 
         resp = await arag_api.get(
-            f"/api/v1/agent/{arag.uuid}/sessions",
+            f"/api/v2/agent/{arag.uuid}/sessions",
             headers={
                 "X-STF-USER": "user1",
                 "X-STF-ACCOUNT": "nuclia",
@@ -162,7 +116,7 @@ async def test_arag_session(
         assert data["resources"][0]["slug"] == "slug1"
 
         resp = await arag_api.get(
-            f"/api/v1/agent/{arag.uuid}/session/{session_id}",
+            f"/api/v2/agent/{arag.uuid}/session/{session_id}",
             headers={
                 "X-STF-USER": "user1",
                 "X-STF-ACCOUNT": "nuclia",
@@ -182,7 +136,7 @@ async def test_arag_session(
 async def test_arag_session_no_memory(arag_api: AsyncClient, arag_no_memory: str):
     # All endpoints  should return 400
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_no_memory}/sessions",
+        f"/api/v2/agent/{arag_no_memory}/sessions",
         json={
             "slug": "slug1",
             "name": "My Title",
@@ -199,7 +153,7 @@ async def test_arag_session_no_memory(arag_api: AsyncClient, arag_no_memory: str
     )
     assert resp.status_code == 400
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_no_memory}/sessions",
+        f"/api/v2/agent/{arag_no_memory}/sessions",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -209,7 +163,7 @@ async def test_arag_session_no_memory(arag_api: AsyncClient, arag_no_memory: str
     )
     assert resp.status_code == 400
     resp = await arag_api.get(
-        f"/api/v1/agent/{arag_no_memory}/session/some-session-id",
+        f"/api/v2/agent/{arag_no_memory}/session/some-session-id",
         headers={
             "X-STF-USER": "user1",
             "X-STF-ACCOUNT": "nuclia",
@@ -237,7 +191,7 @@ async def test_arag_websocket_session_auto_create(
     non_existent_session = "auto-created-session-123"
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{non_existent_session}/ws",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{non_existent_session}/ws",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -277,7 +231,7 @@ async def test_arag_websocket_session_no_auto_create_error(
     non_existent_session = "non-existent-session-456"
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{non_existent_session}/ws?create_session_if_not_exists=false",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{non_existent_session}/ws?create_session_if_not_exists=false",
         additional_headers=headers,
     ) as websocket:
         # Should receive error immediately
@@ -305,7 +259,7 @@ async def test_arag_websocket_session_no_auto_create_existing_session(
 
     # First, create the session
     resp = await arag_api.post(
-        f"/api/v1/agent/{arag_kb.uuid}/sessions",
+        f"/api/v2/agent/{arag_kb.uuid}/sessions",
         json={
             "slug": "existing-session-789",
             "name": "Existing Session",
@@ -323,7 +277,7 @@ async def test_arag_websocket_session_no_auto_create_existing_session(
 
     # Now connect to websocket with create_session_if_not_exists=False
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/{session_id}/ws?create_session_if_not_exists=false",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/{session_id}/ws?create_session_if_not_exists=false",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -364,7 +318,7 @@ async def test_arag_websocket_no_memory_no_session_check(
     non_existent_session = "no-memory-session-999"
 
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_no_memory}/session/{non_existent_session}/ws?create_session_if_not_exists=false",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_no_memory}/session/{non_existent_session}/ws?create_session_if_not_exists=false",
         additional_headers=headers,
     ) as websocket:
         initial_message = {
@@ -403,7 +357,7 @@ async def test_arag_websocket_ephemeral_session_always_works(
 
     # Ephemeral session should work even with create_session_if_not_exists=False
     async with connect(
-        f"ws://{arag_api_http}/api/v1/agent/{arag_kb.uuid}/session/ephemeral/ws?create_session_if_not_exists=false",
+        f"ws://{arag_api_http}/api/v2/agent/{arag_kb.uuid}/session/ephemeral/ws?create_session_if_not_exists=false",
         additional_headers=headers,
     ) as websocket:
         initial_message = {

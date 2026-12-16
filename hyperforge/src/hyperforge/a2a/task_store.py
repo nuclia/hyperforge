@@ -116,6 +116,45 @@ class RedisA2ATaskStore:
         await self._client.delete(self._key(task_id))
 
 
+class InMemoryA2ATaskStore:
+    """In-memory pending-task correlation for standalone / local broker runtimes."""
+
+    def __init__(self) -> None:
+        self._owners: dict[str, str] = {}
+        self._pending: dict[str, PendingTaskRecord] = {}
+
+    async def save_owner(self, task_id: str, owner_instance_id: str) -> None:
+        self._owners[task_id] = owner_instance_id
+
+    async def get_owner(self, task_id: str) -> str | None:
+        return self._owners.get(task_id)
+
+    async def remove_owner(self, task_id: str) -> None:
+        self._owners.pop(task_id, None)
+
+    async def save_pending(self, record: PendingTaskRecord) -> None:
+        self._pending[record.task_id] = record
+
+    async def get_pending(self, task_id: str) -> PendingTaskRecord | None:
+        return self._pending.get(task_id)
+
+    async def claim_pending(
+        self, task_id: str, context_id: str, feedback_id: str
+    ) -> PendingTaskRecord | None:
+        record = self._pending.get(task_id)
+        if (
+            record is None
+            or record.context_id != context_id
+            or record.feedback_id != feedback_id
+        ):
+            return None
+        self._pending.pop(task_id, None)
+        return record
+
+    async def remove(self, task_id: str) -> None:
+        self._pending.pop(task_id, None)
+
+
 class RedisA2ASDKTaskStore(TaskStore):
     """TTL-backed A2A SDK task storage shared by all A2A server pods.
 

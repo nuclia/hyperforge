@@ -1,0 +1,623 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-nuclia-nuakey:
+      - DUMMY
+    method: GET
+    uri: https://europe-1.dp.progress.cloud/api/authorizer/info
+  response:
+    body:
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+    headers:
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-length:
+      - '227'
+      content-type:
+      - application/json
+      date:
+      - Fri, 04 Dec 2026 10:50:49 GMT
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '83'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an engineering operations
+      assistant. Use the available tools when needed to answer the user''s question
+      accurately and concisely.\n\nSkills provide specialized instructions and workflows
+      for specific tasks and connectors.\nCall `load_skill` when a task matches an
+      available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__a2a_connector_guide</id>\n    <name>A2A
+      Agent: Engineering Operations A2A Hub</name>\n    <description>Central engineering
+      operations hub providing incident postmortems, software release registry records,
+      and vendor procurement contracts.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_incident_postmortems</id>\n    <name>Engineering
+      Operations A2A Hub: Incident Postmortem Archive</name>\n    <description>Search
+      historical production outage timelines, root-cause analyses, and SEV-1 remediation
+      tickets.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_release_registry</id>\n    <name>Engineering
+      Operations A2A Hub: Release Registry Lookup</name>\n    <description>Look up
+      active software project release codes, target deployment regions, and assigned
+      release leads.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_vendor_contracts</id>\n    <name>Engineering
+      Operations A2A Hub: Vendor Contracts & Procurement</name>\n    <description>Retrieve
+      third-party SaaS contract renewal dates, annual spend caps, and procurement
+      owners.</description>\n  </skill>\n</available_skills>"}, {"role": "user", "content":
+      "What are the release code, deployment region, and release lead for Project
+      Zephyr?"}], "model": "chatgpt-azure-5.6-terra", "stream": true, "max_tokens":
+      50000, "tools": [{"type": "function", "function": {"name": "eng_ops__incident_postmortems",
+      "description": "[Engineering Operations A2A Hub \u2014 Incident Postmortem Archive]
+      Search historical production outage timelines, root-cause analyses, and SEV-1
+      remediation tickets. Agent overview: Central engineering operations hub providing
+      incident postmortems, software release registry records, and vendor procurement
+      contracts. Tags: incidents, sre, postmortem. Examples: What caused incident
+      INC-2026-0419?.", "parameters": {"properties": {"question": {"description":
+      "Self-contained question, prompt, or task payload to delegate to this remote
+      A2A capability. Include all relevant entities and constraints.", "title": "Question",
+      "type": "string"}, "arguments": {"additionalProperties": {"type": "string"},
+      "description": "Optional scalar key-value arguments forwarded in A2A routing
+      metadata.", "title": "Arguments", "type": "object"}}, "required": ["question"],
+      "title": "A2ASkillInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "eng_ops__release_registry", "description": "[Engineering Operations
+      A2A Hub \u2014 Release Registry Lookup] Look up active software project release
+      codes, target deployment regions, and assigned release leads. Agent overview:
+      Central engineering operations hub providing incident postmortems, software
+      release registry records, and vendor procurement contracts. Tags: releases,
+      deployments, engineering. Examples: What is the release code and lead for Project
+      Zephyr?.", "parameters": {"properties": {"question": {"description": "Self-contained
+      question, prompt, or task payload to delegate to this remote A2A capability.
+      Include all relevant entities and constraints.", "title": "Question", "type":
+      "string"}, "arguments": {"additionalProperties": {"type": "string"}, "description":
+      "Optional scalar key-value arguments forwarded in A2A routing metadata.", "title":
+      "Arguments", "type": "object"}}, "required": ["question"], "title": "A2ASkillInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "eng_ops__vendor_contracts",
+      "description": "[Engineering Operations A2A Hub \u2014 Vendor Contracts & Procurement]
+      Retrieve third-party SaaS contract renewal dates, annual spend caps, and procurement
+      owners. Agent overview: Central engineering operations hub providing incident
+      postmortems, software release registry records, and vendor procurement contracts.
+      Tags: procurement, vendors, finance. Examples: When does the CloudMetrics vendor
+      contract renew?.", "parameters": {"properties": {"question": {"description":
+      "Self-contained question, prompt, or task payload to delegate to this remote
+      A2A capability. Include all relevant entities and constraints.", "title": "Question",
+      "type": "string"}, "arguments": {"additionalProperties": {"type": "string"},
+      "description": "Optional scalar key-value arguments forwarded in A2A routing
+      metadata.", "title": "Arguments", "type": "object"}}, "required": ["question"],
+      "title": "A2ASkillInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "spawn_agent", "description": "", "parameters": {"properties": {"prompt":
+      {"title": "Prompt", "type": "string"}, "include_history": {"default": false,
+      "title": "Include History", "type": "boolean"}}, "required": ["prompt"], "title":
+      "SpawnAgentInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "send_message", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}, "message": {"title": "Message", "type":
+      "string"}}, "required": ["agent_id", "message"], "title": "SendMessageInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "wait_agent",
+      "description": "", "parameters": {"properties": {"agent_id": {"title": "Agent
+      Id", "type": "string"}}, "required": ["agent_id"], "title": "AgentIdInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "compact", "description":
+      "", "parameters": {"properties": {"summary": {"title": "Summary", "type": "string"}},
+      "required": ["summary"], "title": "CompactInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "search_tools", "description": "Search for
+      additional tools that can be activated.", "parameters": {"properties": {"query":
+      {"title": "Query", "type": "string"}, "limit": {"default": 10, "title": "Limit",
+      "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "activate_tools", "description":
+      "Activate additional tools by their exact names.", "parameters": {"properties":
+      {"names": {"items": {"type": "string"}, "title": "Names", "type": "array"}},
+      "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "call_tool", "description": "Execute an activated
+      tool. Use the exact tool_name and arguments schema returned by activate_tools.",
+      "parameters": {"properties": {"tool_name": {"title": "Tool Name", "type": "string"},
+      "arguments": {"additionalProperties": true, "title": "Arguments", "type": "object"}},
+      "required": ["tool_name", "arguments"], "title": "CallToolInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "load_skill", "description": "Load
+      detailed instructions and activate recommended tools for an available skill.",
+      "parameters": {"properties": {"skill_id": {"title": "Skill Id", "type": "string"}},
+      "required": ["skill_id"], "title": "LoadSkillInput", "type": "object"}}}], "tool_choice":
+      "auto", "reasoning_effort": "medium", "user": "system", "stream_options": {"include_usage":
+      true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '7502'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"aad9cb6f80f54372bbb666028b190949","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796381451,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"aad9cb6f80f54372bbb666028b190949","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_4pTZMQYSrnKYl9vRR45UixFd","function":{"arguments":"{\"skill_id\":\"eng_ops__skill_release_registry\"}","name":"load_skill"},"type":"function"}]},"index":0}],"created":1796381451,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"aad9cb6f80f54372bbb666028b190949","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796381451,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":94,"prompt_tokens":478,"total_tokens":572,"nuclia_input_tokens":0.478,"nuclia_output_tokens":0.094,"model_input_tokens":1194,"model_output_tokens":39}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Fri, 04 Dec 2026 10:50:49 GMT
+      nuclia-learning-id:
+      - aad9cb6f80f54372bbb666028b190949
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '1292'
+      x-nuclia-trace-id:
+      - feac0287fd2e9ad2e93f5633afbdcbe6
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an engineering operations
+      assistant. Use the available tools when needed to answer the user''s question
+      accurately and concisely.\n\nSkills provide specialized instructions and workflows
+      for specific tasks and connectors.\nCall `load_skill` when a task matches an
+      available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__a2a_connector_guide</id>\n    <name>A2A
+      Agent: Engineering Operations A2A Hub</name>\n    <description>Central engineering
+      operations hub providing incident postmortems, software release registry records,
+      and vendor procurement contracts.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_incident_postmortems</id>\n    <name>Engineering
+      Operations A2A Hub: Incident Postmortem Archive</name>\n    <description>Search
+      historical production outage timelines, root-cause analyses, and SEV-1 remediation
+      tickets.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_release_registry</id>\n    <name>Engineering
+      Operations A2A Hub: Release Registry Lookup</name>\n    <description>Look up
+      active software project release codes, target deployment regions, and assigned
+      release leads.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_vendor_contracts</id>\n    <name>Engineering
+      Operations A2A Hub: Vendor Contracts & Procurement</name>\n    <description>Retrieve
+      third-party SaaS contract renewal dates, annual spend caps, and procurement
+      owners.</description>\n  </skill>\n</available_skills>"}, {"role": "user", "content":
+      "What are the release code, deployment region, and release lead for Project
+      Zephyr?"}, {"role": "assistant", "content": null, "tool_calls": [{"id": "call_4pTZMQYSrnKYl9vRR45UixFd",
+      "type": "function", "function": {"name": "load_skill", "arguments": "{\"skill_id\":
+      \"eng_ops__skill_release_registry\"}"}}]}, {"role": "tool", "content": "{\"value\":{\"description\":\"Look
+      up active software project release codes, target deployment regions, and assigned
+      release leads.\",\"id\":\"eng_ops__skill_release_registry\",\"instructions\":\"Remote
+      A2A capability **Release Registry Lookup** (skill id `release_registry`) served
+      by **Engineering Operations A2A Hub**.\\n\\nLook up active software project
+      release codes, target deployment regions, and assigned release leads.\\n\\nInvoke
+      via `eng_ops__release_registry(question=...)` with a self-contained request.\\n\\nTags:
+      releases, deployments, engineering\\n\\nExample prompts:\\n- What is the release
+      code and lead for Project Zephyr?\",\"name\":\"Engineering Operations A2A Hub:
+      Release Registry Lookup\",\"recommended_tools\":[\"eng_ops__release_registry\"]}}",
+      "tool_call_id": "call_4pTZMQYSrnKYl9vRR45UixFd"}], "model": "chatgpt-azure-5.6-terra",
+      "stream": true, "max_tokens": 50000, "tools": [{"type": "function", "function":
+      {"name": "eng_ops__incident_postmortems", "description": "[Engineering Operations
+      A2A Hub \u2014 Incident Postmortem Archive] Search historical production outage
+      timelines, root-cause analyses, and SEV-1 remediation tickets. Agent overview:
+      Central engineering operations hub providing incident postmortems, software
+      release registry records, and vendor procurement contracts. Tags: incidents,
+      sre, postmortem. Examples: What caused incident INC-2026-0419?.", "parameters":
+      {"properties": {"question": {"description": "Self-contained question, prompt,
+      or task payload to delegate to this remote A2A capability. Include all relevant
+      entities and constraints.", "title": "Question", "type": "string"}, "arguments":
+      {"additionalProperties": {"type": "string"}, "description": "Optional scalar
+      key-value arguments forwarded in A2A routing metadata.", "title": "Arguments",
+      "type": "object"}}, "required": ["question"], "title": "A2ASkillInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "eng_ops__release_registry",
+      "description": "[Engineering Operations A2A Hub \u2014 Release Registry Lookup]
+      Look up active software project release codes, target deployment regions, and
+      assigned release leads. Agent overview: Central engineering operations hub providing
+      incident postmortems, software release registry records, and vendor procurement
+      contracts. Tags: releases, deployments, engineering. Examples: What is the release
+      code and lead for Project Zephyr?.", "parameters": {"properties": {"question":
+      {"description": "Self-contained question, prompt, or task payload to delegate
+      to this remote A2A capability. Include all relevant entities and constraints.",
+      "title": "Question", "type": "string"}, "arguments": {"additionalProperties":
+      {"type": "string"}, "description": "Optional scalar key-value arguments forwarded
+      in A2A routing metadata.", "title": "Arguments", "type": "object"}}, "required":
+      ["question"], "title": "A2ASkillInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "eng_ops__vendor_contracts", "description": "[Engineering
+      Operations A2A Hub \u2014 Vendor Contracts & Procurement] Retrieve third-party
+      SaaS contract renewal dates, annual spend caps, and procurement owners. Agent
+      overview: Central engineering operations hub providing incident postmortems,
+      software release registry records, and vendor procurement contracts. Tags: procurement,
+      vendors, finance. Examples: When does the CloudMetrics vendor contract renew?.",
+      "parameters": {"properties": {"question": {"description": "Self-contained question,
+      prompt, or task payload to delegate to this remote A2A capability. Include all
+      relevant entities and constraints.", "title": "Question", "type": "string"},
+      "arguments": {"additionalProperties": {"type": "string"}, "description": "Optional
+      scalar key-value arguments forwarded in A2A routing metadata.", "title": "Arguments",
+      "type": "object"}}, "required": ["question"], "title": "A2ASkillInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "spawn_agent", "description":
+      "", "parameters": {"properties": {"prompt": {"title": "Prompt", "type": "string"},
+      "include_history": {"default": false, "title": "Include History", "type": "boolean"}},
+      "required": ["prompt"], "title": "SpawnAgentInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "send_message", "description": "", "parameters":
+      {"properties": {"agent_id": {"title": "Agent Id", "type": "string"}, "message":
+      {"title": "Message", "type": "string"}}, "required": ["agent_id", "message"],
+      "title": "SendMessageInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "wait_agent", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"], "title":
+      "AgentIdInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "compact", "description": "", "parameters": {"properties": {"summary": {"title":
+      "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '8555'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"029b01d2d91042b08de3c0ed499d372c","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796381455,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"029b01d2d91042b08de3c0ed499d372c","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_FfpbRBi9gH9GnYqSaUCb9vrn","function":{"arguments":"{\"question\":\"For
+        Project Zephyr, provide the active release code, target deployment region,
+        and assigned release lead.\",\"arguments\":{}}","name":"eng_ops__release_registry"},"type":"function"}]},"index":0}],"created":1796381455,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"029b01d2d91042b08de3c0ed499d372c","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796381455,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":103,"prompt_tokens":552,"total_tokens":655,"nuclia_input_tokens":0.552,"nuclia_output_tokens":0.103,"model_input_tokens":1381,"model_output_tokens":43}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Fri, 04 Dec 2026 10:50:50 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - 029b01d2d91042b08de3c0ed499d372c
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '3538'
+      x-nuclia-trace-id:
+      - d2bbd9cd0394c7dadef2253a5f73f264
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an engineering operations
+      assistant. Use the available tools when needed to answer the user''s question
+      accurately and concisely.\n\nSkills provide specialized instructions and workflows
+      for specific tasks and connectors.\nCall `load_skill` when a task matches an
+      available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__a2a_connector_guide</id>\n    <name>A2A
+      Agent: Engineering Operations A2A Hub</name>\n    <description>Central engineering
+      operations hub providing incident postmortems, software release registry records,
+      and vendor procurement contracts.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_incident_postmortems</id>\n    <name>Engineering
+      Operations A2A Hub: Incident Postmortem Archive</name>\n    <description>Search
+      historical production outage timelines, root-cause analyses, and SEV-1 remediation
+      tickets.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_release_registry</id>\n    <name>Engineering
+      Operations A2A Hub: Release Registry Lookup</name>\n    <description>Look up
+      active software project release codes, target deployment regions, and assigned
+      release leads.</description>\n  </skill>\n  <skill>\n    <id>eng_ops__skill_vendor_contracts</id>\n    <name>Engineering
+      Operations A2A Hub: Vendor Contracts & Procurement</name>\n    <description>Retrieve
+      third-party SaaS contract renewal dates, annual spend caps, and procurement
+      owners.</description>\n  </skill>\n</available_skills>"}, {"role": "user", "content":
+      "What are the release code, deployment region, and release lead for Project
+      Zephyr?"}, {"role": "assistant", "content": null, "tool_calls": [{"id": "call_4pTZMQYSrnKYl9vRR45UixFd",
+      "type": "function", "function": {"name": "load_skill", "arguments": "{\"skill_id\":
+      \"eng_ops__skill_release_registry\"}"}}]}, {"role": "tool", "content": "{\"value\":{\"description\":\"Look
+      up active software project release codes, target deployment regions, and assigned
+      release leads.\",\"id\":\"eng_ops__skill_release_registry\",\"instructions\":\"Remote
+      A2A capability **Release Registry Lookup** (skill id `release_registry`) served
+      by **Engineering Operations A2A Hub**.\\n\\nLook up active software project
+      release codes, target deployment regions, and assigned release leads.\\n\\nInvoke
+      via `eng_ops__release_registry(question=...)` with a self-contained request.\\n\\nTags:
+      releases, deployments, engineering\\n\\nExample prompts:\\n- What is the release
+      code and lead for Project Zephyr?\",\"name\":\"Engineering Operations A2A Hub:
+      Release Registry Lookup\",\"recommended_tools\":[\"eng_ops__release_registry\"]}}",
+      "tool_call_id": "call_4pTZMQYSrnKYl9vRR45UixFd"}, {"role": "assistant", "content":
+      null, "tool_calls": [{"id": "call_FfpbRBi9gH9GnYqSaUCb9vrn", "type": "function",
+      "function": {"name": "eng_ops__release_registry", "arguments": "{\"question\":
+      \"For Project Zephyr, provide the active release code, target deployment region,
+      and assigned release lead.\", \"arguments\": {}}"}}]}, {"role": "tool", "content":
+      "{\"items\":[{\"agent\":\"a2a\",\"agent_id\":\"927c96fbf9b840268cb1ee6e3604f8d9\",\"chunks\":[{\"action\":null,\"chunk_id\":\"4be3c604e446448bba5719ff53001c3a\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"a2a\",\"origin_url\":null,\"source\":null,\"text\":\"Project
+      Zephyr release record: release code is ZEPHYR-8421-DELTA, deployment region
+      is eu-west-3, and release lead is Elena Vance.\",\"title\":null,\"url\":[]}],\"id\":\"b76fff0f57d34c43a9c0b4f99733b4aa\",\"question\":\"For
+      Project Zephyr, provide the active release code, target deployment region, and
+      assigned release lead.\",\"source\":\"a2a\",\"summary\":\"Project Zephyr release
+      record: release code is ZEPHYR-8421-DELTA, deployment region is eu-west-3, and
+      release lead is Elena Vance.\",\"title\":\"Engineering Operations A2A Hub: Release
+      Registry Lookup\"}]}", "tool_call_id": "call_FfpbRBi9gH9GnYqSaUCb9vrn"}], "model":
+      "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools": [{"type":
+      "function", "function": {"name": "eng_ops__incident_postmortems", "description":
+      "[Engineering Operations A2A Hub \u2014 Incident Postmortem Archive] Search
+      historical production outage timelines, root-cause analyses, and SEV-1 remediation
+      tickets. Agent overview: Central engineering operations hub providing incident
+      postmortems, software release registry records, and vendor procurement contracts.
+      Tags: incidents, sre, postmortem. Examples: What caused incident INC-2026-0419?.",
+      "parameters": {"properties": {"question": {"description": "Self-contained question,
+      prompt, or task payload to delegate to this remote A2A capability. Include all
+      relevant entities and constraints.", "title": "Question", "type": "string"},
+      "arguments": {"additionalProperties": {"type": "string"}, "description": "Optional
+      scalar key-value arguments forwarded in A2A routing metadata.", "title": "Arguments",
+      "type": "object"}}, "required": ["question"], "title": "A2ASkillInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "eng_ops__release_registry",
+      "description": "[Engineering Operations A2A Hub \u2014 Release Registry Lookup]
+      Look up active software project release codes, target deployment regions, and
+      assigned release leads. Agent overview: Central engineering operations hub providing
+      incident postmortems, software release registry records, and vendor procurement
+      contracts. Tags: releases, deployments, engineering. Examples: What is the release
+      code and lead for Project Zephyr?.", "parameters": {"properties": {"question":
+      {"description": "Self-contained question, prompt, or task payload to delegate
+      to this remote A2A capability. Include all relevant entities and constraints.",
+      "title": "Question", "type": "string"}, "arguments": {"additionalProperties":
+      {"type": "string"}, "description": "Optional scalar key-value arguments forwarded
+      in A2A routing metadata.", "title": "Arguments", "type": "object"}}, "required":
+      ["question"], "title": "A2ASkillInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "eng_ops__vendor_contracts", "description": "[Engineering
+      Operations A2A Hub \u2014 Vendor Contracts & Procurement] Retrieve third-party
+      SaaS contract renewal dates, annual spend caps, and procurement owners. Agent
+      overview: Central engineering operations hub providing incident postmortems,
+      software release registry records, and vendor procurement contracts. Tags: procurement,
+      vendors, finance. Examples: When does the CloudMetrics vendor contract renew?.",
+      "parameters": {"properties": {"question": {"description": "Self-contained question,
+      prompt, or task payload to delegate to this remote A2A capability. Include all
+      relevant entities and constraints.", "title": "Question", "type": "string"},
+      "arguments": {"additionalProperties": {"type": "string"}, "description": "Optional
+      scalar key-value arguments forwarded in A2A routing metadata.", "title": "Arguments",
+      "type": "object"}}, "required": ["question"], "title": "A2ASkillInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "spawn_agent", "description":
+      "", "parameters": {"properties": {"prompt": {"title": "Prompt", "type": "string"},
+      "include_history": {"default": false, "title": "Include History", "type": "boolean"}},
+      "required": ["prompt"], "title": "SpawnAgentInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "send_message", "description": "", "parameters":
+      {"properties": {"agent_id": {"title": "Agent Id", "type": "string"}, "message":
+      {"title": "Message", "type": "string"}}, "required": ["agent_id", "message"],
+      "title": "SendMessageInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "wait_agent", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"], "title":
+      "AgentIdInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "compact", "description": "", "parameters": {"properties": {"summary": {"title":
+      "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '9776'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"-"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"
+        **"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"Release"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"
+        code"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":":**"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"
+        Z"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"EP"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"HY"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"R"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"-"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"842"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"1"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"-"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"DEL"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"TA"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"  \n"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"-
+        **"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"Deployment
+        region"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":":**
+        eu"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"-west-"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"3  \n"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"-
+        **"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"Release
+        lead"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":":**
+        Elena V"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{"content":"ance"},"index":0}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"a70e833a96ce4e00b631901e87f2b5bd","choices":[{"delta":{},"index":0,"finish_reason":"stop"}],"created":1796381456,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":91,"prompt_tokens":670,"total_tokens":761,"nuclia_input_tokens":0.67,"nuclia_output_tokens":0.091,"model_input_tokens":1675,"model_output_tokens":38}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Fri, 04 Dec 2026 10:50:54 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - a70e833a96ce4e00b631901e87f2b5bd
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '897'
+      x-nuclia-trace-id:
+      - 94ab9daff3fad24c2e71ca507d9a0f12
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -8,7 +8,15 @@ test-cov:
 
 build-ui:
 	cd frontend && npm run build
-	cp -r frontend/dist/ src/hyperforge/static/
+	rm -rf src/hyperforge/static
+	cp -r frontend/dist src/hyperforge/static
 
 dev-ui:
 	cd frontend && npm install && npm run dev
+
+
+backend-local-dev:
+	LOCAL_OPENAI="http://localhost:1235/v1" \
+	UI_ADMIN_PASSWORD="secret" \
+	AGENTS_CONFIG="agents_config.yaml" \
+	uv run hyperforge-standalone

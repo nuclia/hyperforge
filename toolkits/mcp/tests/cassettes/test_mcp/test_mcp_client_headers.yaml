@@ -1,0 +1,347 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-nuclia-nuakey:
+      - DUMMY
+    method: GET
+    uri: https://europe-1.dp.progress.cloud/api/authorizer/info
+  response:
+    body:
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+    headers:
+      alt-svc:
+      - h3=":443"; ma=2592000
+      content-length:
+      - '227'
+      content-type:
+      - application/json
+      date:
+      - Sun, 06 Dec 2026 22:23:42 GMT
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '5'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are a precise assistant.
+      Use the available MCP calculation tools to compute exact numerical answers,
+      and follow any loaded or preloaded MCP prompt skill instructions.\n\nRules:\n-
+      Be polite\n\nSkills provide specialized instructions and workflows for specific
+      tasks and connectors.\nCall `load_skill` when a task matches an available skill''s
+      description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>calc__mcp_connector_guide</id>\n    <name>MCP
+      Connector (mcphttp-01)</name>\n    <description>Guidance and server instructions
+      for the mcphttp-01 MCP connector.</description>\n  </skill>\n</available_skills>"},
+      {"role": "user", "content": "How much is 2 + 2?"}], "model": "chatgpt-azure-5.6-terra",
+      "stream": true, "max_tokens": 50000, "tools": [{"type": "function", "function":
+      {"name": "calc__add", "description": "Add two numbers", "parameters": {"properties":
+      {"a": {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "A"}, "b":
+      {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "B"}}, "required":
+      ["a", "b"], "title": "addArguments", "type": "object"}}}, {"type": "function",
+      "function": {"name": "calc__subtract", "description": "Subtract second number
+      from first number", "parameters": {"properties": {"a": {"anyOf": [{"type": "integer"},
+      {"type": "number"}], "title": "A"}, "b": {"anyOf": [{"type": "integer"}, {"type":
+      "number"}], "title": "B"}}, "required": ["a", "b"], "title": "subtractArguments",
+      "type": "object"}}}, {"type": "function", "function": {"name": "calc__multiply",
+      "description": "Multiply two numbers", "parameters": {"properties": {"a": {"anyOf":
+      [{"type": "integer"}, {"type": "number"}], "title": "A"}, "b": {"anyOf": [{"type":
+      "integer"}, {"type": "number"}], "title": "B"}}, "required": ["a", "b"], "title":
+      "multiplyArguments", "type": "object"}}}, {"type": "function", "function": {"name":
+      "calc__divide", "description": "Divide first number by second number", "parameters":
+      {"properties": {"a": {"anyOf": [{"type": "integer"}, {"type": "number"}], "title":
+      "A"}, "b": {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "B"}},
+      "required": ["a", "b"], "title": "divideArguments", "type": "object"}}}, {"type":
+      "function", "function": {"name": "calc__power", "description": "Raise first
+      number to the power of second number", "parameters": {"properties": {"a": {"anyOf":
+      [{"type": "integer"}, {"type": "number"}], "title": "A"}, "b": {"anyOf": [{"type":
+      "integer"}, {"type": "number"}], "title": "B"}}, "required": ["a", "b"], "title":
+      "powerArguments", "type": "object"}}}, {"type": "function", "function": {"name":
+      "calc__percentage", "description": "Calculate percentage of a value (e.g., 15%
+      of 100)", "parameters": {"properties": {"value": {"anyOf": [{"type": "integer"},
+      {"type": "number"}], "title": "Value"}, "percent": {"anyOf": [{"type": "integer"},
+      {"type": "number"}], "title": "Percent"}}, "required": ["value", "percent"],
+      "title": "percentageArguments", "type": "object"}}}, {"type": "function", "function":
+      {"name": "calc__percentage_increase", "description": "Calculate value with percentage
+      increase (e.g., 100 + 15%)", "parameters": {"properties": {"value": {"anyOf":
+      [{"type": "integer"}, {"type": "number"}], "title": "Value"}, "percent": {"anyOf":
+      [{"type": "integer"}, {"type": "number"}], "title": "Percent"}}, "required":
+      ["value", "percent"], "title": "percentage_increaseArguments", "type": "object"}}},
+      {"type": "function", "function": {"name": "spawn_agent", "description": "",
+      "parameters": {"properties": {"prompt": {"title": "Prompt", "type": "string"},
+      "include_history": {"default": false, "title": "Include History", "type": "boolean"}},
+      "required": ["prompt"], "title": "SpawnAgentInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "send_message", "description": "", "parameters":
+      {"properties": {"agent_id": {"title": "Agent Id", "type": "string"}, "message":
+      {"title": "Message", "type": "string"}}, "required": ["agent_id", "message"],
+      "title": "SendMessageInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "wait_agent", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"], "title":
+      "AgentIdInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "compact", "description": "", "parameters": {"properties": {"summary": {"title":
+      "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '6089'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"46105c49a3fd4cff9a8760c189dd62e8","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796595824,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"46105c49a3fd4cff9a8760c189dd62e8","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_o4F4zSAIvvmZeu2CmODlRfD4","function":{"arguments":"{\"a\":2,\"b\":2}","name":"calc__add"},"type":"function"}]},"index":0}],"created":1796595824,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"46105c49a3fd4cff9a8760c189dd62e8","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796595824,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":55,"prompt_tokens":336,"total_tokens":391,"nuclia_input_tokens":0.336,"nuclia_output_tokens":0.055,"model_input_tokens":839,"model_output_tokens":23}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Sun, 06 Dec 2026 22:23:43 GMT
+      nuclia-learning-id:
+      - 46105c49a3fd4cff9a8760c189dd62e8
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '900'
+      x-nuclia-trace-id:
+      - cf800dd1d648c7125ce6c41c1c85cac5
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are a precise assistant.
+      Use the available MCP calculation tools to compute exact numerical answers,
+      and follow any loaded or preloaded MCP prompt skill instructions.\n\nRules:\n-
+      Be polite\n\nSkills provide specialized instructions and workflows for specific
+      tasks and connectors.\nCall `load_skill` when a task matches an available skill''s
+      description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>calc__mcp_connector_guide</id>\n    <name>MCP
+      Connector (mcphttp-01)</name>\n    <description>Guidance and server instructions
+      for the mcphttp-01 MCP connector.</description>\n  </skill>\n</available_skills>"},
+      {"role": "user", "content": "How much is 2 + 2?"}, {"role": "assistant", "content":
+      null, "tool_calls": [{"id": "call_o4F4zSAIvvmZeu2CmODlRfD4", "type": "function",
+      "function": {"name": "calc__add", "arguments": "{\"a\": 2, \"b\": 2}"}}]}, {"role":
+      "tool", "content": "{\"items\":[{\"agent\":\"mcp\",\"agent_id\":\"0569fe3caf8d4bf889fde74ba5ce7d51\",\"chunks\":[{\"action\":null,\"chunk_id\":\"mcp_add_0_f65da3\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"mcp\",\"origin_url\":null,\"source\":null,\"text\":\"4.0\",\"title\":\"add\",\"url\":[]}],\"id\":\"d1c45ed2c142447fa11f097ce4bbc349\",\"question\":\"add\",\"source\":\"mcphttp-01\",\"structured\":[\"{\\\"result\\\":
+      4.0}\"],\"title\":\"MCP: add\"}]}", "tool_call_id": "call_o4F4zSAIvvmZeu2CmODlRfD4"}],
+      "model": "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools":
+      [{"type": "function", "function": {"name": "calc__add", "description": "Add
+      two numbers", "parameters": {"properties": {"a": {"anyOf": [{"type": "integer"},
+      {"type": "number"}], "title": "A"}, "b": {"anyOf": [{"type": "integer"}, {"type":
+      "number"}], "title": "B"}}, "required": ["a", "b"], "title": "addArguments",
+      "type": "object"}}}, {"type": "function", "function": {"name": "calc__subtract",
+      "description": "Subtract second number from first number", "parameters": {"properties":
+      {"a": {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "A"}, "b":
+      {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "B"}}, "required":
+      ["a", "b"], "title": "subtractArguments", "type": "object"}}}, {"type": "function",
+      "function": {"name": "calc__multiply", "description": "Multiply two numbers",
+      "parameters": {"properties": {"a": {"anyOf": [{"type": "integer"}, {"type":
+      "number"}], "title": "A"}, "b": {"anyOf": [{"type": "integer"}, {"type": "number"}],
+      "title": "B"}}, "required": ["a", "b"], "title": "multiplyArguments", "type":
+      "object"}}}, {"type": "function", "function": {"name": "calc__divide", "description":
+      "Divide first number by second number", "parameters": {"properties": {"a": {"anyOf":
+      [{"type": "integer"}, {"type": "number"}], "title": "A"}, "b": {"anyOf": [{"type":
+      "integer"}, {"type": "number"}], "title": "B"}}, "required": ["a", "b"], "title":
+      "divideArguments", "type": "object"}}}, {"type": "function", "function": {"name":
+      "calc__power", "description": "Raise first number to the power of second number",
+      "parameters": {"properties": {"a": {"anyOf": [{"type": "integer"}, {"type":
+      "number"}], "title": "A"}, "b": {"anyOf": [{"type": "integer"}, {"type": "number"}],
+      "title": "B"}}, "required": ["a", "b"], "title": "powerArguments", "type": "object"}}},
+      {"type": "function", "function": {"name": "calc__percentage", "description":
+      "Calculate percentage of a value (e.g., 15% of 100)", "parameters": {"properties":
+      {"value": {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "Value"},
+      "percent": {"anyOf": [{"type": "integer"}, {"type": "number"}], "title": "Percent"}},
+      "required": ["value", "percent"], "title": "percentageArguments", "type": "object"}}},
+      {"type": "function", "function": {"name": "calc__percentage_increase", "description":
+      "Calculate value with percentage increase (e.g., 100 + 15%)", "parameters":
+      {"properties": {"value": {"anyOf": [{"type": "integer"}, {"type": "number"}],
+      "title": "Value"}, "percent": {"anyOf": [{"type": "integer"}, {"type": "number"}],
+      "title": "Percent"}}, "required": ["value", "percent"], "title": "percentage_increaseArguments",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '6784'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"2"},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"
+        +"},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"
+        "},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"2"},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"
+        ="},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"
+        "},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"4"},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{"content":"."},"index":0}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"d600125f140044598509d073228dd4ba","choices":[{"delta":{},"index":0,"finish_reason":"stop"}],"created":1796595825,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":29,"prompt_tokens":405,"total_tokens":434,"nuclia_input_tokens":0.405,"nuclia_output_tokens":0.029,"model_input_tokens":1013,"model_output_tokens":12}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Sun, 06 Dec 2026 22:23:43 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - d600125f140044598509d073228dd4ba
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '610'
+      x-nuclia-trace-id:
+      - e532d660752911ce95f1d48e40abbfce
+    status:
+      code: 200
+      message: OK
+version: 1
