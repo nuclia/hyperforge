@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -180,6 +182,27 @@ def test_mcp_exposed_toolkit_filtering() -> None:
     # Denylist wins over allowlist
     assert tk_allow.is_tool_enabled("scale", "math__scale") is False
     assert tk_allow.is_tool_enabled("secret_op", "math__secret_op") is False
+
+
+@pytest.mark.parametrize(
+    "entrypoint_import",
+    [
+        "from hyperforge.standalone import run",
+        "from hyperforge.a2a import run",
+        "from hyperforge.api import commands",
+        "from hyperforge.server import run",
+    ],
+)
+def test_cli_entrypoints_import_without_circular_imports(
+    entrypoint_import: str,
+) -> None:
+    proc = subprocess.run(
+        [sys.executable, "-c", entrypoint_import],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
 
 
 @pytest.mark.asyncio

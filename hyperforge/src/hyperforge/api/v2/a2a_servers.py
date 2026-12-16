@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.request_handlers.response_helpers import agent_card_to_dict
@@ -17,7 +17,6 @@ from starlette.responses import JSONResponse, Response
 
 from hyperforge.a2a.card import build_a2a_server_card, build_a2a_server_skills
 from hyperforge.a2a.context import A2AServerContext
-from hyperforge.a2a.executor import HyperforgeA2AExecutor
 from hyperforge.a2a.task_store import (
     A2ATaskStore,
     InMemoryA2ATaskStore,
@@ -34,6 +33,9 @@ from hyperforge.servers.models import (
     A2AServerSkill,
     A2AServerUpdate,
 )
+
+if TYPE_CHECKING:
+    from hyperforge.a2a.executor import HyperforgeA2AExecutor
 
 router = APIRouter()
 
@@ -126,6 +128,8 @@ async def _get_or_create_runtime(
     else:
         pending_store = InMemoryA2ATaskStore()
         sdk_task_store = InMemoryTaskStore()
+
+    from hyperforge.a2a.executor import HyperforgeA2AExecutor
 
     ctx = A2AServerContext(
         settings=app.settings,
