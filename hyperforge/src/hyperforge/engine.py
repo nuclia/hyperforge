@@ -3,17 +3,28 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple, cast
 
 from nuclia.lib.nua import AsyncNuaClient
+from nucliadb_sdk.v2 import NucliaDBAsync
 
 from hyperforge.configure import (
     GLOBAL_REGISTRY,
     load_all_configurations,
     load_entry_point_plugins,
 )
-from hyperforge.harness import HarnessAgent, HarnessAgentConfig
+from hyperforge.harness import (
+    HarnessAgent,
+    HarnessAgentConfig,
+    InteractionChannel,
+    TurnRequest,
+    TurnResult,
+)
 from hyperforge.harness_sdk import (
     HarnessAuditProtocol,
     HarnessMemoryProtocol,
     HarnessStorageProtocol,
+    InMemoryHarnessMemory,
+    InMemoryHarnessStorage,
+    NucliaDBHarnessMemory,
+    NucliaDBHarnessStorage,
 )
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm import (
@@ -23,7 +34,6 @@ from hyperforge.llm import (
     NUAConnection,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import BaseSessionMemory, QuestionMemory, SessionMemory
 from hyperforge.models import HistoryQuestionAnswer
 
 logger = logging.getLogger(__name__)
@@ -54,6 +64,26 @@ def ensure_harness_config(
     return HarnessAgentConfig.model_validate(raw_dict)
 
 
+def _default_harness_backends(
+    resolved_config: HarnessAgentConfig,
+    session_id: str,
+    storage: HarnessStorageProtocol | None,
+    harness_memory: HarnessMemoryProtocol | None,
+) -> tuple[HarnessStorageProtocol | None, HarnessMemoryProtocol | None]:
+    if session_id == "ephemeral":
+        return storage, harness_memory
+    if storage is not None or harness_memory is not None:
+        return storage, harness_memory
+    if resolved_config.memory.nucliadb is not None:
+        ndb_cfg = resolved_config.memory.nucliadb
+        client = NucliaDBAsync(url=ndb_cfg.url, api_key=ndb_cfg.key)
+        return (
+            NucliaDBHarnessStorage(client, ndb_cfg.kbid),
+            NucliaDBHarnessMemory(client, ndb_cfg.kbid),
+        )
+    return InMemoryHarnessStorage(), InMemoryHarnessMemory()
+
+
 async def init(
     config: Optional[Dict[str, Any]] = None,
     agent_id: str = "default",
@@ -65,11 +95,10 @@ async def init(
     loaded_modules: list[str] = [],
     retrieval_config: Optional[HarnessAgentConfig] = None,
     session_id: str = "default_session",
-    memory_klass: type[BaseSessionMemory] = SessionMemory,
     storage: Optional[HarnessStorageProtocol] = None,
     harness_memory: Optional[HarnessMemoryProtocol] = None,
     audit_sink: Optional[HarnessAuditProtocol] = None,
-) -> Tuple[State, SessionMemory]:
+) -> Tuple[State, HarnessStorageProtocol | None]:
     from hyperforge.configure import scan
 
     for load_module in loaded_modules:
@@ -87,6 +116,9 @@ async def init(
     else:
         resolved_config = ensure_harness_config(retrieval_config)
 
+    eff_storage, eff_memory = _default_harness_backends(
+        resolved_config, session_id, storage, harness_memory
+    )
     state = await get_state(
         agent_id=agent_id,
         config=resolved_config,
@@ -95,18 +127,11 @@ async def init(
         local_openai=local_openai,
         local_openai_model=local_openai_model,
         external_nua_api_key=external_nua_api_key,
-        storage=storage,
-        harness_memory=harness_memory,
+        storage=eff_storage,
+        harness_memory=eff_memory,
         audit_sink=audit_sink,
     )
-    session_memory = memory_klass.from_config(
-        resolved_config.memory,
-        agent_id=agent_id,
-        config_id="default",
-        rules=resolved_config.rules,
-    )
-    session_memory.init(session_id)
-    return state, session_memory
+    return state, eff_storage
 
 
 async def main(
@@ -124,16 +149,16 @@ async def main(
     session_id: str = "default_session",
     user_metadata: Optional[Dict[str, str]] = None,
     headers: Optional[Dict[str, str]] = None,
-    memory_klass: type[BaseSessionMemory] = SessionMemory,
+    arguments: Optional[Dict[str, str]] = None,
     streaming: bool = False,
     chat_history: Optional[List[HistoryQuestionAnswer]] = None,
     storage: Optional[HarnessStorageProtocol] = None,
     harness_memory: Optional[HarnessMemoryProtocol] = None,
     audit_sink: Optional[HarnessAuditProtocol] = None,
-) -> QuestionMemory:
+) -> TurnResult:
     state: State | None = None
     try:
-        state, session_memory = await init(
+        state, _ = await init(
             config=config,
             agent_id=agent_id,
             internal_nua=internal_nua,
@@ -144,52 +169,48 @@ async def main(
             loaded_modules=loaded_modules,
             retrieval_config=retrieval_config,
             session_id=session_id,
-            memory_klass=memory_klass,
             storage=storage,
             harness_memory=harness_memory,
             audit_sink=audit_sink,
         )
-        question_memory = session_memory.start_question(
-            question, streaming=streaming, chat_history=chat_history
-        )
-        if callback is not None:
-            question_memory.set_callback_fn(callback)
-
-        if user_metadata:
-            question_memory.session.user_info.update(user_metadata)
-
-        if headers:
-            question_memory.headers.update(headers)
-
         if state.agent is None:
             raise ValueError("Agent could not be initialized")
 
-        await state.agent(
-            question_memory,
-            state.manager,
+        resolved_cfg: HarnessAgentConfig = state.agent.config
+        turn_request = TurnRequest(
+            question=question,
+            session_id=session_id,
+            agent_id=agent_id,
+            headers=dict(headers or {}),
+            arguments=dict(arguments or {}),
+            rules=list(resolved_cfg.rules.rules),
+            user_info=dict(user_metadata or {}),
+            streaming=streaming,
+            chat_history=chat_history,
         )
-    except Exception as e:
-        raise e
+        channel = InteractionChannel(emit_answer=callback)
+        result = await state.agent(
+            turn_request,
+            state.manager,
+            channel=channel,
+        )
     finally:
         if state is not None and state.manager is not None:
             await state.manager.aclose()
         GLOBAL_REGISTRY.clear()
-    return question_memory
+    return result
 
 
 async def engine(
     manager: Manager,
     agent: Any,
-    question_memory: QuestionMemory,
+    turn_request: TurnRequest,
+    channel: Optional[InteractionChannel] = None,
     user_metadata: Optional[Dict[str, str]] = None,
-) -> None:
+) -> TurnResult:
     if user_metadata is not None:
-        question_memory.session.user_info.update(user_metadata)
-
-    await agent(
-        question_memory,
-        manager,
-    )
+        turn_request.user_info.update(user_metadata)
+    return await agent(turn_request, manager, channel=channel)
 
 
 async def get_state(

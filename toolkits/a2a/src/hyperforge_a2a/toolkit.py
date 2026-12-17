@@ -176,9 +176,9 @@ class A2AToolkit(BaseToolkit[A2AToolkitConfig]):
     @staticmethod
     def _extract_headers_from_context(exec_ctx: Mapping[str, Any]) -> dict[str, str]:
         raw: dict[str, str] = {}
-        mem = exec_ctx.get("memory")
-        if mem is not None and hasattr(mem, "headers"):
-            raw.update(mem.headers)
+        turn = exec_ctx.get("turn")
+        if turn is not None and hasattr(turn, "headers"):
+            raw.update(turn.headers)
         ctx_headers = exec_ctx.get("headers")
         if isinstance(ctx_headers, Mapping):
             raw.update({str(k): str(v) for k, v in ctx_headers.items()})

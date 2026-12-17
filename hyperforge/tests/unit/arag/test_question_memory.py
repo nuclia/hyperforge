@@ -1,20 +1,18 @@
-from collections import OrderedDict
-
-from hyperforge.memory.memory import NoMemorySessionMemory
-from hyperforge.models import MemoryConfig
-from hyperforge.server.cache import NoCache
+from hyperforge.harness import TurnRequest, TurnResult
 
 
-def test_question_memory_initializes_independent_generation_rules():
-    session = NoMemorySessionMemory(MemoryConfig(), "agent", "default", cache=NoCache())
-    session.init("session")
+def test_turn_request_initializes_independent_collections():
+    first = TurnRequest(question="First question", session_id="session")
+    second = TurnRequest(question="Second question", session_id="session")
 
-    first_question = session.start_question("First question")
-    second_question = session.start_question("Second question")
+    assert first.arguments == {}
+    assert second.arguments == {}
+    assert first.question_id != second.question_id
 
-    assert first_question.generation_rules == OrderedDict()
-    assert second_question.generation_rules == OrderedDict()
+    first.arguments["format"] = "Be concise."
+    assert second.arguments == {}
 
-    first_question.generation_rules["format"] = "Be concise."
-
-    assert second_question.generation_rules == OrderedDict()
+    res1 = TurnResult(question_id=first.question_id, question=first.question)
+    res2 = TurnResult(question_id=second.question_id, question=second.question)
+    res1.future_questions.append("Next?")
+    assert res2.future_questions == []

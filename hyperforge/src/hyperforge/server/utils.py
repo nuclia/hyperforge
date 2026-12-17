@@ -1,59 +1,73 @@
-from hyperforge.memory.memory import (
-    BaseSessionMemory,
-    EphemeralSessionMemory,
-    MemoryConfig,
-    NoMemorySessionMemory,
-    SessionMemory,
+from typing import Any
+
+from nucliadb_sdk.v2 import NucliaDBAsync
+
+from hyperforge.db.agents import AgentManager
+from hyperforge.db.harness_storage import (
+    PostgresHarnessMemory,
+    PostgresHarnessStorage,
 )
-from hyperforge.server.cache import Cache
+from hyperforge.harness_sdk import (
+    HarnessMemoryProtocol,
+    HarnessStorageProtocol,
+    NucliaDBHarnessMemory,
+    NucliaDBHarnessStorage,
+)
+from hyperforge.models import MemoryConfig
 from hyperforge.server.settings import Settings
 
 
-async def get_memory(
+def resolve_session_backends(
+    *,
     settings: Settings,
-    session: str,
-    cache: Cache,
-    config: MemoryConfig,
-    agent: str,
-    config_id: str,
-    account_id: str = "",
-) -> BaseSessionMemory:
-    memory: BaseSessionMemory
+    agent_manager: Any,
+    account_id: str,
+    agent_id: str,
+    session_id: str,
+    memory_config: MemoryConfig,
+) -> tuple[HarnessStorageProtocol | None, HarnessMemoryProtocol | None]:
+    """Resolve the unified Harness conversation storage and long-term memory backends."""
+    if session_id == "ephemeral":
+        return None, None
 
-    if (
-        config.nucliadb is not None
-        and config.nucliadb.internal
-        and settings.internal_nucliadb_url
+    if memory_config.nucliadb is not None:
+        ndb_cfg = memory_config.nucliadb
+        if ndb_cfg.internal:
+            if not settings.internal_nucliadb_url:
+                raise RuntimeError("Internal NucliaDB URL not configured")
+            url = settings.internal_nucliadb_url.format(component="writer")
+            client = NucliaDBAsync(
+                url=url,
+                api_key=None,
+                headers={"X-NUCLIADB-ROLES": "WRITER;READER"},
+            )
+        else:
+            client = NucliaDBAsync(url=ndb_cfg.url, api_key=ndb_cfg.key)
+        return (
+            NucliaDBHarnessStorage(client, ndb_cfg.kbid),
+            NucliaDBHarnessMemory(client, ndb_cfg.kbid),
+        )
+
+    if isinstance(agent_manager, AgentManager):
+        return (
+            PostgresHarnessStorage(
+                agent_manager.database,
+                account=account_id,
+                agent_id=agent_id,
+            ),
+            PostgresHarnessMemory(
+                agent_manager.database,
+                account=account_id,
+                agent_id=agent_id,
+            ),
+        )
+
+    if hasattr(agent_manager, "get_harness_storage") and hasattr(
+        agent_manager, "get_harness_memory"
     ):
-        config.nucliadb.url = settings.internal_nucliadb_url
-        config.nucliadb.key = None
-    elif (
-        config.nucliadb is not None
-        and config.nucliadb.internal
-        and settings.internal_nucliadb_url is None
-    ):
-        raise Exception("Internal NucliaDB URL not configured")
-
-    if session == "ephemeral":
-        memory = NoMemorySessionMemory(
-            config=MemoryConfig(nucliadb=None),
-            agent_id=agent,
-            config_id=config_id,
-            cache=cache,
-        )
-    elif config.nucliadb is None:
-        memory = EphemeralSessionMemory(
-            config=config, agent_id=agent, config_id=config_id, cache=cache
-        )
-    else:
-        memory = SessionMemory(
-            config=config,
-            agent_id=agent,
-            config_id=config_id,
-            cache=cache,
+        return (
+            agent_manager.get_harness_storage(account_id, agent_id),
+            agent_manager.get_harness_memory(account_id, agent_id),
         )
 
-    memory.init(session=session)
-    memory.account_id = account_id
-
-    return memory
+    return None, None

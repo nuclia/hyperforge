@@ -28,12 +28,9 @@ from a2a.types import (
 )
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig
+from hyperforge.harness import HarnessAgentConfig, TurnRequest
 from hyperforge.llm_config import llm_defaults
-from hyperforge.memory.memory import NoMemorySessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig
-from hyperforge.server.cache import NoCache
 
 from hyperforge_a2a import A2AToolkitConfig
 from hyperforge_a2a.config_driver import A2ADriverConfig, A2AInnerConfig
@@ -212,15 +209,12 @@ async def test_harness_a2a_toolkit_e2e_with_local_a2a_server():
             allow_private_network_endpoints=True,
         )
 
-        session = NoMemorySessionMemory(
-            MemoryConfig(), "a2a-e2e-agent", "default", cache=NoCache()
+        turn = TurnRequest(
+            question="What are the release code, deployment region, and release lead for Project Zephyr?",
+            session_id="a2a-e2e-session",
+            agent_id="a2a-e2e-agent",
         )
-        session.init("a2a-e2e-session")
-        question_memory = session.start_question(
-            "What are the release code, deployment region, and release lead for Project Zephyr?"
-        )
-
-        await state.agent(question_memory, state.manager)
+        question_memory = await state.agent(turn, state.manager)
     finally:
         if state is not None:
             await state.manager.aclose()

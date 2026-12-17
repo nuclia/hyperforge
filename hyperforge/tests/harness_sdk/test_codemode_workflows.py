@@ -8,7 +8,12 @@ import pytest
 from pydantic import BaseModel
 
 from hyperforge.configure import GLOBAL_REGISTRY, ToolkitRegistry
-from hyperforge.harness import HarnessAgent, HarnessAgentConfig
+from hyperforge.harness import (
+    HarnessAgent,
+    HarnessAgentConfig,
+    InteractionChannel,
+    TurnRequest,
+)
 from hyperforge.harness_sdk import (
     AgentHarness,
     BaseToolkit,
@@ -25,8 +30,7 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.llm import NoopNuaClient
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import BaseSessionMemory
-from hyperforge.models import Chunk, Context, HistoryQuestionAnswer, MemoryConfig, Rules
+from hyperforge.models import Chunk, Context, HistoryQuestionAnswer
 
 
 class FailIfCalledModel:
@@ -367,28 +371,25 @@ output({
     manager = Manager()
     manager.nua = NoopNuaClient()
 
-    session = BaseSessionMemory.from_config(
-        MemoryConfig(),
-        agent_id="rag-agent",
-        config_id="default",
-        rules=Rules(rules=["Strict grounding"]),
-    )
-    session.init("conv-rag-1")
     streamed: list[str] = []
 
     async def on_event(ans: Any) -> None:
         if ans.streaming_response_chunk and ans.streaming_response_chunk.text:
             streamed.append(ans.streaming_response_chunk.text)
 
-    memory = session.start_question(
-        "Compare revenue and margin",
+    turn = TurnRequest(
+        question="Compare revenue and margin",
+        session_id="conv-rag-1",
+        agent_id="rag-agent",
         arguments={"fy": "2026"},
+        rules=["Strict grounding"],
         streaming=True,
         chat_history=[HistoryQuestionAnswer(question="Hello", answer="Hi!")],
     )
-    memory.set_callback_fn(on_event)
 
-    await agent(memory, manager)
+    memory = await agent(
+        turn, manager, channel=InteractionChannel(emit_answer=on_event)
+    )
 
     assert memory.final_answer is not None
     assert "Synthesized 3 contexts" in memory.final_answer
@@ -397,7 +398,7 @@ output({
     assert memory.final_answer_citations is not None
     assert "block-AA" in memory.final_answer_citations.metadata
     assert len(memory.contexts) == 3
-    assert list(memory.future_questions.values()) == ["What about Q1 guidance?"]
+    assert memory.future_questions == ["What about Q1 guidance?"]
     step_titles = [step.title for step in memory.steps]
     assert "Preprocess" in step_titles
     assert "Restart" in step_titles

@@ -29,10 +29,9 @@ from hyperforge_a2a.toolkit import A2AToolkit, A2AToolkitConfig
 from sse_starlette.sse import AppStatus
 from starlette.applications import Starlette
 
+from hyperforge.harness import TurnRequest
 from hyperforge.harness_sdk import ToolCallContext, ToolkitRuntime
-from hyperforge.memory.memory import NoMemorySessionMemory
-from hyperforge.models import Context, MemoryConfig
-from hyperforge.server.cache import NoCache
+from hyperforge.models import Context
 
 
 class _JsonRpcEchoExecutor(AgentExecutor):
@@ -135,14 +134,14 @@ async def test_http_agent_card_discovery_streams_into_context(monkeypatch):
     discovered_tools = await tk.get_tools()
     assert [t.name for t in discovered_tools] == ["echo"]
     a2a_tool = discovered_tools[0]
-    session = NoMemorySessionMemory(
-        MemoryConfig(), "client-agent", "default", cache=NoCache()
+    turn = TurnRequest(
+        question="Is HTTP A2A supported?",
+        session_id="http-a2a-session",
+        agent_id="client-agent",
     )
-    session.init("http-a2a-session")
-    memory = session.start_question("Is HTTP A2A supported?")
     fake_harness = SimpleNamespace(
         model_client=None,
-        execution_context={"drivers": drivers, "memory": memory},
+        execution_context={"drivers": drivers, "turn": turn},
     )
 
     try:

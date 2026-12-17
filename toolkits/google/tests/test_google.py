@@ -15,7 +15,7 @@ from hyperforge.configure import (
     load_entry_point_plugins,
 )
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig, HarnessEventBridge
+from hyperforge.harness import HarnessAgentConfig, HarnessEventBridge, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessMessage,
@@ -28,9 +28,8 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.llm_config import llm_defaults
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import ExternalUsageOperation, MemoryConfig, Rules
+from hyperforge.models import ExternalUsageOperation
 from nuclia.lib.nua import AsyncNuaClient
 
 from hyperforge_google import (
@@ -147,14 +146,11 @@ async def test_google_harness_sdk(monkeypatch: pytest.MonkeyPatch):
         ),
     )
 
-    session = EphemeralSessionMemory.from_config(
-        config=MemoryConfig(),
+    turn = TurnRequest(
+        question="What is Nuclia?",
+        session_id="google-harness-sdk-session",
         agent_id="google-harness-sdk-test",
-        config_id="default",
-        rules=Rules(),
     )
-    session.init("google-harness-sdk-session")
-    memory = session.start_question("What is Nuclia?")
 
     harness = AgentHarness(
         model="chatgpt-azure-5.6-terra",
@@ -165,14 +161,14 @@ async def test_google_harness_sdk(monkeypatch: pytest.MonkeyPatch):
         execution_context={
             "manager": manager,
             "drivers": manager.drivers,
-            "memory": memory,
+            "turn": turn,
         },
     )
-    bridge = HarnessEventBridge(harness, memory)
+    bridge = HarnessEventBridge(harness, turn)
     async with harness:
         async for ev in harness.run("What is Nuclia?"):
             await bridge.handle_event(ev)
-    await bridge.finalize()
+    memory = await bridge.finalize()
 
     assert len(memory.contexts) == 1
     ctx = memory.contexts[0]
@@ -244,15 +240,12 @@ async def test_google_harness_agent_e2e(monkeypatch: pytest.MonkeyPatch):
         external_nua_api_key=NUA_KEY,
     )
     try:
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
+        turn = TurnRequest(
+            question="What is Nuclia?",
+            session_id="google-e2e-session",
             agent_id="google-e2e-agent",
-            config_id="default",
-            rules=Rules(),
         )
-        session.init("google-e2e-session")
-        memory = session.start_question("What is Nuclia?")
-        await state.agent(memory, state.manager)
+        memory = await state.agent(turn, state.manager)
     finally:
         await state.manager.aclose()
 

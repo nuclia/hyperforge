@@ -11,12 +11,9 @@ from typing import Any
 import pytest
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig
+from hyperforge.harness import HarnessAgentConfig, TurnRequest
 from hyperforge.llm_config import LLMConfig, llm_defaults
-from hyperforge.memory.memory import NoMemorySessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig
-from hyperforge.server.cache import NoCache
 from hyperforge.toolkits import StaticContextToolkitConfig, SynthesisToolkitConfig
 
 from hyperforge_external import Method, WebhookToolkitConfig
@@ -158,16 +155,15 @@ async def test_harness_loop_external_webhook_e2e():
             allow_private_network_endpoints=True,
         )
 
-        session = NoMemorySessionMemory(
-            MemoryConfig(), "external-loop-e2e-agent", "default", cache=NoCache()
+        turn = TurnRequest(
+            question=(
+                "File a SEV-2 incident for the billing-api service: elevated 502 gateway "
+                "errors in eu-central-1, and tell me the created ticket ID and assigned team."
+            ),
+            session_id="external-loop-e2e-session",
+            agent_id="external-loop-e2e-agent",
         )
-        session.init("external-loop-e2e-session")
-        question_memory = session.start_question(
-            "File a SEV-2 incident for the billing-api service: elevated 502 gateway "
-            "errors in eu-central-1, and tell me the created ticket ID and assigned team."
-        )
-
-        await state.agent(question_memory, state.manager)
+        question_memory = await state.agent(turn, state.manager)
     finally:
         if state is not None:
             await state.manager.aclose()
@@ -259,15 +255,12 @@ async def test_harness_code_mode_external_schema_extract_e2e():
             allow_private_network_endpoints=True,
         )
 
-        session = NoMemorySessionMemory(
-            MemoryConfig(), "external-code-e2e-agent", "default", cache=NoCache()
+        turn = TurnRequest(
+            question="Which EV fleet partner and fleet code are approved for 2026?",
+            session_id="external-code-e2e-session",
+            agent_id="external-code-e2e-agent",
         )
-        session.init("external-code-e2e-session")
-        question_memory = session.start_question(
-            "Which EV fleet partner and fleet code are approved for 2026?"
-        )
-
-        await state.agent(question_memory, state.manager)
+        question_memory = await state.agent(turn, state.manager)
     finally:
         if state is not None:
             await state.manager.aclose()

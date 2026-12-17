@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 from hyperforge.configure import get_driver_config_instance, load_all_configurations
-from hyperforge.harness import HarnessEventBridge
+from hyperforge.harness import HarnessEventBridge, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessMessage,
@@ -25,10 +25,8 @@ from hyperforge.harness_sdk import (
     assemble_toolkits,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory import Context
-from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import ExternalUsageOperation, MemoryConfig, Rules
+from hyperforge.models import Context, ExternalUsageOperation
 from nuclia.lib.nua import AsyncNuaClient
 from perplexity.types.shared.chat_message_output import ChatMessageOutput
 
@@ -126,14 +124,7 @@ async def _run_question(
         ),
     )
 
-    session = EphemeralSessionMemory.from_config(
-        config=MemoryConfig(),
-        agent_id="test",
-        config_id="test",
-        rules=Rules(),
-    )
-    session.init("test-session")
-    memory = session.start_question(question)
+    turn = TurnRequest(question=question, session_id="test-session", agent_id="test")
 
     harness = AgentHarness(
         model="chatgpt-azure-5.6-terra",
@@ -144,19 +135,19 @@ async def _run_question(
         execution_context={
             "manager": manager,
             "drivers": manager.drivers,
-            "memory": memory,
+            "turn": turn,
         },
     )
-    bridge = HarnessEventBridge(harness, memory)
+    bridge = HarnessEventBridge(harness, turn)
     try:
         async with harness:
             async for ev in harness.run(question):
                 await bridge.handle_event(ev)
-        await bridge.finalize()
+        turn_result = await bridge.finalize()
     finally:
         await manager.aclose()
 
-    return memory.contexts, memory, harness
+    return turn_result.contexts, turn_result, harness
 
 
 @pytest.mark.vcr(ignore_localhost=True)

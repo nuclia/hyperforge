@@ -69,15 +69,18 @@ def test_generate_pkce_parameters_uses_salesforce_safe_verifier():
 
 @pytest.mark.asyncio
 async def test_handle_callback_uses_separate_oauth_uuid():
-    memory = SimpleNamespace(
-        original_question_uuid="question-id",
-        oauth_callback_fn=object(),
-        recv_oauth_callback=AsyncMock(return_value="code=auth-code&state=sdk-state"),
-        get_session_id=lambda: "session-id",
+    turn = SimpleNamespace(
+        question_id="question-id",
+        session_id="session-id",
+    )
+    channel = SimpleNamespace(
+        recv_oauth_callback=object(),
+        wait_oauth_callback=AsyncMock(return_value="code=auth-code&state=sdk-state"),
     )
 
     code, state = await handle_callback(
-        memory=memory,
+        turn=turn,  # type: ignore[arg-type]
+        channel=channel,  # type: ignore[arg-type]
         module="module",
         agent_id="agent-id",
         oauth_uuid="oauth-attempt-id",
@@ -85,7 +88,7 @@ async def test_handle_callback_uses_separate_oauth_uuid():
 
     assert code == "auth-code"
     assert state == "sdk-state"
-    memory.recv_oauth_callback.assert_awaited_once_with(
+    channel.wait_oauth_callback.assert_awaited_once_with(
         question_id="question-id",
         oauth_uuid="oauth-attempt-id",
     )

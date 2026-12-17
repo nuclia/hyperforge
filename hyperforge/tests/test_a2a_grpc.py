@@ -41,12 +41,16 @@ from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import RedisA2ATaskStore
 from hyperforge.broker.local import LocalBroker
 from hyperforge.configure import load_entry_point_plugins
-from hyperforge.harness import HarnessAgent, HarnessAgentConfig
+from hyperforge.harness import (
+    HarnessAgent,
+    HarnessAgentConfig,
+    InteractionChannel,
+    TurnRequest,
+)
 from hyperforge.interaction import AnswerOperation, AragAnswer, Feedback
 from hyperforge.llm import NoopNuaClient
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import NoMemorySessionMemory
-from hyperforge.models import Context, MemoryConfig, Step
+from hyperforge.models import Context, Step
 from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.server.cache import NoCache
 from hyperforge.server.session import SessionManager
@@ -92,6 +96,7 @@ class _FakeContext:
         self.agent_manager = agent_manager
         self.broker = broker
         self.task_store = task_store
+        self.server_config = None
 
 
 class _FakeAgentManager:
@@ -440,20 +445,15 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
             id="local-a2a-client",
             valid_headers=["authorization"],
         )
-        session = NoMemorySessionMemory(
-            MemoryConfig(),
-            "client-agent",
-            "default",
-            cache=None,  # type: ignore[arg-type]
-        )
-        session.init("local-a2a-session")
-        memory = session.start_question(
-            "Run the deterministic workflow",
+        turn = TurnRequest(
+            question="Run the deterministic workflow",
+            session_id="local-a2a-session",
+            agent_id="client-agent",
             headers={"authorization": "test-header-value"},
         )
 
-        await client_agent(memory, manager)
-        context: Context = memory.contexts[0]
+        result = await client_agent(turn, manager)
+        context: Context = result.contexts[0]
     finally:
         await server.stop(grace=1)
 
@@ -566,17 +566,14 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
             nua=NoopNuaClient(),
             allow_private_network_endpoints=True,
         )
-        session = NoMemorySessionMemory(
-            MemoryConfig(),
-            "client-agent",
-            "default",
-            cache=None,  # type: ignore[arg-type]
+        turn = TurnRequest(
+            question="Is the A2A release ready?",
+            session_id="local-a2a-session",
+            agent_id="client-agent",
         )
-        session.init("local-a2a-session")
-        memory = session.start_question("Is the A2A release ready?")
 
-        await client_agent(memory, manager)
-        context = memory.contexts[0]
+        result = await client_agent(turn, manager)
+        context = result.contexts[0]
     finally:
         await server.stop(grace=1)
         await worker.finalize()
@@ -760,11 +757,11 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
         client_agent, manager = await _a2a_harness_client(
             f"127.0.0.1:{port}", feedback_enabled=True, id="a2a-client"
         )
-        session = NoMemorySessionMemory(
-            MemoryConfig(), "client-agent", "default", cache=NoCache()
+        turn = TurnRequest(
+            question="Find sales data",
+            session_id="a2a-feedback-session",
+            agent_id="client-agent",
         )
-        session.init("a2a-feedback-session")
-        memory = session.start_question("Find sales data")
         requested_feedback = []
         responses = iter(["EMEA", "Germany"])
 
@@ -780,9 +777,12 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
                 request_id=feedback.request_id, response=next(responses)
             )
 
-        memory.set_feedback_fn(answer_feedback)
-        await client_agent(memory, manager)
-        context = memory.contexts[0]
+        result = await client_agent(
+            turn,
+            manager,
+            channel=InteractionChannel(request_feedback=answer_feedback),
+        )
+        context = result.contexts[0]
     finally:
         await server.stop(grace=1)
 

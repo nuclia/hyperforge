@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from hyperforge.configure import get_driver_config_instance, load_all_configurations
-from hyperforge.harness import HarnessEventBridge
+from hyperforge.harness import HarnessEventBridge, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessMessage,
@@ -23,9 +23,8 @@ from hyperforge.harness_sdk import (
     assemble_toolkits,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import Context, MemoryConfig, Rules
+from hyperforge.models import Context
 from hyperforge.utils.http import PrivateUrlError
 from nuclia.lib.nua import AsyncNuaClient
 from nucliadb_models import filters as ndb_filters
@@ -153,14 +152,7 @@ async def _run_nucliadb_harness(
         ),
     )
 
-    session = EphemeralSessionMemory.from_config(
-        config=MemoryConfig(),
-        agent_id="default",
-        config_id="default",
-        rules=Rules(),
-    )
-    session.init("test-session")
-    memory = session.start_question(question)
+    turn = TurnRequest(question=question, session_id="test-session", agent_id="default")
 
     harness = AgentHarness(
         model="chatgpt-azure-4o-mini",
@@ -171,19 +163,19 @@ async def _run_nucliadb_harness(
         execution_context={
             "manager": manager,
             "drivers": manager.drivers,
-            "memory": memory,
+            "turn": turn,
         },
     )
-    bridge = HarnessEventBridge(harness, memory)
+    bridge = HarnessEventBridge(harness, turn)
     try:
         async with harness:
             async for ev in harness.run(question):
                 await bridge.handle_event(ev)
-        await bridge.finalize()
+        turn_result = await bridge.finalize()
     finally:
         await manager.aclose()
 
-    return memory.contexts, memory, harness
+    return turn_result.contexts, turn_result, harness
 
 
 @pytest.mark.asyncio

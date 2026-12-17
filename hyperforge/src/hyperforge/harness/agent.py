@@ -7,6 +7,7 @@ from hyperforge.configure import (
 )
 from hyperforge.harness.bridge import HarnessEventBridge
 from hyperforge.harness.config import HarnessAgentConfig
+from hyperforge.harness.turn import InteractionChannel, TurnRequest, TurnResult
 from hyperforge.harness_sdk import (
     AgentHarness,
     AgentSkill,
@@ -25,7 +26,6 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.llm import AsyncLocalOpenAIClient, AsyncNuaClient
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import QuestionMemory
 from hyperforge.prompts import prompt_config_to_skill, render_prompt_config
 
 
@@ -70,8 +70,12 @@ class HarnessAgent:
             account=account,
         )
 
-    async def __call__(self, memory: QuestionMemory, manager: Manager) -> None:
-
+    async def __call__(
+        self,
+        request: TurnRequest,
+        manager: Manager,
+        channel: InteractionChannel | None = None,
+    ) -> TurnResult:
         if isinstance(manager.nua, AsyncLocalOpenAIClient):
             model_client = NucliaModelClient(
                 OpenAIChatCompletionsClient(
@@ -87,37 +91,35 @@ class HarnessAgent:
             model_client = NucliaModelClient(
                 NucliaChatCompletionsClient(cast(AsyncNuaClient, manager.nua))
             )
-        history = await memory.get_chat_history()
+
+        effective_rules = request.rules or list(self.config.rules.rules)
         rules_list = [
             rule if isinstance(rule, str) else rule.prompt
-            for rule in memory.get_rules()
+            for rule in effective_rules
             if isinstance(rule, str) or rule.prompt
         ]
-        agent_context = {
-            "question": memory.original_question,
-            "arguments": dict(memory.arguments),
-            "history": [
-                {
-                    "role": "user" if msg.author.value == "USER" else "assistant",
-                    "content": msg.text,
-                }
-                for msg in history
-            ],
+        agent_context: dict[str, Any] = {
+            "question": request.question,
+            "arguments": dict(request.arguments),
+            "history": [],
             "rules": [rule for rule in rules_list if rule is not None],
-            "user_info": dict(memory.session.user_info),
+            "user_info": dict(request.user_info),
         }
         conv_metadata: dict[str, Any] = {
-            "account": self.account,
-            "agent_id": memory.get_agent_id(),
-            "config_id": memory.get_config_id(),
-            "question_id": memory.original_question_uuid,
+            "account": request.account_id or self.account,
+            "agent_id": request.agent_id,
+            "config_id": request.config_id,
+            "question_id": request.question_id,
         }
         if self.config.description:
             conv_metadata["task_description"] = self.config.description
+
         execution_context: dict[str, Any] = {
-            "user_id": memory.session.user_info.get("id", "system"),
+            "user_id": request.user_info.get("id", "system"),
             "conversation_metadata": conv_metadata,
-            "memory": memory,
+            "turn": request,
+            "channel": channel,
+            "headers": dict(request.headers),
             "manager": manager,
             "drivers": manager.drivers,
             "nua_client": manager.nua,
@@ -142,8 +144,8 @@ class HarnessAgent:
         if self.config.codemode_enabled or self.config.execution_mode == "code":
             tools.append(configured_codemode)
 
-        skills = self._collect_skills(toolkit_skills, memory)
-        system_prompt = self._build_system_prompt(memory)
+        skills = self._collect_skills(toolkit_skills, request)
+        system_prompt = self._build_system_prompt(request, effective_rules)
 
         disabled_core_tools = list(self.config.disabled_core_tools)
         if self.harness_memory is None:
@@ -156,7 +158,7 @@ class HarnessAgent:
             tools=tools,
             skills=skills,
             system_prompt=system_prompt,
-            conversation_id=memory.get_session_id(),
+            conversation_id=request.session_id,
             disabled_core_tools=disabled_core_tools,
             storage=self.storage,
             memory=self.harness_memory,
@@ -169,37 +171,45 @@ class HarnessAgent:
         )
         if self.storage is not None:
             await harness.load(create=True)
-        if not harness.messages:
+
+        if request.chat_history is not None:
+            harness.messages.clear()
             harness.add_messages(
-                HarnessMessage(
-                    role="user" if message.author.value == "USER" else "assistant",
-                    content=message.text,
+                msg
+                for qa in request.chat_history
+                for msg in (
+                    HarnessMessage(role="user", content=qa.question),
+                    HarnessMessage(role="assistant", content=qa.answer),
                 )
-                for message in history
             )
 
-        bridge = HarnessEventBridge(harness, memory)
+        agent_context["history"] = [
+            {"role": msg.role, "content": msg.content}
+            for msg in harness.messages
+            if msg.role in {"user", "assistant"} and isinstance(msg.content, str)
+        ]
+
+        bridge = HarnessEventBridge(harness, request, channel)
         async with harness:
             if self.config.execution_mode == "code":
                 assert self.config.code is not None
                 event_stream = harness.run_code(
                     self.config.code,
-                    memory.original_question,
+                    request.question,
                     codemode_tool=configured_codemode,
-                    arguments=memory.arguments,
+                    arguments=request.arguments,
                 )
             else:
-                event_stream = harness.run(memory.original_question)
+                event_stream = harness.run(request.question)
             async for event in event_stream:
                 await bridge.handle_event(event)
-        await bridge.finalize()
+        result = await bridge.finalize()
         if harness.last_audit_episode_id is not None:
-            memory.session.user_info["last_audit_episode_id"] = (
-                harness.last_audit_episode_id
-            )
+            request.user_info["last_audit_episode_id"] = harness.last_audit_episode_id
+        return result
 
     def _collect_skills(
-        self, toolkit_skills: list[AgentSkill], memory: QuestionMemory
+        self, toolkit_skills: list[AgentSkill], request: TurnRequest
     ) -> list[AgentSkill]:
         by_name: dict[str, AgentSkill] = {}
         for registered in get_registered_skills():
@@ -214,7 +224,7 @@ class HarnessAgent:
                     continue
                 converted = prompt_config_to_skill(
                     prompt,
-                    arguments=memory.arguments or None,
+                    arguments=request.arguments or None,
                     preload=False,
                 )
                 by_name[converted.name] = converted
@@ -222,7 +232,9 @@ class HarnessAgent:
             by_name[explicit.name] = explicit
         return list(by_name.values())
 
-    def _build_system_prompt(self, memory: QuestionMemory) -> str:
+    def _build_system_prompt(
+        self, request: TurnRequest, effective_rules: list[Any]
+    ) -> str:
         system_prompt = self.config.system_prompt
         if self.config.prompt_id is not None:
             selected = next(
@@ -236,19 +248,19 @@ class HarnessAgent:
             )
             if selected is None:
                 raise ValueError(f"Unknown prompt_id: {self.config.prompt_id}")
-            rendered = render_prompt_config(selected, memory.arguments)
+            rendered = render_prompt_config(selected, request.arguments)
             system_prompt = f"{system_prompt}\n\n{rendered}"
 
         rules = [
             rule if isinstance(rule, str) else rule.prompt
-            for rule in memory.get_rules()
+            for rule in effective_rules
             if isinstance(rule, str) or rule.prompt
         ]
         if rules:
             system_prompt += "\n\nRules:\n" + "\n".join(f"- {rule}" for rule in rules)
-        if memory.arguments:
+        if request.arguments:
             parsed_args: dict[str, Any] = {}
-            for key, raw_val in memory.arguments.items():
+            for key, raw_val in request.arguments.items():
                 if isinstance(raw_val, str) and raw_val[:1] in {"{", "["}:
                     try:
                         parsed_args[key] = json.loads(raw_val)

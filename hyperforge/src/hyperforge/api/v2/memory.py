@@ -19,6 +19,7 @@ from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarness
 from hyperforge.harness_sdk import (
     HarnessConversation,
     HarnessEvent,
+    HarnessEventType,
     HarnessMemory,
     HarnessMemoryProtocol,
     HarnessStorageProtocol,
@@ -284,7 +285,7 @@ async def delete_harness_memory(
 @router.get(
     "/api/v2/agent/{agent_id}/runtime/sessions",
     status_code=200,
-    description="Inspect active in-process QuestionMemory sessions, Q&A history, contexts, and traces",
+    description="Inspect persisted Harness sessions, Q&A history, contexts, and traces",
     tags=["Harness Memory & Trace"],
 )
 @requires_one([StashRoles.OWNER])
@@ -297,53 +298,91 @@ async def list_runtime_sessions(
 ) -> list[RuntimeSessionSnapshot]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    session_manager = getattr(request.app, "session_manager", None)
-    if session_manager is None:
+    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
+    if storage is None:
         return []
 
+    conversations = await storage.list_conversations(limit=50)
     snapshots: list[RuntimeSessionSnapshot] = []
-    for session_id, session_mem in list(session_manager.memory.items()):
-        if getattr(session_mem, "agent_id", None) != agent_id:
-            continue
-        mem_account = getattr(session_mem, "account_id", "")
-        if mem_account and mem_account != x_stf_account:
-            continue
-        try:
-            qas = await session_mem.qa_history()
-            qa_list = [qa.model_dump(mode="json") for qa in qas]
-        except Exception:
-            qa_list = []
 
-        raw_interactions = getattr(session_mem, "interactions", []) or []
-        interactions = [
-            RuntimeInteractionSnapshot(
-                question_uuid=q.original_question_uuid,
-                question=q.original_question,
-                final_answer=q.final_answer,
-                is_answered=q.is_answered,
-                started_at=q.started_at.isoformat(),
-                usage=q.usage,
-                steps=[s.model_dump(mode="json") for s in q.steps],
-                contexts=[c.model_dump(mode="json") for c in q.contexts],
-                citations=(
-                    q.final_answer_citations.model_dump(mode="json")
-                    if q.final_answer_citations is not None
-                    else None
-                ),
-                answer_urls=list(q.final_answer_urls),
-                future_questions=list(q.future_questions.values()),
-            )
-            for q in raw_interactions
-        ]
+    for conv in conversations:
+        qa_list: list[dict[str, str]] = []
+        interactions: list[RuntimeInteractionSnapshot] = []
+        current_turn: RuntimeInteractionSnapshot | None = None
+
+        async for ev in storage.iter_events(conv.id):
+            if ev.type == HarnessEventType.TURN_STARTED:
+                prompt_text = str(ev.payload.get("prompt", ""))
+                current_turn = RuntimeInteractionSnapshot(
+                    question_uuid=ev.turn_id or ev.id,
+                    question=prompt_text,
+                    started_at=ev.created_datetime.isoformat(),
+                )
+                interactions.append(current_turn)
+            elif (
+                ev.type == HarnessEventType.TOOL_COMPLETED and current_turn is not None
+            ):
+                tool_name = str(ev.payload.get("tool", "tool"))
+                raw_res = ev.payload.get("result")
+                if isinstance(raw_res, dict):
+                    unwrapped = raw_res.get("value", raw_res)
+                    if isinstance(unwrapped, dict) and isinstance(
+                        unwrapped.get("contexts"), list
+                    ):
+                        for item in unwrapped["contexts"]:
+                            if isinstance(item, dict):
+                                current_turn.contexts.append(item)
+                current_turn.steps.append(
+                    {
+                        "module": "harness_tool",
+                        "title": f"Tool: {tool_name}",
+                        "agent_path": f"/harness/tool/{tool_name}",
+                        "timeit": float(ev.payload.get("duration_ms", 0.0)) / 1000.0,
+                    }
+                )
+            elif ev.type == HarnessEventType.WORKFLOW_STEP and current_turn is not None:
+                current_turn.steps.append(
+                    {
+                        "module": str(ev.payload.get("module", "workflow")),
+                        "title": str(ev.payload.get("title", "Workflow step")),
+                        "agent_path": str(
+                            ev.payload.get("agent_path", "/harness/workflow")
+                        ),
+                        "timeit": float(ev.payload.get("timeit", 0.0)),
+                        "value": ev.payload.get("value"),
+                        "reason": ev.payload.get("reason"),
+                    }
+                )
+                raw_rel = ev.payload.get("related_questions")
+                if isinstance(raw_rel, list):
+                    for q in raw_rel:
+                        if (
+                            isinstance(q, str)
+                            and q not in current_turn.future_questions
+                        ):
+                            current_turn.future_questions.append(q)
+            elif (
+                ev.type == HarnessEventType.TURN_COMPLETED and current_turn is not None
+            ):
+                final_text = str(ev.payload.get("text", ""))
+                current_turn.final_answer = final_text
+                current_turn.is_answered = bool(
+                    ev.payload.get("is_answered", bool(final_text))
+                )
+                raw_usage = ev.payload.get("usage")
+                if isinstance(raw_usage, dict):
+                    current_turn.usage = raw_usage
+                raw_citations = ev.payload.get("citations")
+                if isinstance(raw_citations, dict):
+                    current_turn.citations = raw_citations
+                qa_list.append(
+                    {"question": current_turn.question, "answer": final_text}
+                )
+
         snapshots.append(
             RuntimeSessionSnapshot(
-                session_id=str(session_id),
-                agent_id=session_mem.agent_id,
-                user_info=dict(session_mem.user_info),
-                rules=[
-                    r.model_dump(mode="json") if hasattr(r, "model_dump") else r
-                    for r in session_mem.rules
-                ],
+                session_id=conv.id,
+                agent_id=agent_id,
                 qa_history=qa_list,
                 interactions=interactions,
             )

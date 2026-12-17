@@ -17,7 +17,7 @@ from nucliadb_sdk.v2.exceptions import NotFoundError
 
 from hyperforge import logger
 from hyperforge.api.models import INFO_FIELD_ID
-from hyperforge.memory.memory import QUESTION_ANSWERS_FIELD
+from hyperforge.harness_sdk.storage.nucliadb import EVENTS_FIELD_ID
 
 
 def _is_uuid(value: str) -> bool:
@@ -62,7 +62,7 @@ async def create_session_resource(
                 slug=slug,
                 summary=summary,
                 texts={INFO_FIELD_ID: TextField(body=data, format=format)},
-                conversations={QUESTION_ANSWERS_FIELD: InputConversationField()},
+                conversations={EVENTS_FIELD_ID: InputConversationField()},
             ),
         )
         logger.info(f"Created session {created.uuid} for agent {agent_id}")

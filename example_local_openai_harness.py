@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig
+from hyperforge.harness import HarnessAgentConfig, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     AgentSkill,
@@ -41,8 +41,7 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.llm_config import LLMConfig
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import EphemeralSessionMemory
-from hyperforge.models import ExternalUsage, ExternalUsageOperation, MemoryConfig, Rules
+from hyperforge.models import ExternalUsage, ExternalUsageOperation
 from hyperforge.toolkits import (
     StaticContextToolkit,
     StaticContextToolkitConfig,
@@ -302,20 +301,15 @@ async def run_declarative_config_example(
         allow_private_network_endpoints=True,
     )
     try:
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
+        turn = TurnRequest(
+            question="Is payments-api healthy enough for a zero-downtime deploy right now?",
+            session_id="demo-session",
             agent_id="local-openai-demo",
-            config_id="default",
-            rules=Rules(),
-        )
-        session.init("demo-session")
-        memory = session.start_question(
-            "Is payments-api healthy enough for a zero-downtime deploy right now?"
         )
 
-        await state.agent(memory, state.manager)
-        print(f"Final Answer:\n{memory.final_answer}")
-        print(f"QuestionMemory Usage:\n{json.dumps(memory.usage, indent=2)}")
+        result = await state.agent(turn, state.manager)
+        print(f"Final Answer:\n{result.final_answer}")
+        print(f"Turn Usage:\n{json.dumps(result.usage, indent=2)}")
     finally:
         await state.manager.aclose()
 
@@ -402,23 +396,19 @@ async def run_codemode_harness_example(
         allow_private_network_endpoints=True,
     )
     try:
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
+        turn = TurnRequest(
+            question="Can we promote the payments-api canary right now based on deployment policy and live cluster telemetry?",
+            session_id="codemode-session",
             agent_id="local-openai-codemode",
             config_id="code-workflow",
-            rules=Rules(),
-        )
-        session.init("codemode-session")
-        memory = session.start_question(
-            "Can we promote the payments-api canary right now based on deployment policy and live cluster telemetry?"
         )
 
-        await state.agent(memory, state.manager)
+        result = await state.agent(turn, state.manager)
         print("[C.1 Deterministic execution_mode='code'] Steps:")
-        for step in memory.steps:
+        for step in result.steps:
             print(f"  - [{step.module}] {step.title}: {step.value}")
-        print(f"Final Answer:\n{memory.final_answer}")
-        print(f"Usage:\n{json.dumps(memory.usage, indent=2)}")
+        print(f"Final Answer:\n{result.final_answer}")
+        print(f"Usage:\n{json.dumps(result.usage, indent=2)}")
     finally:
         await state.manager.aclose()
 

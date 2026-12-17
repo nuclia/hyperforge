@@ -31,7 +31,11 @@ from sse_starlette.sse import AppStatus
 from hyperforge.configure import GLOBAL_REGISTRY, ToolkitRegistry
 from hyperforge.db import exceptions
 from hyperforge.db.servers import InMemoryServerStore, PostgresServerStore
-from hyperforge.harness import HarnessAgent, HarnessAgentConfig
+from hyperforge.harness import (
+    HarnessAgent,
+    HarnessAgentConfig,
+    TurnRequest,
+)
 from hyperforge.harness_sdk import (
     BaseToolkit,
     HarnessMessage,
@@ -43,8 +47,6 @@ from hyperforge.harness_sdk import (
     tool,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import BaseSessionMemory
-from hyperforge.models import MemoryConfig, Rules
 from hyperforge.prompts import PromptArgument
 from hyperforge.servers import (
     A2AServerCreate,
@@ -243,21 +245,19 @@ async def test_harness_agent_loop_injects_context_parameters_into_prompt(
     manager = Manager()
     manager.nua = MagicMock()
 
-    session = BaseSessionMemory.from_config(
-        MemoryConfig(), agent_id="fin-agent", config_id="default", rules=Rules()
-    )
-    session.init("sess-loop")
-    memory = session.start_question(
-        "Summarize Q4 budget",
+    turn = TurnRequest(
+        question="Summarize Q4 budget",
+        session_id="sess-loop",
+        agent_id="fin-agent",
         arguments={
             "department": "finance",
             "filters": '["approved", "2026"]',
         },
     )
 
-    await agent(memory, manager)
+    result = await agent(turn, manager)
 
-    assert memory.final_answer == "Processed for finance"
+    assert result.final_answer == "Processed for finance"
     system_msgs = [m.content for m in captured_messages if m.role == "system"]
     assert any("<CONTEXT_PARAMETERS>" in str(m) for m in system_msgs)
     assert any('"department": "finance"' in str(m) for m in system_msgs)
