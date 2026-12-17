@@ -62,7 +62,9 @@ license-check:
 license-fix:
 	docker run -it --rm -v $(shell pwd):/github/workspace ghcr.io/apache/skywalking-eyes/license-eye header fix
 
+OPENAI_BASE_URL ?= http://localhost:1234/v1
+
 test-local:
-	OPENAI_BASE_URL="http://localhost:1235/v1" \
+	OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
 	OPENAI_MODEL="thinkingmachines/inkling-2-mini" \
 	uv run python example_local_openai_harness.py
