@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import uuid
-from re import findall
 from typing import Any
 
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
@@ -16,7 +15,7 @@ from ..models import (
     HarnessMemory,
     HarnessMessage,
 )
-from . import HarnessTool, ToolCallContext, tool
+from . import HarnessTool, ToolCallContext, default_search_tools, get_tool_search, tool
 
 
 class RememberInput(BaseModel):
@@ -113,34 +112,27 @@ class ListOutput(BaseModel):
     items: list[dict[str, Any]]
 
 
-_SEARCH_STOP_WORDS = {"a", "an", "and", "for", "or", "the", "to"}
-
-
-def _search_terms(value: str) -> set[str]:
-    return {
-        term
-        for term in findall(r"[\w]+", value.casefold().replace("_", " "))
-        if term not in _SEARCH_STOP_WORDS
-    }
-
-
 @tool(description="Search for additional tools that can be activated.")
 async def search_tools(
     context: ToolCallContext, input_value: SearchToolsInput
 ) -> ListOutput:
     harness = context.harness
-    terms = _search_terms(input_value.query)
-    candidates: list[tuple[int, HarnessTool[Any, Any]]] = []
-    for candidate in harness.iter_lazy_tools():
-        name_terms = _search_terms(candidate.name)
-        searchable_terms = name_terms | _search_terms(candidate.description)
-        matching_terms = terms & searchable_terms
-        if terms and not matching_terms:
-            continue
-        score = sum(2 if term in name_terms else 1 for term in matching_terms)
-        candidates.append((score, candidate))
-    candidates.sort(key=lambda item: (-item[0], item[1].name))
     limit = max(1, min(input_value.limit, 50))
+    candidates = harness.lazy_tools
+    tool_search = get_tool_search()
+    if tool_search is not None:
+        matched_names = await tool_search.search(
+            input_value.query,
+            limit=limit,
+            allowed_tools=list(candidates),
+        )
+        selected = [candidates[name] for name in matched_names if name in candidates][
+            :limit
+        ]
+    else:
+        selected = default_search_tools(
+            candidates.values(), input_value.query, limit=limit
+        )
     return ListOutput(
         items=[
             {
@@ -148,7 +140,7 @@ async def search_tools(
                 "description": candidate.description,
                 "active": harness.is_tool_active(candidate.name),
             }
-            for _, candidate in candidates[:limit]
+            for candidate in selected
         ]
     )
 
