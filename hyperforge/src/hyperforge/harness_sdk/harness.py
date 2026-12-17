@@ -387,6 +387,9 @@ class AgentHarness:
         self._last_event_id: str | None = None
         self._external_tools = list(self._config.tools)
         self._tools = {tool.name: tool for tool in self._external_tools}
+        self._lazy_tools: dict[str, HarnessTool[Any, Any]] = {
+            tool.name: tool for tool in self._external_tools if tool.lazy_load
+        }
         self._active_lazy_tools: set[str] = set()
         if len(self._tools) != len(self._external_tools):
             raise ValueError("Tool names must be unique")
@@ -553,9 +556,14 @@ class AgentHarness:
             or tool.name in self._active_lazy_tools
         )
 
+    @property
+    def lazy_tools(self) -> Mapping[str, HarnessTool[Any, Any]]:
+        """Mapping of registered external lazy tools by name."""
+        return self._lazy_tools
+
     def iter_lazy_tools(self) -> Iterable[HarnessTool]:
         """Iterate over registered external lazy tools."""
-        return (tool for tool in self._external_tools if tool.lazy_load)
+        return self._lazy_tools.values()
 
     def is_tool_active(self, name: str) -> bool:
         return name in self._active_lazy_tools
@@ -563,7 +571,7 @@ class AgentHarness:
     async def activate_tools(self, names: Iterable[str]) -> list[HarnessTool]:
         """Activate registered lazy tools and persist newly activated names."""
         requested_names = list(dict.fromkeys(names))
-        lazy_tools = {tool.name: tool for tool in self.iter_lazy_tools()}
+        lazy_tools = self._lazy_tools
         unknown = [name for name in requested_names if name not in lazy_tools]
         if unknown:
             raise ValueError(f"Unknown lazy tools: {', '.join(unknown)}")
@@ -582,14 +590,7 @@ class AgentHarness:
     async def _call_lazy_tool(
         self, name: str, arguments: dict[str, Any], *, call_id: str | None = None
     ) -> tuple[HarnessTool[Any, Any], BaseModel]:
-        tool = next(
-            (
-                candidate
-                for candidate in self.iter_lazy_tools()
-                if candidate.name == name
-            ),
-            None,
-        )
+        tool = self._lazy_tools.get(name)
         if tool is None:
             raise ValueError(f"Unknown lazy tool: {name}")
         async with self._lazy_tools_lock:
