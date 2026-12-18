@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     external_nucliadb_key: Optional[str] = None
     external_nucliadb_url: Optional[str] = None
 
+    postgresql_dsn: Optional[str] = None
+
     sentry_url: Optional[str] = None
     running_environment: str = "stage"
     zone: str = "stashify"

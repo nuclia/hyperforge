@@ -388,6 +388,33 @@ export interface HarnessMemory {
   created_datetime: string
 }
 
+export type MemoryBackendChoice = 'auto' | 'postgres' | 'nucliadb' | 'in_memory' | 'none'
+export type ActiveMemoryBackend = 'postgres' | 'nucliadb' | 'in_memory' | 'none'
+
+export interface MemoryBackendStatus {
+  backend: MemoryBackendChoice
+  active_backend: ActiveMemoryBackend
+  postgres_available: boolean
+  postgres?: { has_custom_dsn: boolean } | null
+  nucliadb?: {
+    url: string
+    kbid: string
+    internal: boolean
+    has_key: boolean
+  } | null
+}
+
+export interface MemoryConfigPayload {
+  backend: MemoryBackendChoice
+  postgres?: { dsn?: string | null } | null
+  nucliadb?: {
+    url: string
+    kbid: string
+    internal?: boolean
+    key?: string | null
+  } | null
+}
+
 export interface RuntimeInteractionSnapshot {
   question_uuid: string
   question: string

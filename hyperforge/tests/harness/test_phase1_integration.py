@@ -19,7 +19,7 @@ from hyperforge.configure import (
     toolkit,
 )
 from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarnessStorage
-from hyperforge.harness import HarnessAgent, HarnessAgentConfig
+from hyperforge.harness import HarnessAgent, HarnessAgentConfig, TurnRequest
 from hyperforge.harness_sdk import (
     AgentSkill,
     BaseToolkit,
@@ -33,8 +33,7 @@ from hyperforge.harness_sdk import (
     tool,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import BaseSessionMemory
-from hyperforge.models import Chunk, Context, MemoryConfig, Rules
+from hyperforge.models import Chunk, Context
 from hyperforge.prompts import (
     PromptArgument,
     PromptConfig,
@@ -268,18 +267,16 @@ async def test_harness_agent_ingests_toolkit_skills_and_bridges_steps_and_contex
     agent = await HarnessAgent.from_config_class(config)
     manager = Manager()
     manager.nua = FakeNua()  # type: ignore[assignment]
-    session = BaseSessionMemory.from_config(
-        MemoryConfig(),
+    turn = TurnRequest(
+        question="Explain hyperforge",
+        session_id="sess-1",
         agent_id="agent-1",
-        config_id="default",
-        rules=Rules(rules=["Cite sources"]),
-    )
-    session.init("sess-1")
-    memory = session.start_question(
-        "Explain hyperforge", arguments={"tenant": "acme"}, streaming=True
+        arguments={"tenant": "acme"},
+        rules=["Cite sources"],
+        streaming=True,
     )
 
-    await agent(memory, manager)
+    memory = await agent(turn, manager)
 
     assert memory.final_answer == "Grounded answer"
     assert len(memory.contexts) == 1

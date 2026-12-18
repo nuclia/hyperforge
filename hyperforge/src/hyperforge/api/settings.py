@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     memory_reader_nucliadb: str = "reader.nucliadb.svc.cluster.local:8080"
     memory_writer_nucliadb: str = "writer.nucliadb.svc.cluster.local:8080"
     memory_search_nucliadb: str = "search.nucliadb.svc.cluster.local:8080"
+    internal_nucliadb_url: Optional[str] = None
+    postgresql_dsn: Optional[str] = None
+    allow_private_network_endpoints: bool = False
 
     idp_regional_grpc: str = "idp-grpc.idp-regional.svc.cluster.local:9090"
     dummy_idp: bool = False

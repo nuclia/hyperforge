@@ -12,7 +12,7 @@ import httpx
 import pytest
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig, HarnessEventBridge
+from hyperforge.harness import HarnessAgentConfig, HarnessEventBridge, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessMessage,
@@ -26,9 +26,7 @@ from hyperforge.harness_sdk import (
 from hyperforge.llm import NoopNuaClient
 from hyperforge.llm_config import llm_defaults
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig, Rules
 from mcp.server.fastmcp import FastMCP
 from sse_starlette.sse import AppStatus
 
@@ -338,14 +336,11 @@ async def test_multi_mcp_sdk_summarizes_servers_and_performs_deep_interaction(
                         nuclia_output_tokens=0.015,
                     )
 
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
+        turn = TurnRequest(
+            question="Compute (6 * 7) + 15",
+            session_id="multi-mcp-sdk-session",
             agent_id="multi-mcp-sdk-test",
-            config_id="default",
-            rules=Rules(),
         )
-        session.init("multi-mcp-sdk-session")
-        memory = session.start_question("Compute (6 * 7) + 15")
 
         harness = AgentHarness(
             model="test-model",
@@ -356,14 +351,14 @@ async def test_multi_mcp_sdk_summarizes_servers_and_performs_deep_interaction(
             execution_context={
                 "manager": manager,
                 "drivers": manager.drivers,
-                "memory": memory,
+                "turn": turn,
             },
         )
-        bridge = HarnessEventBridge(harness, memory)
+        bridge = HarnessEventBridge(harness, turn)
         async with harness:
             async for ev in harness.run("Compute (6 * 7) + 15"):
                 await bridge.handle_event(ev)
-        await bridge.finalize()
+        memory = await bridge.finalize()
 
         # Turn 1: ONLY `mcp_hub__select_mcp_server` was exposed (no server tools!)
         assert "mcp_hub__select_mcp_server" in seen_turn_tool_names[0]
@@ -454,18 +449,13 @@ async def test_multi_mcp_harness_e2e_selects_server_and_chains_deep_tools(
             allow_private_network_endpoints=True,
         )
         try:
-            session = EphemeralSessionMemory.from_config(
-                config=MemoryConfig(),
+            turn = TurnRequest(
+                question="Use the MCP tools step by step to calculate (6 * 7) + 15.",
+                session_id="multi-mcp-e2e-session",
                 agent_id="multi-mcp-e2e-agent",
-                config_id="default",
-                rules=Rules(),
-            )
-            session.init("multi-mcp-e2e-session")
-            memory = session.start_question(
-                "Use the MCP tools step by step to calculate (6 * 7) + 15.",
                 headers={"AUTHORIZATION": f"Bearer {TEST_TOKEN_FOR_UNIT_TESTS}"},
             )
-            await state.agent(memory, state.manager)
+            memory = await state.agent(turn, state.manager)
         finally:
             await state.manager.aclose()
 

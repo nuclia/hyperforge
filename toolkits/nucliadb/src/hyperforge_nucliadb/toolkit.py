@@ -741,13 +741,25 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
             existing_creds = parsed_reply.existing_credentials or {}
 
         if not existing_creds:
-            mem = harness.execution_context.get("memory")
+            turn = harness.execution_context.get("turn")
+            channel = harness.execution_context.get("channel")
             oauth_uuid = uuid4().hex
+            agent_id = (
+                getattr(turn, "agent_id", "harness") if turn is not None else "harness"
+            )
+            config_id = (
+                getattr(turn, "config_id", "default") if turn is not None else "default"
+            )
+            question_id = (
+                getattr(turn, "question_id", None) or uuid4().hex
+                if turn is not None
+                else uuid4().hex
+            )
             redirect_url = self.oauth_settings.rao_redirect_url.format(
-                agent_id=mem.get_agent_id() if mem else "harness",
+                agent_id=agent_id,
                 session_id=harness.conversation_id,
                 oauth_uuid=oauth_uuid,
-                config_id=mem.get_config_id() if mem else "default",
+                config_id=config_id,
             )
             for sync_cfg_id in creds_providers:
                 real_conn = sync_driver.sync_configs[sync_cfg_id][0]
@@ -756,15 +768,15 @@ class NucliaDBSyncToolkit(NucliaDBToolkit):
                     rao_redirect_url=redirect_url,
                     oauth_uuid=oauth_uuid,
                     sync_config=sync_cfg_id,
-                    question_id=mem.original_question_uuid if mem else uuid4().hex,
+                    question_id=question_id,
                 )
                 await harness.emit(
                     HarnessEventType.OAUTH_REQUESTED,
                     {"oauth_url": oauth_url, "sync_config_id": sync_cfg_id},
                 )
-                if mem is not None:
-                    token = await mem.recv_oauth_callback(
-                        question_id=mem.original_question_uuid,
+                if channel is not None and hasattr(channel, "wait_oauth_callback"):
+                    token = await channel.wait_oauth_callback(
+                        question_id=question_id,
                         oauth_uuid=oauth_uuid,
                     )
                     if token is not None:

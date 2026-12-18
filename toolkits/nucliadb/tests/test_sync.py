@@ -18,7 +18,7 @@ from hyperforge.configure import (
     get_driver_config_instance,
     load_all_configurations,
 )
-from hyperforge.harness import HarnessEventBridge
+from hyperforge.harness import HarnessEventBridge, InteractionChannel, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessMessage,
@@ -32,9 +32,7 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.interaction import Feedback, OAuthAuthenticateURL
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig, Rules
 from hyperforge.pubsub import UserToAgentInteraction
 from nuclia.lib.nua import AsyncNuaClient
 from nucliadb_models import SyncMetadata
@@ -676,17 +674,14 @@ async def test_sync_agent():
         )
 
         question = "New employees at ADP"
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
-            agent_id="default",
-            config_id="default",
-            rules=Rules(),
+        turn = TurnRequest(
+            question=question, session_id="sync-session", agent_id="default"
         )
-        session.init("sync-session")
-        question_memory = session.start_question(question)
-        question_memory.set_feedback_fn(feedback)
-        question_memory.set_oauth_fn(oauth)
-        question_memory.set_oauth_callback_fn(oauth_callback_fn)
+        channel = InteractionChannel(
+            request_feedback=feedback,
+            request_oauth=oauth,
+            recv_oauth_callback=oauth_callback_fn,
+        )
 
         harness = AgentHarness(
             model="chatgpt-azure-4o-mini",
@@ -697,15 +692,16 @@ async def test_sync_agent():
             execution_context={
                 "manager": manager,
                 "drivers": manager.drivers,
-                "memory": question_memory,
+                "turn": turn,
+                "channel": channel,
             },
         )
-        bridge = HarnessEventBridge(harness, question_memory)
+        bridge = HarnessEventBridge(harness, turn, channel)
         try:
             async with harness:
                 async for ev in harness.run(question):
                     await bridge.handle_event(ev)
-            await bridge.finalize()
+            turn_result = await bridge.finalize()
         finally:
             await manager.aclose()
 
@@ -713,8 +709,8 @@ async def test_sync_agent():
     assert feedbacks[0].question == "Get credentials"
     assert len(oauths) == 1
     assert oauths[0].oauth_url == "https://sharefile.example.com/oauth"
-    assert len(question_memory.contexts) == 1
-    ctx = question_memory.contexts[0]
+    assert len(turn_result.contexts) == 1
+    ctx = turn_result.contexts[0]
     assert ctx.summary and "Vamshi Shanigala" in ctx.summary
     assert len(ctx.chunks) > 0
     assert ctx.chunks[0].source == "nuclia-sync"

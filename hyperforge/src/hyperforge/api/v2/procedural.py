@@ -6,11 +6,11 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
+from hyperforge.api.request import Request
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
 from hyperforge.harness_sdk import (
@@ -33,6 +33,7 @@ from hyperforge.procedural import (
     SelectiveGuidanceBandit,
     diff_procedural_graphs,
 )
+from hyperforge.standalone.agent import StaticAgentManager
 
 router = APIRouter()
 
@@ -82,7 +83,7 @@ class AttachRewardRequest(BaseModel):
 
 
 async def _ensure_agent(
-    agent_manager: AgentManager, account: str, agent_id: str
+    agent_manager: AgentManager | StaticAgentManager, account: str, agent_id: str
 ) -> None:
     try:
         await agent_manager.ensure_agent_exists(account, agent_id)
@@ -104,7 +105,7 @@ async def get_configuration_procedural_graph(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphBinding | None:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     return await agent_manager.procedural_store.get_binding(
         x_stf_account, agent_id, "default"
@@ -126,7 +127,7 @@ async def put_configuration_procedural_graph(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     if item.graph is None and not item.skeleton:
         raise HTTPException(
@@ -177,7 +178,7 @@ async def patch_configuration_procedural_settings(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphBinding:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     return await agent_manager.procedural_store.upsert_settings(
         x_stf_account,
@@ -203,7 +204,7 @@ async def apply_configuration_procedural_edits(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     parent_id = item.parent_version_id
     if parent_id is None:
@@ -250,7 +251,7 @@ async def list_configuration_procedural_versions(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ProceduralGraphVersion]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     return await agent_manager.procedural_store.list_versions(
         x_stf_account,
@@ -277,7 +278,7 @@ async def get_configuration_procedural_version(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     ver = await agent_manager.procedural_store.get_version(version_id)
     if (
@@ -308,7 +309,7 @@ async def diff_configuration_procedural_version(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     from_version_id: Annotated[str | None, Query()] = None,
 ) -> GraphVersionDiff:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     target = await agent_manager.procedural_store.get_version(version_id)
     if (
@@ -350,7 +351,7 @@ async def promote_configuration_procedural_version(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ProceduralGraphVersion:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     try:
         return await agent_manager.procedural_store.promote_version(
@@ -377,7 +378,7 @@ async def rollback_configuration_procedural_version(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     item: RollbackGraphRequest | None = None,
 ) -> ProceduralGraphVersion:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     try:
         return await agent_manager.procedural_store.rollback_to_version(
@@ -409,7 +410,7 @@ async def get_configuration_rejection_memory(
     limit: Annotated[int, Query(ge=0, le=100)] = 10,
     max_chars: Annotated[int, Query(ge=1, le=200000)] = 16000,
 ) -> list[dict[str, Any]]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     return await agent_manager.procedural_store.get_rejection_memory(
         x_stf_account, agent_id, "default", limit=limit, max_chars=max_chars
@@ -431,7 +432,7 @@ async def list_configuration_evolution_runs(
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[ProceduralEvolutionRun]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     return await agent_manager.procedural_store.list_evolution_runs(
         x_stf_account, agent_id, "default", limit=limit
@@ -463,7 +464,7 @@ async def list_configuration_audit_episodes(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[AuditTrajectory]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     return await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
@@ -493,7 +494,7 @@ async def get_configuration_audit_episode(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AuditTrajectory:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     traj = await agent_manager.audit_store.get_episode(episode_id)
     if (
@@ -522,7 +523,7 @@ async def attach_configuration_episode_reward(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AuditTrajectory:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     traj = await agent_manager.audit_store.get_episode(episode_id)
     if (
@@ -562,7 +563,7 @@ async def export_configuration_rl_dataset(
     min_reward: Annotated[float | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> PlainTextResponse:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     trajectories = await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
@@ -592,7 +593,7 @@ async def get_configuration_edge_metrics(
     graph_fingerprint: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> list[EdgeEmpiricalMetrics]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     trajectories = await agent_manager.audit_store.query_episodes(
         account=x_stf_account,
@@ -623,7 +624,7 @@ async def get_configuration_guidance_policy(
     graph_fingerprint: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> list[NodeGuidancePolicy]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     await _ensure_agent(agent_manager, x_stf_account, agent_id)
     trajectories = await agent_manager.audit_store.query_episodes(
         account=x_stf_account,

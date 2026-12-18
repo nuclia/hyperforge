@@ -15,7 +15,6 @@ import pytest
 import sqlalchemy as sa
 import uvicorn
 from cryptography.fernet import Fernet
-from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -418,13 +417,15 @@ async def v2_test_env(monkeypatch):
         rules=Rules(rules=[]),
     )
 
-    app = FastAPI()
-    app.settings = ApiSettings(running_environment="test")  # type: ignore[attr-defined]
-    app.agent_manager = manager  # type: ignore[attr-defined]
-    app.arag_writer = AsyncMock()  # type: ignore[attr-defined]
-    app.arag_reader = AsyncMock()  # type: ignore[attr-defined]
-    app.broker = LocalBroker(keepalive_ms=5000)  # type: ignore[attr-defined]
-    app._agents_cfg = {}  # type: ignore[attr-defined]
+    from hyperforge.api.request import HyperforgeApplication
+
+    app = HyperforgeApplication()
+    app.settings = ApiSettings(running_environment="test")
+    app.agent_manager = manager
+    app.arag_writer = AsyncMock()
+    app.arag_reader = AsyncMock()
+    app.broker = LocalBroker(keepalive_ms=5000)
+    app._agents_cfg = {}
     app.include_router(v2.router)
     app.add_middleware(AuthenticationMiddleware, backend=_AllRolesAuthBackend())
 

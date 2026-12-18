@@ -3,13 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BeforeValidator
-from starlette.requests import Request
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import SkillID, StashRoles, ToolkitID
+from hyperforge.api.request import Request, require_agent_manager
 from hyperforge.configure import validate_toolkit
 from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
 from hyperforge.harness.config import AgentConfiguration
 from hyperforge.harness_sdk import AgentSkill, ToolkitConfig
 
@@ -35,7 +34,7 @@ async def get_configuration(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> AgentConfiguration:
-    manager: AgentManager = request.app.agent_manager
+    manager = require_agent_manager(request)
     return await _not_found_as_404(manager.get_configuration(x_stf_account, agent_id))
 
 
@@ -49,9 +48,9 @@ async def put_configuration(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> None:
-    manager: AgentManager = request.app.agent_manager
+    manager = require_agent_manager(request)
     await _not_found_as_404(manager.set_configuration(x_stf_account, agent_id, item))
-    if hasattr(request.app, "mcp_server_pool"):
+    if request.app.mcp_server_pool is not None:
         await request.app.mcp_server_pool.remove_agents({agent_id})
 
 
@@ -70,7 +69,7 @@ async def add_configuration_toolkit(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ToolkitID:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     tk_id = await _not_found_as_404(
         agent_manager.add_toolkit(
             account=x_stf_account,
@@ -95,7 +94,7 @@ async def get_configuration_toolkits(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> List[Any]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     return await _not_found_as_404(
         agent_manager.get_toolkits(
             account=x_stf_account,
@@ -120,7 +119,7 @@ async def patch_configuration_toolkit(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> None:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     await _not_found_as_404(
         agent_manager.patch_toolkit(
             account=x_stf_account,
@@ -146,7 +145,7 @@ async def delete_configuration_toolkit(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> None:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     await _not_found_as_404(
         agent_manager.delete_toolkit(
             account=x_stf_account,
@@ -171,7 +170,7 @@ async def add_agent_skill(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> SkillID:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     row_id = await agent_manager.add_skill(
         account=x_stf_account, agent_id=agent_id, skill=item
     )
@@ -192,7 +191,7 @@ async def get_agent_skills(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> List[AgentSkill]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     return await agent_manager.get_skills(account=x_stf_account, agent_id=agent_id)
 
 
@@ -212,7 +211,7 @@ async def patch_agent_skill(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> None:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     await agent_manager.patch_skill(
         account=x_stf_account,
         agent_id=agent_id,
@@ -236,7 +235,7 @@ async def delete_agent_skill(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> None:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     await agent_manager.delete_skill(
         account=x_stf_account, agent_id=agent_id, skill_id=skill_id
     )

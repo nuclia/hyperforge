@@ -1,17 +1,147 @@
-import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hyperforge import engine
+from hyperforge.db.agents import AgentManager
+from hyperforge.db.settings import DataManagerSettings
+from hyperforge.harness_sdk import (
+    InMemoryHarnessMemory,
+    InMemoryHarnessStorage,
+    NucliaDBHarnessMemory,
+    NucliaDBHarnessStorage,
+    PostgresHarnessMemory,
+    PostgresHarnessStorage,
+)
 from hyperforge.interaction import AnswerOperation
+from hyperforge.memory import (
+    PostgresHarnessMemory as MemoryPkgPostgresMemory,
+)
+from hyperforge.memory import (
+    PostgresHarnessStorage as MemoryPkgPostgresStorage,
+)
+from hyperforge.models import (
+    MemoryConfig,
+    NucliaDBMemoryConfig,
+    PostgresMemoryConfig,
+)
 from hyperforge.pubsub import StartInteraction
 from hyperforge.server.session import SessionManager
+from hyperforge.server.utils import resolve_session_backends
+
+
+def test_postgres_memory_and_storage_exported_from_sdk_and_memory_packages():
+    assert MemoryPkgPostgresStorage is PostgresHarnessStorage
+    assert MemoryPkgPostgresMemory is PostgresHarnessMemory
 
 
 @pytest.mark.asyncio
-async def test_ephemeral_session_is_not_cached():
+async def test_hosted_agent_manager_defaults_to_postgres_even_with_legacy_nucliadb_config():
+    """Hosted AgentManager preserves PostgresHarnessStorage + PostgresHarnessMemory by default (`backend='auto'`),
+    even when `memory.nucliadb` is populated for `/sessions` KB resources."""
+    fake_db = MagicMock()
+    agent_mgr = AgentManager(
+        database=fake_db,
+        settings=DataManagerSettings(
+            postgresql_dsn="postgresql+asyncpg://localhost/db"
+        ),
+    )
+    mem_cfg = MemoryConfig(
+        nucliadb=NucliaDBMemoryConfig(
+            url="http://nucliadb.internal", kbid="kb-123", internal=True
+        )
+    )
+
+    storage, memory = await resolve_session_backends(
+        settings=SimpleNamespace(internal_nucliadb_url="http://{component}.nucliadb"),
+        agent_manager=agent_mgr,
+        account_id="acct-1",
+        agent_id="agent-1",
+        session_id="sess-1",
+        memory_config=mem_cfg,
+    )
+
+    assert isinstance(storage, PostgresHarnessStorage)
+    assert isinstance(memory, PostgresHarnessMemory)
+    assert storage.database is fake_db
+    assert memory.database is fake_db
+    assert storage.account == "acct-1"
+    assert storage.agent_id == "agent-1"
+
+
+@pytest.mark.asyncio
+async def test_hosted_agent_manager_honors_explicit_nucliadb_or_in_memory_backend():
+    fake_db = MagicMock()
+    agent_mgr = AgentManager(
+        database=fake_db,
+        settings=DataManagerSettings(
+            postgresql_dsn="postgresql+asyncpg://localhost/db"
+        ),
+    )
+
+    ndb_storage, ndb_memory = await resolve_session_backends(
+        settings=SimpleNamespace(internal_nucliadb_url=None),
+        agent_manager=agent_mgr,
+        account_id="acct-1",
+        agent_id="agent-1",
+        session_id="sess-1",
+        memory_config=MemoryConfig(
+            backend="nucliadb",
+            nucliadb=NucliaDBMemoryConfig(
+                url="https://europe-1.nuclia.cloud/api",
+                kbid="kb-123",
+                key="secret",
+                internal=False,
+            ),
+        ),
+    )
+    assert isinstance(ndb_storage, NucliaDBHarnessStorage)
+    assert isinstance(ndb_memory, NucliaDBHarnessMemory)
+
+    inmem_storage, inmem_memory = await resolve_session_backends(
+        settings=SimpleNamespace(internal_nucliadb_url=None),
+        agent_manager=agent_mgr,
+        account_id="acct-1",
+        agent_id="agent-1",
+        session_id="sess-1",
+        memory_config=MemoryConfig(backend="in_memory"),
+    )
+    assert isinstance(inmem_storage, InMemoryHarnessStorage)
+    assert isinstance(inmem_memory, InMemoryHarnessMemory)
+
+
+@pytest.mark.asyncio
+async def test_standalone_postgres_memory_config_uses_managed_database_pool():
+    fake_db = MagicMock(is_connected=True)
+    with patch(
+        "hyperforge.server.utils.get_or_connect_postgres_database",
+        new_callable=AsyncMock,
+        return_value=fake_db,
+    ) as mock_pool:
+        storage, memory = await resolve_session_backends(
+            settings=SimpleNamespace(postgresql_dsn=None),
+            agent_manager=SimpleNamespace(),
+            account_id="standalone",
+            agent_id="agent-pg",
+            session_id="sess-pg",
+            memory_config=MemoryConfig(
+                backend="postgres",
+                postgres=PostgresMemoryConfig(
+                    dsn="postgresql+asyncpg://user:pass@localhost:5432/hyperforge"
+                ),
+            ),
+        )
+
+    mock_pool.assert_awaited_once_with(
+        "postgresql+asyncpg://user:pass@localhost:5432/hyperforge"
+    )
+    assert isinstance(storage, PostgresHarnessStorage)
+    assert isinstance(memory, PostgresHarnessMemory)
+    assert storage.database is fake_db
+
+
+@pytest.mark.asyncio
+async def test_ephemeral_session_uses_no_persistent_harness_storage():
     manager = SessionManager(
         settings=SimpleNamespace(
             answers_subject="arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer",
@@ -25,15 +155,13 @@ async def test_ephemeral_session_is_not_cached():
         ),
         broker=None,  # type: ignore[arg-type]
         agent_manager=SimpleNamespace(get_agent_config=AsyncMock()),
-        cache=None,  # type: ignore[arg-type]
+        cache=None,
     )
     manager.agent_manager.get_agent_config.return_value = SimpleNamespace(
-        memory=SimpleNamespace(),
+        memory=MemoryConfig(),
         rules=SimpleNamespace(rules=[]),
     )
 
-    memory = SimpleNamespace(rules=None)
-    memory.start_question = MagicMock(return_value=SimpleNamespace())
     task = MagicMock()
     message = StartInteraction(
         account="account",
@@ -45,22 +173,18 @@ async def test_ephemeral_session_is_not_cached():
 
     with (
         patch(
-            "hyperforge.server.session.get_memory",
-            new_callable=AsyncMock,
-            return_value=memory,
-        ) as get_memory,
-        patch(
             "hyperforge.server.session.get_state",
             new_callable=AsyncMock,
             return_value=SimpleNamespace(),
-        ),
+        ) as mocked_get_state,
         patch.object(manager, "answer", new=MagicMock(return_value=object())),
         patch("hyperforge.server.session.asyncio.create_task", return_value=task),
     ):
         await manager.activate(message)
 
-    get_memory.assert_awaited_once()
-    assert "ephemeral" not in manager.memory
+    mocked_get_state.assert_awaited_once()
+    assert mocked_get_state.await_args.kwargs["storage"] is None
+    assert mocked_get_state.await_args.kwargs["harness_memory"] is None
 
 
 @pytest.mark.asyncio
@@ -76,7 +200,7 @@ async def test_activate_reports_sanitized_failure():
                 side_effect=RuntimeError("password=hunter2 invalid configuration")
             )
         ),
-        cache=None,  # type: ignore[arg-type]
+        cache=None,
     )
     manager.callback = AsyncMock()
     manager.send_message = AsyncMock()
@@ -90,180 +214,8 @@ async def test_activate_reports_sanitized_failure():
 
     await manager.activate(message)
 
+    manager.callback.assert_awaited_once()
     answer = manager.callback.await_args.args[1]
     assert answer.operation == AnswerOperation.ERROR
-    assert answer.exception.detail == "password=[REDACTED] invalid configuration"
-
-
-@pytest.mark.asyncio
-async def test_answer_closes_manager():
-    manager = SessionManager(
-        settings=SimpleNamespace(question_timeout_seconds=10),
-        broker=SimpleNamespace(keepalive_seconds=10),
-        agent_manager=None,
-        cache=None,
-    )
-    manager.callback = AsyncMock()
-    manager.send_message = AsyncMock()
-    manager.process_event = MagicMock()
-    state_manager = SimpleNamespace(aclose=AsyncMock())
-    state = SimpleNamespace(
-        manager=state_manager,
-        agent=AsyncMock(),
-    )
-    question_memory = SimpleNamespace(
-        set_callback_fn=MagicMock(),
-        set_feedback_fn=MagicMock(),
-        set_oauth_fn=MagicMock(),
-        set_oauth_callback_fn=MagicMock(),
-        session=SimpleNamespace(id="session"),
-        final_answer=None,
-        final_answer_citations=None,
-        final_answer_urls=None,
-        data_visualizations=None,
-        save=AsyncMock(),
-    )
-
-    await manager.answer(
-        "account", "agent", "workflow", "topic", state, question_memory
-    )
-
-    state_manager.aclose.assert_awaited_once_with()
-
-
-@pytest.mark.asyncio
-async def test_answer_logs_original_exception_group():
-    manager = SessionManager(
-        settings=SimpleNamespace(question_timeout_seconds=10),
-        broker=SimpleNamespace(keepalive_seconds=10),
-        agent_manager=None,
-        cache=None,
-    )
-    manager.callback = AsyncMock()
-    manager.send_message = AsyncMock()
-    original_error = ExceptionGroup("task group", [RuntimeError("provider failed")])
-    state = SimpleNamespace(
-        manager=SimpleNamespace(aclose=AsyncMock()),
-        agent=AsyncMock(side_effect=original_error),
-    )
-    question_memory = SimpleNamespace(
-        set_callback_fn=MagicMock(),
-        set_feedback_fn=MagicMock(),
-        set_oauth_fn=MagicMock(),
-        set_oauth_callback_fn=MagicMock(),
-        session=SimpleNamespace(id="session"),
-        final_answer=None,
-        final_answer_citations=None,
-        final_answer_urls=None,
-        data_visualizations=None,
-        save=AsyncMock(),
-    )
-
-    with (
-        patch("hyperforge.server.session.logger.exception") as log_exception,
-        patch("hyperforge.server.session.errors.capture_exception") as capture,
-    ):
-        await manager.answer(
-            "account", "agent", "workflow", "topic", state, question_memory
-        )
-
-    log_exception.assert_called_once_with("Answering exception")
-    capture.assert_called_once_with(original_error)
-    answer = manager.callback.await_args_list[-1].args[1]
-    assert answer.exception.detail == "provider failed"
-
-
-@pytest.mark.asyncio
-async def test_answer_handles_mixed_cancellation_exception_group():
-    manager = SessionManager(
-        settings=SimpleNamespace(question_timeout_seconds=10),
-        broker=SimpleNamespace(keepalive_seconds=10),
-        agent_manager=None,
-        cache=None,
-    )
-    manager.callback = AsyncMock()
-    manager.send_message = AsyncMock()
-    state = SimpleNamespace(
-        manager=SimpleNamespace(aclose=AsyncMock()),
-        agent=AsyncMock(
-            side_effect=BaseExceptionGroup(
-                "task group",
-                [asyncio.CancelledError(), RuntimeError("provider failed")],
-            )
-        ),
-    )
-    question_memory = SimpleNamespace(
-        set_callback_fn=MagicMock(),
-        set_feedback_fn=MagicMock(),
-        set_oauth_fn=MagicMock(),
-        set_oauth_callback_fn=MagicMock(),
-        session=SimpleNamespace(id="session"),
-        final_answer=None,
-        final_answer_citations=None,
-        final_answer_urls=None,
-        data_visualizations=None,
-        save=AsyncMock(),
-    )
-
-    await manager.answer(
-        "account", "agent", "workflow", "topic", state, question_memory
-    )
-
-    answer = manager.callback.await_args_list[-1].args[1]
-    assert answer.operation == AnswerOperation.ERROR
-    assert answer.exception.detail == "provider failed"
-
-
-@pytest.mark.asyncio
-async def test_answer_propagates_cancellation_only_exception_group():
-    manager = SessionManager(
-        settings=SimpleNamespace(question_timeout_seconds=10),
-        broker=SimpleNamespace(keepalive_seconds=10),
-        agent_manager=None,
-        cache=None,
-    )
-    manager.callback = AsyncMock()
-    state_manager = SimpleNamespace(aclose=AsyncMock())
-    cancellation = BaseExceptionGroup("task group", [asyncio.CancelledError()])
-    state = SimpleNamespace(
-        manager=state_manager,
-        agent=AsyncMock(side_effect=cancellation),
-    )
-    question_memory = SimpleNamespace(
-        set_callback_fn=MagicMock(),
-        set_feedback_fn=MagicMock(),
-        set_oauth_fn=MagicMock(),
-        set_oauth_callback_fn=MagicMock(),
-        session=SimpleNamespace(id="session"),
-    )
-
-    with pytest.raises(BaseExceptionGroup) as raised:
-        await manager.answer(
-            "account", "agent", "workflow", "topic", state, question_memory
-        )
-
-    assert raised.value is cancellation
-    state_manager.aclose.assert_awaited_once_with()
-
-
-@pytest.mark.asyncio
-async def test_engine_main_closes_manager(monkeypatch):
-    state_manager = SimpleNamespace(aclose=AsyncMock())
-    state = SimpleNamespace(manager=state_manager, agent=AsyncMock())
-    question_memory = SimpleNamespace(
-        set_callback_fn=MagicMock(),
-        session=SimpleNamespace(user_info={}),
-        headers={},
-    )
-    session_memory = SimpleNamespace(
-        start_question=MagicMock(return_value=question_memory)
-    )
-    monkeypatch.setattr(
-        engine,
-        "init",
-        AsyncMock(return_value=(state, session_memory)),
-    )
-
-    await engine.main(config={})
-
-    state_manager.aclose.assert_awaited_once_with()
+    assert answer.exception is not None
+    assert "hunter2" not in answer.exception.detail

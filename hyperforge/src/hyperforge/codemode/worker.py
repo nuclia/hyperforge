@@ -29,8 +29,7 @@ from RestrictedPython.Guards import (
 )
 
 from hyperforge.definition import FunctionDefinition
-from hyperforge.memory import Chunk
-from hyperforge.memory.memory import Context
+from hyperforge.models import Chunk, Context
 
 from .model import (
     MAX_PROTOCOL_BYTES,

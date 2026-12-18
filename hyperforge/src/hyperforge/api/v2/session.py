@@ -1,11 +1,10 @@
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from nucliadb_models import ResourceCreated
 from nucliadb_models.resource import Resource, ResourceList
 from nucliadb_sdk import NucliaDBAsync
 from nucliadb_sdk.v2.exceptions import NotFoundError
-from starlette.requests import Request
 
 from hyperforge import logger
 from hyperforge.api.authentication import requires_one
@@ -14,6 +13,7 @@ from hyperforge.api.models import (
     SessionData,
     StashRoles,
 )
+from hyperforge.api.request import Request
 from hyperforge.api.session import (
     create_session_resource,
     delete_session_resource,
@@ -23,10 +23,25 @@ from hyperforge.api.session import (
 )
 from hyperforge.api.utils import requires_nucliadb_memory
 
-if TYPE_CHECKING:
-    from hyperforge.api.app import HTTPApplication
-
 router = APIRouter()
+
+
+def _require_ndb_writer(request: Request) -> NucliaDBAsync:
+    ndb = request.app.arag_writer
+    if ndb is None:
+        raise HTTPException(
+            status_code=501, detail="NucliaDB session storage not configured"
+        )
+    return ndb
+
+
+def _require_ndb_reader(request: Request) -> NucliaDBAsync:
+    ndb = request.app.arag_reader
+    if ndb is None:
+        raise HTTPException(
+            status_code=501, detail="NucliaDB session storage not configured"
+        )
+    return ndb
 
 
 @router.post(
@@ -45,8 +60,7 @@ async def create_session(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> ResourceCreated:
-    app: HTTPApplication = request.app
-    ndb: NucliaDBAsync = app.arag_writer
+    ndb = _require_ndb_writer(request)
 
     try:
         created = await create_session_resource(
@@ -81,8 +95,7 @@ async def patch_session(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    app: HTTPApplication = request.app
-    ndb: NucliaDBAsync = app.arag_writer
+    ndb = _require_ndb_writer(request)
     try:
         await update_session_resource(
             ndb=ndb,
@@ -113,8 +126,7 @@ async def delete_session(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    app: HTTPApplication = request.app
-    ndb: NucliaDBAsync = app.arag_writer
+    ndb = _require_ndb_writer(request)
     try:
         await delete_session_resource(
             ndb=ndb,
@@ -144,8 +156,7 @@ async def get_sessions(
         int, Query(description="Page size")
     ] = DEFAULT_RESOURCE_LIST_PAGE_SIZE,
 ) -> ResourceList:
-    app: HTTPApplication = request.app
-    ndb: NucliaDBAsync = app.arag_reader
+    ndb = _require_ndb_reader(request)
 
     return await list_session_resources(
         ndb=ndb,
@@ -171,8 +182,7 @@ async def get_session(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> Resource:
-    app: HTTPApplication = request.app
-    ndb: NucliaDBAsync = app.arag_reader
+    ndb = _require_ndb_reader(request)
     try:
         return await get_session_resource(
             ndb=ndb,

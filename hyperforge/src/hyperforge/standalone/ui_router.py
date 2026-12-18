@@ -15,9 +15,11 @@ import logging
 from typing import Any
 
 import yaml
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
+from hyperforge.api.request import Request
+from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.standalone.config import StandaloneConfig
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,10 @@ async def get_schema() -> dict[str, Any]:
 async def get_config(request: Request) -> dict[str, Any]:
     """Return the current in-memory config as a JSON-serialisable dict."""
     agent_manager = request.app.agent_manager
+    if not isinstance(agent_manager, StaticAgentManager):
+        raise HTTPException(
+            status_code=501, detail="Standalone StaticAgentManager is required"
+        )
     return {
         agent_id: agent_cfg.model_dump(mode="json")
         for agent_id, agent_cfg in agent_manager._config.items()
@@ -86,6 +92,10 @@ async def put_config(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     settings = request.app._standalone_settings
+    if settings is None:
+        raise HTTPException(
+            status_code=501, detail="Standalone settings are not configured"
+        )
     config_path = settings.agents_config
     try:
         serialised = {
@@ -104,6 +114,10 @@ async def put_config(request: Request) -> dict[str, Any]:
         ) from exc
 
     agent_manager = request.app.agent_manager
+    if not isinstance(agent_manager, StaticAgentManager):
+        raise HTTPException(
+            status_code=501, detail="Standalone StaticAgentManager is required"
+        )
     current_config = request.app._agents_cfg
     changed_agents = {
         agent_id
@@ -113,9 +127,9 @@ async def put_config(request: Request) -> dict[str, Any]:
     current_config.clear()
     current_config.update(new_config)
     agent_manager._config = current_config
-    await request.app.mcp_server_pool.remove_agents(changed_agents)
-    if hasattr(agent_manager, "sync_procedural_from_config"):
-        await agent_manager.sync_procedural_from_config()
+    if request.app.mcp_server_pool is not None:
+        await request.app.mcp_server_pool.remove_agents(changed_agents)
+    await agent_manager.sync_procedural_from_config()
 
     return {"status": "ok", "agents": list(new_config.keys())}
 

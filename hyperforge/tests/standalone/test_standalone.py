@@ -26,6 +26,7 @@ from hyperforge.api.models import (
     InteractionRequest,
 )
 from hyperforge.engine import State
+from hyperforge.harness import InteractionChannel, TurnRequest, TurnResult
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -33,7 +34,7 @@ from hyperforge.interaction import (
     OAuthAuthenticateURL,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory import QuestionMemory
+from hyperforge.models import Answer, Step
 from hyperforge.standalone.app import StandaloneApplication
 from hyperforge.standalone.config import StandaloneConfig
 from hyperforge.standalone.settings import StandaloneSettings
@@ -91,23 +92,47 @@ class _MockHarnessRunner:
     """Callable mock agent that echoes the question back as its answer."""
 
     async def __call__(
-        self, memory: QuestionMemory, manager: Optional[Manager]
-    ) -> None:
-        question = memory.original_question
+        self,
+        request: TurnRequest,
+        manager: Optional[Manager],
+        channel: Optional[InteractionChannel] = None,
+    ) -> TurnResult:
+        del manager
+        question = request.question
         answer_text = f"The answer to '{question}' is 42."
-        await memory.add_step(
-            step_module="harness",
-            step_title="mock step",
-            step_agent_path="/harness",
-            step_value="context retrieved",
-            step_reason=None,
+        step = Step(
+            original_question_uuid=request.question_id,
+            actual_question_uuid=request.question_id,
+            module="harness",
+            title="mock step",
+            agent_path="/harness",
+            value="context retrieved",
+            reason=None,
             timeit=0.01,
             input_nuclia_tokens=0,
             output_nuclia_tokens=0,
             error=None,
         )
-        await memory.add_answer(answer_text, "harness", "/harness")
-        memory.final_answer = answer_text
+        if channel is not None:
+            await channel.send_answer(AragAnswer(step=step))
+            await channel.send_answer(
+                AragAnswer(
+                    possible_answer=Answer(
+                        answer=answer_text,
+                        module="harness",
+                        agent_path="/harness",
+                        original_question_uuid=request.question_id,
+                        actual_question_uuid=request.question_id,
+                    )
+                )
+            )
+        return TurnResult(
+            question_id=request.question_id,
+            question=question,
+            final_answer=answer_text,
+            is_answered=True,
+            steps=[step],
+        )
 
 
 _mock_harness_agent = _MockHarnessRunner()

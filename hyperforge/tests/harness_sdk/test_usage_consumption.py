@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from hyperforge.harness import HarnessEventBridge
+from hyperforge.harness import HarnessEventBridge, TurnRequest
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessEventType,
@@ -24,13 +24,10 @@ from hyperforge.harness_sdk import (
     codemode,
     tool,
 )
-from hyperforge.memory.memory import NoMemorySessionMemory
 from hyperforge.models import (
     ExternalUsage,
     ExternalUsageOperation,
-    MemoryConfig,
 )
-from hyperforge.server.cache import NoCache
 
 
 class _ScriptedModelClient(ModelClient):
@@ -213,9 +210,12 @@ async def test_loop_aggregates_model_toolkit_and_google_external_usage() -> None
     )
 
     audit_store = InMemoryAuditStore()
-    session = NoMemorySessionMemory(MemoryConfig(), "agent-1", "wf-1", cache=NoCache())
-    session.init("conv-usage")
-    memory = session.start_question("Tell me about Nuclia")
+    turn = TurnRequest(
+        question="Tell me about Nuclia",
+        session_id="conv-usage",
+        agent_id="agent-1",
+        config_id="wf-1",
+    )
 
     harness = AgentHarness(
         model="test-model",
@@ -224,13 +224,13 @@ async def test_loop_aggregates_model_toolkit_and_google_external_usage() -> None
         conversation_id="conv-usage",
         audit_sink=audit_store,
     )
-    bridge = HarnessEventBridge(harness, memory)
+    bridge = HarnessEventBridge(harness, turn)
     events = []
     async with harness:
         async for ev in harness.run("Tell me about Nuclia"):
             events.append(ev)
             await bridge.handle_event(ev)
-    await bridge.finalize()
+    memory = await bridge.finalize()
 
     # Loop LLM (100+140+180=420) + rephrase toolkit (250) = 670 model input tokens
     assert harness.usage.input_tokens == pytest.approx(670.0)
@@ -319,11 +319,12 @@ async def test_code_workflow_and_subagent_aggregate_toolkit_consumption() -> Non
         )
         return _SearchResult(answer=f"Summary: {value.question}")
 
-    session = NoMemorySessionMemory(
-        MemoryConfig(), "agent-code", "wf-code", cache=NoCache()
+    turn = TurnRequest(
+        question="Compare cloud regions",
+        session_id="conv-code",
+        agent_id="agent-code",
+        config_id="wf-code",
     )
-    session.init("conv-code")
-    memory = session.start_question("Compare cloud regions")
 
     harness = AgentHarness(
         model="code-workflow",
@@ -331,7 +332,7 @@ async def test_code_workflow_and_subagent_aggregate_toolkit_consumption() -> Non
         tools=[google_search, summarize, codemode],
         conversation_id="conv-code",
     )
-    bridge = HarnessEventBridge(harness, memory)
+    bridge = HarnessEventBridge(harness, turn)
     code = (
         "r1 = google__internet_search(question=question)\n"
         "r2 = google__internet_search(question=question + ' pricing')\n"
@@ -341,7 +342,7 @@ async def test_code_workflow_and_subagent_aggregate_toolkit_consumption() -> Non
     async with harness:
         async for ev in harness.run_code(code, "Compare cloud regions"):
             await bridge.handle_event(ev)
-    await bridge.finalize()
+    memory = await bridge.finalize()
 
     assert harness.usage.nuclia_input_tokens == pytest.approx(0.4)
     assert harness.usage.nuclia_output_tokens == pytest.approx(0.1)

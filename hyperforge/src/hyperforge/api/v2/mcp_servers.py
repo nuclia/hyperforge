@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING, Annotated, Any, cast
+from typing import Annotated, Any, cast
 
 import anyio
 from fastapi import APIRouter, Header, HTTPException
@@ -29,7 +29,6 @@ from mcp.types import (
     Tool,
 )
 from pydantic import BaseModel, BeforeValidator
-from starlette.requests import Request
 from starlette.responses import Response
 
 from hyperforge.api import logger
@@ -50,6 +49,7 @@ from hyperforge.api.models import (
     InteractionRequest,
     StashRoles,
 )
+from hyperforge.api.request import HyperforgeApplication, Request
 from hyperforge.api.settings import Settings as ApiSettings
 from hyperforge.api.v2.interaction import WebsocketReceiver, stream_response
 from hyperforge.api.v2.mcp_content import convert_arag_answer_to_content
@@ -86,8 +86,7 @@ from hyperforge.servers.models import (
 from hyperforge.standalone.oauth import force_https_metadata
 from hyperforge.toolkits.common import RetrievalOutput
 
-if TYPE_CHECKING:
-    from hyperforge.api.v2.mcp_interaction import MCPApplication
+MCPApplication = HyperforgeApplication
 
 router = APIRouter()
 
@@ -106,7 +105,7 @@ async def _handle_store_errors(awaitable: Any) -> Any:
 
 
 async def _evict_mcp_server(request: Request, account: str, server_id: str) -> None:
-    pool = getattr(request.app, "mcp_server_pool", None)
+    pool = request.app.mcp_server_pool
     if pool is not None:
         await pool.remove_mcp_servers({server_id}, account=account)
 
@@ -270,8 +269,8 @@ async def _resolve_mcp_server_tools(
     manager = await Manager.from_config(
         drivers=list(drivers_by_id.values()),
         nua=cast(Any, NoopNuaClient()),
-        allow_private_network_endpoints=getattr(
-            app.settings, "allow_private_network_endpoints", False
+        allow_private_network_endpoints=bool(
+            app.settings and app.settings.allow_private_network_endpoints
         ),
     )
 
@@ -1238,6 +1237,12 @@ async def mcp_server_transport_handler(
     async def create_server() -> ManagedMCPServer:
         return await _create_configured_mcp_server(app, x_stf_account, server_id, key)
 
+    pool = app.mcp_server_pool
+    if pool is None:
+        raise HTTPException(
+            status_code=503, detail="MCP server pool is not initialized"
+        )
+
     try:
         if store is not None and session_id is not None and rpc is not None:
             token = await store.start(key, session_id, rpc.id, ttl)
@@ -1250,9 +1255,7 @@ async def mcp_server_transport_handler(
 
             renewal = asyncio.create_task(renew_call())
             request.state.mcp_admission_renewal = renewal
-            acquisition = asyncio.create_task(
-                app.mcp_server_pool.acquire(key, create_server)
-            )
+            acquisition = asyncio.create_task(pool.acquire(key, create_server))
             done, _ = await asyncio.wait(
                 (renewal, acquisition), return_when=asyncio.FIRST_COMPLETED
             )
@@ -1260,7 +1263,7 @@ async def mcp_server_transport_handler(
                 await renewal
             lease = await acquisition
         else:
-            lease = await app.mcp_server_pool.acquire(key, create_server)
+            lease = await pool.acquire(key, create_server)
     except BaseException:
         if acquisition is not None:
             with anyio.CancelScope(shield=True):

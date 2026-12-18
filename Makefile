@@ -64,5 +64,4 @@ license-fix:
 
 test-local:
 	OPENAI_BASE_URL="http://localhost:1235/v1" \
-	OPENAI_MODEL="thinkingmachines/inkling-2-mini" \
 	uv run python example_local_openai_harness.py
