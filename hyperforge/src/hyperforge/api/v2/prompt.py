@@ -1,12 +1,11 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException
-from starlette.requests import Request
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import PromptID, StashRoles
+from hyperforge.api.request import Request, require_agent_manager
 from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
 from hyperforge.prompts import PromptConfig
 
 router = APIRouter()
@@ -27,7 +26,7 @@ async def add_prompt(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> PromptID:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     prompt_id = await agent_manager.add_prompt(
         account=x_stf_account,
         agent_id=agent_id,
@@ -52,7 +51,7 @@ async def patch_prompt(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     await agent_manager.set_prompt(
         account=x_stf_account, agent_id=agent_id, prompt=item, prompt_id=prompt_id
@@ -74,7 +73,7 @@ async def delete_prompt(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     return await agent_manager.delete_prompt(
         account=x_stf_account, agent_id=agent_id, prompt_id=prompt_id
@@ -95,7 +94,7 @@ async def get_prompts(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> list[PromptConfig]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     prompts = await agent_manager.get_prompts(
         account=x_stf_account,
@@ -119,7 +118,7 @@ async def get_prompt(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> PromptConfig:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     try:
         return await agent_manager.get_prompt(

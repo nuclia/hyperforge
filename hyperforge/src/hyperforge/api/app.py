@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 import prometheus_client
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter
 from nucliadb_sdk.v2.sdk import NucliaDBAsync
 from nucliadb_telemetry.logs import setup_logging
 from nucliadb_telemetry.settings import LogLevel, LogSettings
@@ -16,6 +16,7 @@ from hyperforge.api.authentication import RaoAuthenticationBackend
 from hyperforge.api.logging import set_sentry
 from hyperforge.api.mcp_server_pool import MCPServerPool
 from hyperforge.api.mcp_sessions import MCPSessionStore
+from hyperforge.api.request import HyperforgeApplication
 from hyperforge.api.settings import Settings
 from hyperforge.broker import Broker
 from hyperforge.broker.redis import RedisBroker
@@ -51,7 +52,8 @@ async def health_alive():
     return {"status": "ok"}
 
 
-class HTTPApplication(FastAPI):
+class HTTPApplication(HyperforgeApplication):
+    settings: Settings
     mcp_sessions: MCPSessionStore
     agent_manager: AgentManager
     arag_search: NucliaDBAsync
@@ -171,12 +173,12 @@ class HTTPApplication(FastAPI):
         load_entry_point_plugins()
 
     async def shutdown(self) -> None:
-        if hasattr(self, "mcp_server_pool"):
+        if self.mcp_server_pool is not None:
             await self.mcp_server_pool.shutdown()
-        if hasattr(self, "agent_manager"):
+        if self.agent_manager is not None:
             await self.agent_manager.finalize()
         await close_managed_postgres_databases()
-        if hasattr(self, "broker"):
+        if self.broker is not None:
             await self.broker.finalize()
         await clean_telemetry(SERVICE_NAME)
         GLOBAL_REGISTRY.clear()

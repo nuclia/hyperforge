@@ -16,7 +16,7 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi import FastAPI, UploadFile
+from fastapi import UploadFile
 from httpx import ASGITransport, AsyncClient
 from RestrictedPython import compile_restricted
 from sqlalchemy import create_engine, text
@@ -26,6 +26,7 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 import hyperforge
 from hyperforge.api.authentication import User
 from hyperforge.api.models import StashRoles
+from hyperforge.api.request import HyperforgeApplication
 from hyperforge.api.v2.router import router as v2_router
 from hyperforge.configure import GLOBAL_REGISTRY, load_entry_point_plugins
 from hyperforge.db.agents import AgentManager
@@ -936,8 +937,8 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     )
 
     # Mount FastAPI v2 router against our SQLite-backed AgentManager
-    app = FastAPI()
-    app.agent_manager = manager  # type: ignore[attr-defined]
+    app = HyperforgeApplication()
+    app.agent_manager = manager
     app.include_router(v2_router)
     app.add_middleware(AuthenticationMiddleware, backend=_TestAuthBackend())
     headers = {

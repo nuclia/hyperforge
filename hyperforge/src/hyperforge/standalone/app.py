@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import prometheus_client
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from nucliadb_telemetry.logs import setup_logging
@@ -36,6 +36,7 @@ from hyperforge.api.authentication import User
 from hyperforge.api.mcp_server_pool import MCPServerPool
 from hyperforge.api.mcp_sessions import MCPSessionStore
 from hyperforge.api.models import AgentRole, StashRoles
+from hyperforge.api.request import HyperforgeApplication
 from hyperforge.api.v2 import oauth as v2_oauth
 from hyperforge.broker import Broker
 from hyperforge.broker.local import LocalBroker
@@ -259,9 +260,11 @@ def _mcp_resource_metadata_url(conn: HTTPConnection) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-class StandaloneApplication(FastAPI):
+class StandaloneApplication(HyperforgeApplication):
     """Single-process arag: API + SessionManager sharing one LocalBroker."""
 
+    settings: ServerSettings
+    _standalone_settings: StandaloneSettings
     _agents_cfg: dict[str, Any]
 
     def __init__(
@@ -288,6 +291,22 @@ class StandaloneApplication(FastAPI):
         self._agents_cfg = agents_cfg
         self._standalone_settings = settings
         self.mcp_sessions: MCPSessionStore | None = None
+        self.settings = ServerSettings(
+            valkey_url="redis://localhost",
+            question_timeout_seconds=settings.question_timeout_seconds,
+            pubsub_keepalive_seconds=settings.pubsub_keepalive_seconds,
+            pubsub_stream_ttl_seconds=settings.pubsub_stream_ttl_seconds,
+            internal_nua=settings.internal_nua,
+            internal_nua_api=settings.internal_nua_api,
+            external_nua_api_key=settings.external_nua_api_key,
+            local_openai=settings.local_openai,
+            internal_nucliadb=False,
+            internal_nucliadb_url=None,
+            postgresql_dsn=settings.postgresql_dsn,
+            auth_success_logo_url=settings.auth_success_logo_url,
+            standalone=True,
+            allow_private_network_endpoints=settings.allow_private_network_endpoints,
+        )
 
         # Interaction, MCP, A2A, procedural graph, audit, and memory inspection routes.
         self.include_router(v2.interaction.router)
@@ -336,10 +355,6 @@ class StandaloneApplication(FastAPI):
     # Property used by interaction.py / oauth.py to read answers_subject
     # and oauth_subject without knowing about StandaloneSettings.
     # ------------------------------------------------------------------
-
-    @property
-    def settings(self) -> ServerSettings:
-        return self._server_settings
 
     @property
     def mcp_settings(self) -> StandaloneSettings:
@@ -394,26 +409,6 @@ class StandaloneApplication(FastAPI):
         else:
             self.mcp_sessions = None
 
-        # Build a ServerSettings instance so SessionManager and the subject
-        # format strings work unchanged.  Redis settings are present but
-        # never used (LocalBroker is injected directly).
-        self._server_settings = ServerSettings(
-            valkey_url="redis://localhost",
-            question_timeout_seconds=s.question_timeout_seconds,
-            pubsub_keepalive_seconds=s.pubsub_keepalive_seconds,
-            pubsub_stream_ttl_seconds=s.pubsub_stream_ttl_seconds,
-            internal_nua=s.internal_nua,
-            internal_nua_api=s.internal_nua_api,
-            external_nua_api_key=s.external_nua_api_key,
-            local_openai=s.local_openai,
-            internal_nucliadb=False,
-            internal_nucliadb_url=None,
-            postgresql_dsn=s.postgresql_dsn,
-            auth_success_logo_url=s.auth_success_logo_url,
-            standalone=True,
-            allow_private_network_endpoints=s.allow_private_network_endpoints,
-        )
-
         # use redis as cache backend if provided
         cache: ValkeyCache | InMemoryCache
         if s.session_cache_class is not None:
@@ -425,7 +420,7 @@ class StandaloneApplication(FastAPI):
         else:
             cache = InMemoryCache(s.in_memory_cache_size)
         self.session_manager: SessionManager = StandaloneSessionManager(
-            settings=self._server_settings,
+            settings=self.settings,
             broker=self.broker,
             agent_manager=self.agent_manager,
             cache=cache,
@@ -452,7 +447,8 @@ class StandaloneApplication(FastAPI):
             raise
 
     async def _shutdown(self) -> None:
-        await self.mcp_server_pool.shutdown()
+        if self.mcp_server_pool is not None:
+            await self.mcp_server_pool.shutdown()
         if self.a2a_server is not None:
             await self.a2a_server.stop(grace=5)
         await self.session_manager.finalize()

@@ -18,3 +18,13 @@ class EndpointFilter(logging.Filter):
 
 # Add filter to the logger
 logging.getLogger("uvicorn.access").addFilter(EndpointFilter())
+
+from hyperforge.api.request import HyperforgeApplication, Request  # noqa: E402
+
+__all__ = [
+    "EndpointFilter",
+    "HyperforgeApplication",
+    "Request",
+    "SERVICE_NAME",
+    "logger",
+]

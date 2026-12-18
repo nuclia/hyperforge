@@ -12,7 +12,6 @@ from a2a.server.tasks import InMemoryTaskStore, TaskStore
 from a2a.types import a2a_pb2
 from a2a.utils import TransportProtocol
 from fastapi import APIRouter, Header, HTTPException
-from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from hyperforge.a2a.card import build_a2a_server_card, build_a2a_server_skills
@@ -25,6 +24,7 @@ from hyperforge.a2a.task_store import (
 )
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import AccountRoles, AgentRole, StashRoles
+from hyperforge.api.request import HyperforgeApplication, Request
 from hyperforge.broker.redis import RedisBroker
 from hyperforge.db import exceptions
 from hyperforge.servers.models import (
@@ -62,18 +62,16 @@ class _A2AServerRuntime:
     agent_card: a2a_pb2.AgentCard
 
 
-def _runtime_cache(app: Any) -> dict[tuple[str, str], _A2AServerRuntime]:
-    cache = getattr(app, "_a2a_server_runtimes", None)
-    if cache is None:
-        cache = {}
-        setattr(app, "_a2a_server_runtimes", cache)
-    return cache
+def _runtime_cache(
+    app: HyperforgeApplication,
+) -> dict[tuple[str, str], _A2AServerRuntime]:
+    return app._a2a_server_runtimes
 
 
-def _evict_a2a_runtime(app: Any, account: str, server_id: str) -> None:
-    cache = getattr(app, "_a2a_server_runtimes", None)
-    if isinstance(cache, dict):
-        cache.pop((account, server_id), None)
+def _evict_a2a_runtime(
+    app: HyperforgeApplication, account: str, server_id: str
+) -> None:
+    app._a2a_server_runtimes.pop((account, server_id), None)
 
 
 async def _build_card_for_request(
@@ -112,7 +110,9 @@ async def _get_or_create_runtime(
         existing.request_handler.extended_agent_card = card
         return existing
 
-    ttl_seconds = int(getattr(app.settings, "pubsub_stream_ttl_seconds", 300))
+    ttl_seconds = (
+        int(app.settings.pubsub_stream_ttl_seconds) if app.settings is not None else 300
+    )
     pending_store: A2ATaskStore
     sdk_task_store: TaskStore
     if isinstance(app.broker, RedisBroker):

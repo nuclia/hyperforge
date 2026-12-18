@@ -286,8 +286,7 @@ class HyperforgeA2AExecutor(AgentExecutor):
         )
 
         try:
-            server_config = getattr(self.app, "server_config", None)
-            if server_config is not None:
+            if self.app.server_config is not None:
                 req_headers: Mapping[str, str] | None = None
                 if context.call_context is not None:
                     raw_hdrs = context.call_context.state.get("headers")
@@ -295,7 +294,7 @@ class HyperforgeA2AExecutor(AgentExecutor):
                         req_headers = raw_hdrs
                 routing = resolve_server_routing_metadata(
                     dict(context.metadata or {}),
-                    server_config,
+                    self.app.server_config,
                     context_id,
                     req_headers,
                 )

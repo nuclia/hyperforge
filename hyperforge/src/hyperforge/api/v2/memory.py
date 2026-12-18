@@ -8,11 +8,11 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.requests import Request
 
 from hyperforge.agent_configurations import validate_agent_code
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
+from hyperforge.api.request import Request
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
 from hyperforge.harness_sdk import (
@@ -106,20 +106,21 @@ class MemoryBackendStatusResponse(BaseModel):
 async def _get_agent_memory_config(
     request: Request, account: str, agent_id: str
 ) -> MemoryConfig:
-    agent_manager = getattr(request.app, "agent_manager", None)
-    settings = getattr(request.app, "settings", None)
-    internal_ndb = getattr(settings, "internal_nucliadb_url", None)
-    getter = getattr(agent_manager, "get_memory", None)
-    if callable(getter):
-        return await getter(account, agent_id, internal_nucliadb_url=internal_ndb)
-    return MemoryConfig()
+    agent_manager = request.app.agent_manager
+    settings = request.app.settings
+    if agent_manager is None:
+        return MemoryConfig()
+    internal_ndb = settings.internal_nucliadb_url if settings is not None else None
+    return await agent_manager.get_memory(
+        account, agent_id, internal_nucliadb_url=internal_ndb
+    )
 
 
 def _build_memory_status(
     request: Request, memory_config: MemoryConfig
 ) -> MemoryBackendStatusResponse:
-    agent_manager = getattr(request.app, "agent_manager", None)
-    settings = getattr(request.app, "settings", None)
+    agent_manager = request.app.agent_manager
+    settings = request.app.settings
     active = effective_memory_backend(
         settings=settings,
         agent_manager=agent_manager,
@@ -128,8 +129,7 @@ def _build_memory_status(
     has_custom_dsn = bool(memory_config.postgres and memory_config.postgres.dsn)
     pg_available = bool(
         isinstance(agent_manager, AgentManager)
-        or getattr(agent_manager, "database", None) is not None
-        or getattr(settings, "postgresql_dsn", None)
+        or (settings is not None and settings.postgresql_dsn)
         or has_custom_dsn
     )
     pg_summary = (
@@ -159,18 +159,18 @@ def _build_memory_status(
 async def _resolve_harness_storage(
     request: Request, account: str, agent_id: str
 ) -> HarnessStorageProtocol | None:
-    agent_manager = getattr(request.app, "agent_manager", None)
+    agent_manager = request.app.agent_manager
     if agent_manager is None:
         return None
     memory_config = await _get_agent_memory_config(request, account, agent_id)
     storage, _ = await resolve_session_backends(
-        settings=getattr(request.app, "settings", None),
+        settings=request.app.settings,
         agent_manager=agent_manager,
         account_id=account,
         agent_id=agent_id,
         session_id="inspector",
         memory_config=memory_config,
-        fallback_nucliadb_client=getattr(request.app, "arag_writer", None),
+        fallback_nucliadb_client=request.app.arag_writer,
     )
     return storage
 
@@ -178,24 +178,24 @@ async def _resolve_harness_storage(
 async def _resolve_harness_memory(
     request: Request, account: str, agent_id: str
 ) -> HarnessMemoryProtocol | None:
-    agent_manager = getattr(request.app, "agent_manager", None)
+    agent_manager = request.app.agent_manager
     if agent_manager is None:
         return None
     memory_config = await _get_agent_memory_config(request, account, agent_id)
     _, memory = await resolve_session_backends(
-        settings=getattr(request.app, "settings", None),
+        settings=request.app.settings,
         agent_manager=agent_manager,
         account_id=account,
         agent_id=agent_id,
         session_id="inspector",
         memory_config=memory_config,
-        fallback_nucliadb_client=getattr(request.app, "arag_writer", None),
+        fallback_nucliadb_client=request.app.arag_writer,
     )
     return memory
 
 
 async def _ensure_agent(request: Request, account: str, agent_id: str) -> None:
-    agent_manager = getattr(request.app, "agent_manager", None)
+    agent_manager = request.app.agent_manager
     if agent_manager is None:
         return
     try:
@@ -281,9 +281,8 @@ async def put_agent_memory(
 ) -> MemoryBackendStatusResponse:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    agent_manager = getattr(request.app, "agent_manager", None)
-    setter = getattr(agent_manager, "set_memory", None)
-    if not callable(setter):
+    agent_manager = request.app.agent_manager
+    if agent_manager is None:
         raise HTTPException(
             status_code=501, detail="Agent memory configuration is not mutable"
         )
@@ -317,7 +316,9 @@ async def put_agent_memory(
         postgres=updated_pg,
         nucliadb=updated_ndb,
     )
-    await setter(agent_id=agent_id, account=x_stf_account, memory=merged)
+    await agent_manager.set_memory(
+        agent_id=agent_id, account=x_stf_account, memory=merged
+    )
     return _build_memory_status(request, merged)
 
 

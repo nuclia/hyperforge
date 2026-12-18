@@ -1,19 +1,15 @@
-from typing import TYPE_CHECKING, Annotated, Any, Dict
+from typing import Annotated, Any, Dict
 
 from fastapi import APIRouter, Header
 from pydantic import BeforeValidator
-from starlette.requests import Request
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import DriverID, StashRoles
+from hyperforge.api.request import Request, require_agent_manager
 from hyperforge.configure import validate_driver
-from hyperforge.db.agents import AgentManager
 from hyperforge.db.encryption import dump_without_encrypted_fields
 from hyperforge.driver import DriverConfig
 from hyperforge.models import Rules
-
-if TYPE_CHECKING:
-    from hyperforge.api.app import HTTPApplication
 
 router = APIRouter()
 
@@ -33,8 +29,7 @@ async def set_rules(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    app: HTTPApplication = request.app
-    agent_manager: AgentManager = app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     await agent_manager.set_rules(agent_id=agent_id, account=x_stf_account, rules=item)
 
@@ -53,8 +48,7 @@ async def get_rules(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    app: HTTPApplication = request.app
-    agent_manager: AgentManager = app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     return await agent_manager.get_rules(agent_id=agent_id, account=x_stf_account)
 
@@ -74,7 +68,7 @@ async def add_driver(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> DriverID:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
     driver_id = await agent_manager.add_driver(
         account=x_stf_account,
         agent_id=agent_id,
@@ -99,7 +93,7 @@ async def patch_driver(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     await agent_manager.patch_driver(
         account=x_stf_account, agent_id=agent_id, config=item, driver=driver
@@ -121,7 +115,7 @@ async def delete_driver(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     return await agent_manager.delete_driver(
         account=x_stf_account, agent_id=agent_id, driver=driver
@@ -142,7 +136,7 @@ async def get_drivers(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ) -> list[Dict[str, Any]]:
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = require_agent_manager(request)
 
     drivers: list[DriverConfig] = await agent_manager.get_drivers(
         account=x_stf_account,

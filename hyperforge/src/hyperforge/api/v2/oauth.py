@@ -6,11 +6,12 @@ from urllib.parse import urlencode
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Query
 from hyperforge_mcp.http import _fingerprint, decrypt_mcp_oauth_state
-from starlette.requests import Request
 from starlette.responses import HTMLResponse
 
-from hyperforge.api.settings import Settings
+from hyperforge.api.request import Request
+from hyperforge.api.settings import Settings as ApiSettings
 from hyperforge.api.v2.utils import tracer
+from hyperforge.server.settings import Settings as ServerSettings
 from hyperforge.standalone.const import STANDALONE_ACCOUNT
 
 logger = logging.getLogger(__name__)
@@ -89,7 +90,7 @@ RENDER_TEMPLATE = """\
 """
 
 
-def _render_auth_success(settings: Settings) -> str:
+def _render_auth_success(settings: ApiSettings | ServerSettings) -> str:
     if settings.auth_success_logo_url:
         branding = (
             f'<img class="logo" src="{escape(settings.auth_success_logo_url, quote=True)}" '
@@ -101,7 +102,7 @@ def _render_auth_success(settings: Settings) -> str:
 
 
 def _build_oauth_subject(
-    settings: Settings,
+    settings: ApiSettings | ServerSettings,
     account_id: str,
     agent_id: str,
     session: str,
@@ -135,10 +136,10 @@ async def oauth_callback(
     account_id: Annotated[str, Query(include_in_schema=False)],
 ):
     """Callback from OAuth flow that forwards credentials to the active session."""
-    settings: Settings = request.app.settings
+    settings = request.app.settings
     callback_account_id = (
         STANDALONE_ACCOUNT
-        if hasattr(request.app, "_standalone_settings")
+        if request.app._standalone_settings is not None
         else account_id
     )
     subject = _build_oauth_subject(
@@ -180,7 +181,7 @@ async def mcp_oauth_callback_generic(
     error: Annotated[str | None, Query(include_in_schema=False)] = None,
     error_description: Annotated[str | None, Query(include_in_schema=False)] = None,
 ):
-    settings: Settings = request.app.settings
+    settings = request.app.settings
 
     if state is None:
         logger.warning("MCP generic OAuth callback received without state parameter")
