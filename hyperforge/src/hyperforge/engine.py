@@ -25,6 +25,8 @@ from hyperforge.harness_sdk import (
     InMemoryHarnessStorage,
     NucliaDBHarnessMemory,
     NucliaDBHarnessStorage,
+    PostgresHarnessMemory,
+    PostgresHarnessStorage,
 )
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm import (
@@ -35,6 +37,7 @@ from hyperforge.llm import (
 )
 from hyperforge.manager import Manager
 from hyperforge.models import HistoryQuestionAnswer
+from hyperforge.server.utils import get_or_connect_postgres_database
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +67,9 @@ def ensure_harness_config(
     return HarnessAgentConfig.model_validate(raw_dict)
 
 
-def _default_harness_backends(
+async def _default_harness_backends(
     resolved_config: HarnessAgentConfig,
+    agent_id: str,
     session_id: str,
     storage: HarnessStorageProtocol | None,
     harness_memory: HarnessMemoryProtocol | None,
@@ -74,8 +78,29 @@ def _default_harness_backends(
         return storage, harness_memory
     if storage is not None or harness_memory is not None:
         return storage, harness_memory
-    if resolved_config.memory.nucliadb is not None:
-        ndb_cfg = resolved_config.memory.nucliadb
+    mem_cfg = resolved_config.memory
+    if mem_cfg.backend == "none":
+        return None, None
+    if mem_cfg.backend == "postgres" or (
+        mem_cfg.backend == "auto" and mem_cfg.postgres is not None
+    ):
+        if mem_cfg.postgres is None or not mem_cfg.postgres.dsn:
+            raise ValueError(
+                "memory.postgres.dsn is required when using PostgreSQL memory in engine.init/main"
+            )
+        db = await get_or_connect_postgres_database(mem_cfg.postgres.dsn)
+        return (
+            PostgresHarnessStorage(db, account="default", agent_id=agent_id),
+            PostgresHarnessMemory(db, account="default", agent_id=agent_id),
+        )
+    if mem_cfg.backend == "nucliadb" or (
+        mem_cfg.backend == "auto" and mem_cfg.nucliadb is not None
+    ):
+        ndb_cfg = mem_cfg.nucliadb
+        if ndb_cfg is None:
+            raise ValueError(
+                "memory.nucliadb is required when memory.backend is 'nucliadb'"
+            )
         client = NucliaDBAsync(url=ndb_cfg.url, api_key=ndb_cfg.key)
         return (
             NucliaDBHarnessStorage(client, ndb_cfg.kbid),
@@ -116,8 +141,8 @@ async def init(
     else:
         resolved_config = ensure_harness_config(retrieval_config)
 
-    eff_storage, eff_memory = _default_harness_backends(
-        resolved_config, session_id, storage, harness_memory
+    eff_storage, eff_memory = await _default_harness_backends(
+        resolved_config, agent_id, session_id, storage, harness_memory
     )
     state = await get_state(
         agent_id=agent_id,

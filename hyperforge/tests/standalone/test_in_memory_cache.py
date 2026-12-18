@@ -120,3 +120,36 @@ async def test_standalone_session_persists_turns_in_harness_storage(
             {"question": "First question", "answer": "Ans(0): First question"},
             {"question": "Second question", "answer": "Ans(2): Second question"},
         ]
+
+
+async def test_agent_memory_v2_api_get_and_put_preserves_and_redacts_postgres_dsn(
+    standalone_client: AsyncClient,
+):
+    get_resp = await standalone_client.get(f"/api/v2/agent/{_AGENT_ID}/memory")
+    assert get_resp.status_code == 200
+    initial = get_resp.json()
+    assert initial["backend"] == "auto"
+    assert initial["active_backend"] == "in_memory"
+
+    # Configure PostgreSQL backend with custom DSN -> response redacts raw DSN
+    put_pg = await standalone_client.put(
+        f"/api/v2/agent/{_AGENT_ID}/memory",
+        json={
+            "backend": "postgres",
+            "postgres": {"dsn": "postgresql+asyncpg://u:secret-pw@localhost:5432/db"},
+        },
+    )
+    assert put_pg.status_code == 200
+    pg_body = put_pg.json()
+    assert pg_body["backend"] == "postgres"
+    assert pg_body["active_backend"] == "postgres"
+    assert pg_body["postgres"] == {"has_custom_dsn": True}
+    assert "secret-pw" not in put_pg.text
+
+    # Updating with blank dsn preserves existing secret DSN
+    put_pg_keep = await standalone_client.put(
+        f"/api/v2/agent/{_AGENT_ID}/memory",
+        json={"backend": "postgres", "postgres": {"dsn": None}},
+    )
+    assert put_pg_keep.status_code == 200
+    assert put_pg_keep.json()["postgres"] == {"has_custom_dsn": True}

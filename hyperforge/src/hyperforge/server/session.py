@@ -44,7 +44,10 @@ from hyperforge.pubsub import (
 from hyperforge.server import SERVICE_NAME, logger
 from hyperforge.server.cache import Cache
 from hyperforge.server.settings import Settings
-from hyperforge.server.utils import resolve_session_backends
+from hyperforge.server.utils import (
+    close_managed_postgres_databases,
+    resolve_session_backends,
+)
 from hyperforge.server.web import WebServer, start_health_check
 
 HOSTNAME = os.environ.get("HOSTNAME", "arag-server").encode()
@@ -127,6 +130,7 @@ class SessionManager:
             self.server = None
         await self.broker.finalize()
         await self.agent_manager.finalize()
+        await close_managed_postgres_databases()
 
     def _remove_task(self, task: asyncio.Task):
         if task in self.tasks:
@@ -160,7 +164,7 @@ class SessionManager:
                 internal_nucliadb_url=self.settings.internal_nucliadb_url,
             )
 
-            harness_storage, harness_memory = resolve_session_backends(
+            harness_storage, harness_memory = await resolve_session_backends(
                 settings=self.settings,
                 agent_manager=self.agent_manager,
                 account_id=message.account,

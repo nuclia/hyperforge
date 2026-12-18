@@ -15,7 +15,6 @@ from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
 from hyperforge.db import exceptions
 from hyperforge.db.agents import AgentManager
-from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarnessStorage
 from hyperforge.harness_sdk import (
     HarnessConversation,
     HarnessEvent,
@@ -23,6 +22,17 @@ from hyperforge.harness_sdk import (
     HarnessMemory,
     HarnessMemoryProtocol,
     HarnessStorageProtocol,
+)
+from hyperforge.models import (
+    MemoryBackend,
+    MemoryConfig,
+    NucliaDBMemoryConfig,
+    PostgresMemoryConfig,
+)
+from hyperforge.server.utils import (
+    ResolvedMemoryBackend,
+    effective_memory_backend,
+    resolve_session_backends,
 )
 
 router = APIRouter()
@@ -74,36 +84,114 @@ class RuntimeSessionSnapshot(BaseModel):
     interactions: list[RuntimeInteractionSnapshot] = Field(default_factory=list)
 
 
-def _resolve_harness_storage(
+class PostgresMemorySummary(BaseModel):
+    has_custom_dsn: bool = False
+
+
+class NucliaDBMemorySummary(BaseModel):
+    url: str
+    kbid: str
+    internal: bool = True
+    has_key: bool = False
+
+
+class MemoryBackendStatusResponse(BaseModel):
+    backend: MemoryBackend
+    active_backend: ResolvedMemoryBackend
+    postgres_available: bool
+    postgres: PostgresMemorySummary | None = None
+    nucliadb: NucliaDBMemorySummary | None = None
+
+
+async def _get_agent_memory_config(
+    request: Request, account: str, agent_id: str
+) -> MemoryConfig:
+    agent_manager = getattr(request.app, "agent_manager", None)
+    settings = getattr(request.app, "settings", None)
+    internal_ndb = getattr(settings, "internal_nucliadb_url", None)
+    getter = getattr(agent_manager, "get_memory", None)
+    if callable(getter):
+        return await getter(account, agent_id, internal_nucliadb_url=internal_ndb)
+    return MemoryConfig()
+
+
+def _build_memory_status(
+    request: Request, memory_config: MemoryConfig
+) -> MemoryBackendStatusResponse:
+    agent_manager = getattr(request.app, "agent_manager", None)
+    settings = getattr(request.app, "settings", None)
+    active = effective_memory_backend(
+        settings=settings,
+        agent_manager=agent_manager,
+        memory_config=memory_config,
+    )
+    has_custom_dsn = bool(memory_config.postgres and memory_config.postgres.dsn)
+    pg_available = bool(
+        isinstance(agent_manager, AgentManager)
+        or getattr(agent_manager, "database", None) is not None
+        or getattr(settings, "postgresql_dsn", None)
+        or has_custom_dsn
+    )
+    pg_summary = (
+        PostgresMemorySummary(has_custom_dsn=has_custom_dsn)
+        if memory_config.postgres is not None
+        else None
+    )
+    ndb_summary = (
+        NucliaDBMemorySummary(
+            url=memory_config.nucliadb.url,
+            kbid=memory_config.nucliadb.kbid,
+            internal=memory_config.nucliadb.internal,
+            has_key=bool(memory_config.nucliadb.key),
+        )
+        if memory_config.nucliadb is not None
+        else None
+    )
+    return MemoryBackendStatusResponse(
+        backend=memory_config.backend,
+        active_backend=active,
+        postgres_available=pg_available,
+        postgres=pg_summary,
+        nucliadb=ndb_summary,
+    )
+
+
+async def _resolve_harness_storage(
     request: Request, account: str, agent_id: str
 ) -> HarnessStorageProtocol | None:
     agent_manager = getattr(request.app, "agent_manager", None)
-    if isinstance(agent_manager, AgentManager):
-        return PostgresHarnessStorage(
-            agent_manager.database,
-            account=account,
-            agent_id=agent_id,
-        )
-    getter = getattr(agent_manager, "get_harness_storage", None)
-    if callable(getter):
-        return getter(account, agent_id)
-    return None
+    if agent_manager is None:
+        return None
+    memory_config = await _get_agent_memory_config(request, account, agent_id)
+    storage, _ = await resolve_session_backends(
+        settings=getattr(request.app, "settings", None),
+        agent_manager=agent_manager,
+        account_id=account,
+        agent_id=agent_id,
+        session_id="inspector",
+        memory_config=memory_config,
+        fallback_nucliadb_client=getattr(request.app, "arag_writer", None),
+    )
+    return storage
 
 
-def _resolve_harness_memory(
+async def _resolve_harness_memory(
     request: Request, account: str, agent_id: str
 ) -> HarnessMemoryProtocol | None:
     agent_manager = getattr(request.app, "agent_manager", None)
-    if isinstance(agent_manager, AgentManager):
-        return PostgresHarnessMemory(
-            agent_manager.database,
-            account=account,
-            agent_id=agent_id,
-        )
-    getter = getattr(agent_manager, "get_harness_memory", None)
-    if callable(getter):
-        return getter(account, agent_id)
-    return None
+    if agent_manager is None:
+        return None
+    memory_config = await _get_agent_memory_config(request, account, agent_id)
+    _, memory = await resolve_session_backends(
+        settings=getattr(request.app, "settings", None),
+        agent_manager=agent_manager,
+        account_id=account,
+        agent_id=agent_id,
+        session_id="inspector",
+        memory_config=memory_config,
+        fallback_nucliadb_client=getattr(request.app, "arag_writer", None),
+    )
+    return memory
 
 
 async def _ensure_agent(request: Request, account: str, agent_id: str) -> None:
@@ -157,6 +245,83 @@ async def post_validate_agent_code(
 
 
 @router.get(
+    "/api/v2/agent/{agent_id}/memory",
+    status_code=200,
+    description="Get configured and active Harness memory/storage backend for an agent",
+    tags=["Harness Memory & Trace"],
+)
+@requires_one([StashRoles.OWNER])
+async def get_agent_memory(
+    request: Request,
+    agent_id: str,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+) -> MemoryBackendStatusResponse:
+    del x_stf_user, x_stf_account_type
+    await _ensure_agent(request, x_stf_account, agent_id)
+    mem_cfg = await _get_agent_memory_config(request, x_stf_account, agent_id)
+    return _build_memory_status(request, mem_cfg)
+
+
+@router.put(
+    "/api/v2/agent/{agent_id}/memory",
+    status_code=200,
+    description="Configure the Harness memory/storage backend (PostgreSQL, NucliaDB, In-Memory, or None)",
+    tags=["Harness Memory & Trace"],
+)
+@requires_one([StashRoles.OWNER])
+async def put_agent_memory(
+    request: Request,
+    agent_id: str,
+    item: MemoryConfig,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+) -> MemoryBackendStatusResponse:
+    del x_stf_user, x_stf_account_type
+    await _ensure_agent(request, x_stf_account, agent_id)
+    agent_manager = getattr(request.app, "agent_manager", None)
+    setter = getattr(agent_manager, "set_memory", None)
+    if not callable(setter):
+        raise HTTPException(
+            status_code=501, detail="Agent memory configuration is not mutable"
+        )
+
+    existing = await _get_agent_memory_config(request, x_stf_account, agent_id)
+    updated_pg = item.postgres
+    if (
+        updated_pg is not None
+        and not updated_pg.dsn
+        and existing.postgres is not None
+        and existing.postgres.dsn
+    ):
+        updated_pg = PostgresMemoryConfig(dsn=existing.postgres.dsn)
+
+    updated_ndb = item.nucliadb
+    if (
+        updated_ndb is not None
+        and not updated_ndb.key
+        and existing.nucliadb is not None
+        and existing.nucliadb.key
+    ):
+        updated_ndb = NucliaDBMemoryConfig(
+            url=updated_ndb.url,
+            kbid=updated_ndb.kbid,
+            internal=updated_ndb.internal,
+            key=existing.nucliadb.key,
+        )
+
+    merged = MemoryConfig(
+        backend=item.backend,
+        postgres=updated_pg,
+        nucliadb=updated_ndb,
+    )
+    await setter(agent_id=agent_id, account=x_stf_account, memory=merged)
+    return _build_memory_status(request, merged)
+
+
+@router.get(
     "/api/v2/agent/{agent_id}/harness/conversations",
     status_code=200,
     description="List persisted Harness conversations for an agent",
@@ -173,7 +338,7 @@ async def list_harness_conversations(
 ) -> list[HarnessConversation]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
+    storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
     if storage is None:
         return []
     return await storage.list_conversations(limit=limit)
@@ -196,7 +361,7 @@ async def list_harness_conversation_events(
 ) -> list[HarnessEvent]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
+    storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
     if storage is None:
         return []
     return [ev async for ev in storage.iter_events(conversation_id)]
@@ -221,7 +386,7 @@ async def list_harness_memories(
 ) -> list[HarnessMemory]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    memory = _resolve_harness_memory(request, x_stf_account, agent_id)
+    memory = await _resolve_harness_memory(request, x_stf_account, agent_id)
     if memory is None:
         return []
     return await memory.list_memories(scope=scope or None, query=query, limit=limit)
@@ -244,7 +409,7 @@ async def create_harness_memory(
 ) -> HarnessMemory:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    memory = _resolve_harness_memory(request, x_stf_account, agent_id)
+    memory = await _resolve_harness_memory(request, x_stf_account, agent_id)
     if memory is None:
         raise HTTPException(status_code=501, detail="Harness memory not available")
     entry = HarnessMemory(
@@ -275,7 +440,7 @@ async def delete_harness_memory(
 ) -> dict[str, str]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    memory = _resolve_harness_memory(request, x_stf_account, agent_id)
+    memory = await _resolve_harness_memory(request, x_stf_account, agent_id)
     if memory is None:
         raise HTTPException(status_code=501, detail="Harness memory not available")
     await memory.forget(memory_id, scope=scope)
@@ -298,7 +463,7 @@ async def list_runtime_sessions(
 ) -> list[RuntimeSessionSnapshot]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
-    storage = _resolve_harness_storage(request, x_stf_account, agent_id)
+    storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
     if storage is None:
         return []
 

@@ -23,6 +23,8 @@ import type {
   MCPServerRecord,
   MCPServerUpdate,
   MCPToolPreview,
+  MemoryBackendStatus,
+  MemoryConfigPayload,
   NodeGuidancePolicy,
   ProceduralEvolutionRun,
   ProceduralGraph,
@@ -481,6 +483,24 @@ export async function deleteHarnessMemory(
   await apiFetch(
     `/api/v2/agent/${encodeURIComponent(agentId)}/harness/memories/${encodeURIComponent(memoryId)}?${qs}`,
     { method: 'DELETE' },
+  )
+}
+
+export async function getAgentMemoryStatus(
+  agentId: string,
+): Promise<MemoryBackendStatus> {
+  return apiFetch<MemoryBackendStatus>(
+    `/api/v2/agent/${encodeURIComponent(agentId)}/memory`,
+  )
+}
+
+export async function putAgentMemoryConfig(
+  agentId: string,
+  payload: MemoryConfigPayload,
+): Promise<MemoryBackendStatus> {
+  return apiFetch<MemoryBackendStatus>(
+    `/api/v2/agent/${encodeURIComponent(agentId)}/memory`,
+    { method: 'PUT', body: JSON.stringify(payload) },
   )
 }
 

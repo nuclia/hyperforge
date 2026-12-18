@@ -408,6 +408,7 @@ class StandaloneApplication(FastAPI):
             local_openai=s.local_openai,
             internal_nucliadb=False,
             internal_nucliadb_url=None,
+            postgresql_dsn=s.postgresql_dsn,
             auth_success_logo_url=s.auth_success_logo_url,
             standalone=True,
             allow_private_network_endpoints=s.allow_private_network_endpoints,

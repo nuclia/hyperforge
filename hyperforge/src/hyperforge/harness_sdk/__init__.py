@@ -53,6 +53,7 @@ from .memory import (
     HarnessMemoryProtocol,
     InMemoryHarnessMemory,
     NucliaDBHarnessMemory,
+    PostgresHarnessMemory,
 )
 from .models import (
     HarnessContextReference,
@@ -79,6 +80,7 @@ from .storage import (
     HarnessStorageProtocol,
     InMemoryHarnessStorage,
     NucliaDBHarnessStorage,
+    PostgresHarnessStorage,
 )
 from .toolkits import (
     BaseToolkit,
@@ -172,6 +174,8 @@ __all__ = [
     "InMemoryHarnessStorage",
     "NucliaDBHarnessMemory",
     "NucliaDBHarnessStorage",
+    "PostgresHarnessMemory",
+    "PostgresHarnessStorage",
     "LLMCallError",
     "ModelClient",
     "ModelDelta",

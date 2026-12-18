@@ -28,6 +28,7 @@ from hyperforge.configure import (
 from hyperforge.db.agents import AgentManager
 from hyperforge.db.settings import DataManagerSettings
 from hyperforge.feature_flag import get_flag_service
+from hyperforge.server.utils import close_managed_postgres_databases
 
 router = APIRouter()
 
@@ -174,6 +175,7 @@ class HTTPApplication(FastAPI):
             await self.mcp_server_pool.shutdown()
         if hasattr(self, "agent_manager"):
             await self.agent_manager.finalize()
+        await close_managed_postgres_databases()
         if hasattr(self, "broker"):
             await self.broker.finalize()
         await clean_telemetry(SERVICE_NAME)

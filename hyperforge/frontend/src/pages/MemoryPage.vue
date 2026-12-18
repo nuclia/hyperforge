@@ -10,7 +10,15 @@
         >
           <option v-for="id in configurationStore.agentIds" :key="id" :value="id">{{ id }}</option>
         </select>
-
+        <span
+          v-if="memoryStatus"
+          class="pill"
+          :class="memoryStatus.active_backend === 'none' ? '' : 'ok'"
+          title="Active Harness storage & memory backend"
+        >
+          Backend: {{ formatBackendLabel(memoryStatus.active_backend) }}
+          <template v-if="memoryStatus.backend === 'auto'"> (auto)</template>
+        </span>
       </div>
       <div class="header-right">
         <button class="btn-secondary" :disabled="loading" @click="refreshAll">
@@ -36,6 +44,9 @@
       </button>
       <button class="mem-tab" :class="{ active: tab === 'audit' }" @click="tab = 'audit'">
         Decision Audit & RL ({{ auditEpisodes.length }})
+      </button>
+      <button class="mem-tab" :class="{ active: tab === 'backend' }" @click="tab = 'backend'">
+        Backend Settings
       </button>
     </nav>
 
@@ -271,6 +282,62 @@
         </template>
       </section>
     </div>
+
+    <!-- TAB 5: BACKEND SETTINGS -->
+    <div v-else-if="tab === 'backend'" class="scroll-pane">
+      <section class="card">
+        <h3>Harness Storage &amp; Long-Term Memory Backend</h3>
+        <div class="sub-line">
+          Configure where non-ephemeral conversations, ordered event streams, and long-term memories are persisted for this agent.
+          PostgreSQL (<code>PostgresHarnessStorage</code> / <code>PostgresHarnessMemory</code>) is the default in hosted deployments.
+        </div>
+
+        <div class="mem-form-row">
+          <label class="sub-line">Backend Mode:</label>
+          <select v-model="backendChoice" class="select-sm">
+            <option value="auto">Auto (PostgreSQL when available, else NucliaDB / In-Memory)</option>
+            <option value="postgres">PostgreSQL (PostgresHarnessStorage + PostgresHarnessMemory)</option>
+            <option value="nucliadb">NucliaDB (NucliaDBHarnessStorage + NucliaDBHarnessMemory)</option>
+            <option value="in_memory">In-Memory (process-local)</option>
+            <option value="none">Disabled (ephemeral only)</option>
+          </select>
+        </div>
+
+        <div v-if="backendChoice === 'postgres'" class="card">
+          <div class="sub-line">
+            Leave DSN blank to use the server's configured PostgreSQL database{{ memoryStatus?.postgres_available ? ' (available)' : '' }}, or specify a custom PostgreSQL DSN.
+          </div>
+          <input
+            v-model="pgDsnInput"
+            type="password"
+            class="input"
+            :placeholder="memoryStatus?.postgres?.has_custom_dsn ? '•••••••• (custom DSN configured — leave blank to keep)' : 'Optional custom DSN: postgresql+asyncpg://user:pass@host:5432/dbname'"
+          />
+        </div>
+
+        <div v-if="backendChoice === 'nucliadb'" class="card">
+          <div class="mem-form-row">
+            <input v-model="ndbUrlInput" class="input flex-1" placeholder="NucliaDB URL (e.g. https://europe-1.nuclia.cloud/api)" />
+            <input v-model="ndbKbidInput" class="input flex-1" placeholder="Knowledge Box UUID" />
+          </div>
+          <div class="mem-form-row">
+            <input
+              v-model="ndbKeyInput"
+              type="password"
+              class="input flex-1"
+              :placeholder="memoryStatus?.nucliadb?.has_key ? '•••••••• (API key configured — leave blank to keep)' : 'NucliaDB API Key (optional for internal cluster)'"
+            />
+            <label class="sub-line">
+              <input v-model="ndbInternalInput" type="checkbox" /> Internal cluster URL
+            </label>
+          </div>
+        </div>
+
+        <div class="mem-form-row">
+          <button class="btn-primary" @click="onSaveBackend">Save Backend Settings</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -281,26 +348,39 @@ import {
   createHarnessMemory,
   deleteHarnessMemory,
   exportRlTransitionsJsonl,
+  getAgentMemoryStatus,
   listAuditEpisodes,
   listHarnessConversationEvents,
   listHarnessConversations,
   listHarnessMemories,
   listRuntimeSessions,
+  putAgentMemoryConfig,
 } from '@/api/v2'
 import { useConfigurationStore } from '@/stores/configuration'
 import type {
+  ActiveMemoryBackend,
   AuditTrajectory,
   HarnessConversation,
   HarnessEvent,
   HarnessMemory,
+  MemoryBackendChoice,
+  MemoryBackendStatus,
   RuntimeSessionSnapshot,
 } from '@/types/arag'
 
 const configurationStore = useConfigurationStore()
 
-const tab = ref<'sessions' | 'conversations' | 'memories' | 'audit'>('sessions')
+const tab = ref<'sessions' | 'conversations' | 'memories' | 'audit' | 'backend'>('sessions')
 const loading = ref(false)
 const banner = ref<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+const memoryStatus = ref<MemoryBackendStatus | null>(null)
+const backendChoice = ref<MemoryBackendChoice>('auto')
+const pgDsnInput = ref('')
+const ndbUrlInput = ref('')
+const ndbKbidInput = ref('')
+const ndbKeyInput = ref('')
+const ndbInternalInput = ref(false)
 
 const runtimeSessions = ref<RuntimeSessionSnapshot[]>([])
 const selectedSessionId = ref<string | null>(null)
@@ -340,7 +420,8 @@ async function refreshAll() {
   loading.value = true
   banner.value = null
   try {
-    const [sess, convs, mems, audits] = await Promise.all([
+    const [memStat, sess, convs, mems, audits] = await Promise.all([
+      getAgentMemoryStatus(agentId).catch(() => null),
       listRuntimeSessions(agentId).catch(() => []),
       listHarnessConversations(agentId).catch(() => []),
       listHarnessMemories(agentId, {
@@ -351,6 +432,9 @@ async function refreshAll() {
         outcome_status: auditOutcomeFilter.value || undefined,
       }).catch(() => []),
     ])
+    if (memStat) {
+      applyMemoryStatus(memStat)
+    }
     runtimeSessions.value = sess
     conversations.value = convs
     memories.value = mems
@@ -471,6 +555,65 @@ watch(
     void refreshAll()
   },
 )
+
+function applyMemoryStatus(stat: MemoryBackendStatus) {
+  memoryStatus.value = stat
+  backendChoice.value = stat.backend
+  pgDsnInput.value = ''
+  ndbKeyInput.value = ''
+  if (stat.nucliadb) {
+    ndbUrlInput.value = stat.nucliadb.url
+    ndbKbidInput.value = stat.nucliadb.kbid
+    ndbInternalInput.value = stat.nucliadb.internal
+  }
+}
+
+function formatBackendLabel(b: ActiveMemoryBackend): string {
+  if (b === 'postgres') return 'PostgreSQL'
+  if (b === 'nucliadb') return 'NucliaDB'
+  if (b === 'in_memory') return 'In-Memory'
+  return 'Disabled'
+}
+
+async function onSaveBackend() {
+  const agentId = configurationStore.activeAgentId
+  if (!agentId) return
+  try {
+    const payload = {
+      backend: backendChoice.value,
+      postgres:
+        backendChoice.value === 'postgres' &&
+        (pgDsnInput.value.trim() || memoryStatus.value?.postgres?.has_custom_dsn)
+          ? { dsn: pgDsnInput.value.trim() || null }
+          : null,
+      nucliadb:
+        backendChoice.value === 'nucliadb'
+          ? {
+              url: ndbUrlInput.value.trim(),
+              kbid: ndbKbidInput.value.trim(),
+              internal: ndbInternalInput.value,
+              key: ndbKeyInput.value.trim() || null,
+            }
+          : memoryStatus.value?.nucliadb
+            ? {
+                url: memoryStatus.value.nucliadb.url,
+                kbid: memoryStatus.value.nucliadb.kbid,
+                internal: memoryStatus.value.nucliadb.internal,
+                key: null,
+              }
+            : null,
+    }
+    const updated = await putAgentMemoryConfig(agentId, payload)
+    applyMemoryStatus(updated)
+    await refreshAll()
+    banner.value = {
+      kind: 'ok',
+      text: `Saved memory backend (${formatBackendLabel(updated.active_backend)}).`,
+    }
+  } catch (e: unknown) {
+    banner.value = { kind: 'err', text: e instanceof Error ? e.message : String(e) }
+  }
+}
 
 function formatTs(iso: string): string {
   try {
