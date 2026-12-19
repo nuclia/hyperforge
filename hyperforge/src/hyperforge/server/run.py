@@ -62,12 +62,3 @@ async def run_server(
     )
 
     return session
-
-
-def run():  # pragma: no cover
-    raise RuntimeError(
-        "hyperforge no longer bundles a PostgreSQL backend. "
-        "Use `hyperforge-standalone` for local in-memory mode or run a "
-        "storage-backed server (such as `agents-server`) that injects an "
-        "AgentManagerProtocol into run_server()."
-    )
