@@ -23,33 +23,6 @@ extract-openai:
 lint:
 	@for dir in $(COMPONENTS); do $(MAKE) -C $$dir lint || exit 1; done
 
-start_local_db:
-	brew services start postgresql
-
-stop_local_db:
-	brew services stop postgresql
-
-create_db:
-	POSTGRESQL_DSN=postgresql:///postgres alembic upgrade head
-
-reset_db:
-	psql -d postgres -c "DELETE FROM alembic_version;" || true
-	POSTGRESQL_DSN=postgresql:///postgres alembic stamp head
-
-reset_db_hard:
-	psql -d postgres -c "DROP TABLE IF EXISTS alembic_version CASCADE;" || true
-	psql -d postgres -c "DROP TABLE IF EXISTS download_requests CASCADE;" || true
-	POSTGRESQL_DSN=postgresql:///postgres alembic upgrade head
-
-check_db_version:
-	psql -d postgres -c "SELECT * FROM alembic_version;" || echo "No alembic_version table found"
-
-alembic_history:
-	POSTGRESQL_DSN=postgresql:///postgres alembic history
-
-generate_alembic_version:
-	POSTGRESQL_DSN=postgresql:///postgres alembic revision --autogenerate
-
 dockers:
 	docker build -t arag . -f HYPERFORGE.Dockerfile
 
@@ -62,7 +35,9 @@ license-check:
 license-fix:
 	docker run -it --rm -v $(shell pwd):/github/workspace ghcr.io/apache/skywalking-eyes/license-eye header fix
 
+OPENAI_BASE_URL ?= http://localhost:1234/v1
+
 test-local:
-	OPENAI_BASE_URL="http://localhost:1235/v1" \
+	OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
 	OPENAI_MODEL="thinkingmachines/inkling-2-mini" \
 	uv run python example_local_openai_harness.py

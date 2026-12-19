@@ -1,54 +1,31 @@
 import asyncio
 import logging
 import os
-import pathlib
 import socket
 from unittest.mock import patch
-from uuid import uuid4
 
-import alembic.command
-import alembic.config
-import databases
 import nucliadb_sdk
 import pytest
 import requests
-import uvicorn
 from cryptography.fernet import Fernet
-from httpx import AsyncClient
-from httpx._transports.asgi import ASGITransport
-from nucliadb_models.resource import KnowledgeBoxObj
-from nucliadb_sdk import NucliaDB, NucliaDBAsync
+from nucliadb_sdk import NucliaDBAsync
 from nucliadb_sdk.tests.fixtures import NucliaFixture
 from pytest_docker_fixtures import images
-from pytest_docker_fixtures.containers.pg import pg_image
 from pytest_docker_fixtures.containers.valkey import valkey_image
 from redis.asyncio import Redis
-from sqlalchemy import create_engine
-from sqlalchemy_utils import (
-    create_database,
-    database_exists,
-    drop_database,
-)
 
-import hyperforge
-from hyperforge.api.app import HTTPApplication
 from hyperforge.api.settings import Settings
-from hyperforge.broker.redis import RedisBroker
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.settings import DataManagerSettings
-from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig, NucliaDBMemoryConfig, Rules
+from hyperforge.minimal_fixtures import (  # noqa: F401
+    cassette_nua_key,
+    suppress_test_noise,
+    vcr_config,
+)
 from hyperforge.server.cache import ValkeyCache
-from hyperforge.server.session import SessionManager
-from hyperforge.server.settings import Settings as ServerSettings
 from hyperforge.utils.http import SafeTransport
-
-_package_path = pathlib.Path(hyperforge.__file__).parent.absolute()
 
 # Keep the test NucliaDB self-contained. This applies when recording and
 # replaying cassettes so local search results do not depend on an external NUA.
 images.settings["nucliadb"]["env"]["dummy_predict"] = "True"  # type: ignore
-
 
 NUCLIA_Make_article = "https://storage.googleapis.com/ncl-testbed-gcp-stage-1/test_nucliadb/articles.export"
 
@@ -135,310 +112,6 @@ async def arag_settings(sdk_async: NucliaDBAsync, valkey_url: str):
     )
 
 
-images.settings["postgresql"].update(  # type: ignore
-    {
-        "version": "16.1",
-        "env": {
-            "POSTGRES_PASSWORD": "postgres",
-            "POSTGRES_DB": "postgres",
-            "POSTGRES_USER": "postgres",
-        },
-    }
-)
-
-
-@pytest.fixture(scope="session")
-def pg():
-    host, port = pg_image.run()
-    yield host, port
-    pg_image.stop()
-
-
-@pytest.fixture(scope="session")
-def pg_dsn(pg):
-    host, port = pg
-    dsn = f"postgresql://postgres:postgres@{host}:{port}/test_db"
-
-    if database_exists(dsn):
-        drop_database(dsn)
-    create_database(dsn)
-    config = alembic.config.Config(str(_package_path) + "/alembic.ini")
-    config.set_main_option("sqlalchemy.url", dsn)
-    alembic.command.upgrade(config, "head")
-    yield dsn
-
-
-@pytest.fixture(scope="function")
-def test_db(pg_dsn):
-    engine = create_engine(pg_dsn)
-    with engine.connect() as conn:
-        yield conn
-
-
-@pytest.fixture
-async def data_manager_settings(pg_dsn):
-    yield DataManagerSettings(postgresql_dsn=pg_dsn)
-
-
-@pytest.fixture
-async def arag_api_app(
-    arag_settings: Settings,
-    data_manager_settings: DataManagerSettings,
-):
-    application = HTTPApplication(
-        settings=arag_settings,
-        data_manager_settings=data_manager_settings,
-    )
-
-    await application.startup()
-
-    yield application
-
-    await application.shutdown()
-
-
-@pytest.fixture
-async def arag_api(arag_api_app: HTTPApplication, load_agents):
-    yield AsyncClient(transport=ASGITransport(app=arag_api_app), base_url="http://test")
-
-
-@pytest.fixture
-async def arag_api_http(
-    arag_api_app: HTTPApplication,
-):
-    """Serve the already-started arag_api_app over real HTTP/WebSocket.
-
-    Reuses the same HTTPApplication instance as arag_api_app so that only one
-    PredictEngine (and one aiohttp session) is created per test. Uvicorn is
-    started with lifespan="off" to avoid calling startup/shutdown a second time.
-    """
-    http_port = free_port()
-    config = uvicorn.Config(
-        arag_api_app,
-        host="127.0.0.1",
-        port=http_port,
-        log_level="warning",
-        lifespan="off",
-    )
-    server = uvicorn.Server(config)
-    server_task = asyncio.create_task(server.serve())
-    while not server.started and not server.should_exit:
-        await asyncio.sleep(0.01)
-    if not server.started:
-        await server_task
-        raise RuntimeError("arag_api_http failed to start")
-
-    yield f"127.0.0.1:{http_port}"
-
-    server.should_exit = True
-    await server_task
-
-
-@pytest.fixture
-async def arag_api_http_client(
-    arag_api_http: str,
-):
-    """
-    Fixture to provide an HTTP client for the Arag API.
-    """
-    async with AsyncClient(base_url=f"http://{arag_api_http}") as client:
-        yield client
-
-
-@pytest.fixture
-async def arag_api_http_session(
-    arag_api_http_client: AsyncClient,
-    arag_kb: KnowledgeBoxObj,
-):
-    resp = await arag_api_http_client.post(
-        f"/api/v2/agent/{arag_kb.uuid}/sessions",
-        json={
-            "slug": "slug1",
-            "name": "My Title",
-            "summary": "This is a nice user",
-            "data": '{"age": "46"}',
-            "format": "JSON",
-        },
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-    session_id = resp.json()["uuid"]
-    yield session_id
-    await arag_api_http_client.delete(
-        f"/api/v2/agent/{arag_kb.uuid}/session/{session_id}",
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-
-
-@pytest.fixture
-async def arag(
-    request,
-    arag_kb: KnowledgeBoxObj,
-    arag_kb_legacy: KnowledgeBoxObj,
-    arag_no_memory: str,
-):
-    """Indirect fixture to support parametrization of different arag KB types."""
-    fixture_map = {
-        "arag_kb": arag_kb.uuid,
-        "arag_kb_legacy": arag_kb_legacy.uuid,
-        "arag_no_memory": arag_no_memory,
-    }
-    return fixture_map[request.param]
-
-
-@pytest.fixture
-async def arag_kb(sdk: NucliaDB, arag_api_app: HTTPApplication):
-    kb = await create_arag_kb(
-        arag_api_app.agent_manager, sdk, "test_basic_worker", "nuclia"
-    )
-    yield kb
-    await delete_arag_kb(arag_api_app.agent_manager, sdk, kb.uuid, "nuclia")
-
-
-@pytest.fixture
-async def arag_no_memory(arag_api_app: HTTPApplication):
-    arag_id = await create_arag_no_memory(arag_api_app.agent_manager, "nuclia")
-    yield arag_id
-    await delete_arag_no_memory(arag_api_app.agent_manager, arag_id, "nuclia")
-
-
-@pytest.fixture
-async def arag_kb_legacy(sdk: NucliaDB, arag_api_app: HTTPApplication):
-    """
-    We have some rows that have memory set to null but actually have a memory KB.
-    (Legacy from before we added the no KB option)
-    """
-    kb = await create_arag_kb(
-        arag_api_app.agent_manager, sdk, "test_basic_worker_legacy", "nuclia"
-    )
-    # Go to the DB and set memory to null
-    db: databases.Database = arag_api_app.agent_manager.database
-    from hyperforge.db.agents import harness_agents
-
-    statement = (
-        harness_agents.update()
-        .where(harness_agents.c.agent_id == kb.uuid)
-        .values(memory=None)
-    )
-    await db.execute(statement)
-    yield kb
-    await delete_arag_kb(arag_api_app.agent_manager, sdk, kb.uuid, "nuclia")
-
-
-@pytest.fixture
-async def agent_db_server(data_manager_settings: DataManagerSettings):
-    agent_manager = await AgentManager.from_settings(settings=data_manager_settings)
-    await agent_manager.initialize()
-    return agent_manager
-
-
-@pytest.fixture
-async def arag_server(
-    sdk: NucliaDB,
-    agent_db_server: AgentManager,
-    valkey,
-):
-    valkey_host, valkey_port = valkey
-    valkey_url = f"redis://{valkey_host}:{valkey_port}"
-    settings = ServerSettings(
-        valkey_url=valkey_url,
-        valkey_cluster_mode=False,
-        internal_nucliadb=True,
-        internal_nucliadb_url=sdk.base_url,
-        internal_nua=False,
-        local_openai=None,
-        external_nua_api_key=os.environ.get("NUA_KEY")
-        or cassette_nua_key("https://europe-1.dp.progress.cloud/"),
-    )
-    broker = RedisBroker.from_url(
-        url=valkey_url,
-        activate_subject=settings.activate_subject,
-        keepalive_ms=int(settings.pubsub_keepalive_seconds * 1000),
-        cluster_mode=settings.valkey_cluster_mode,
-        stream_ttl_seconds=settings.pubsub_stream_ttl_seconds,
-    )
-    session = SessionManager(
-        settings=settings,
-        broker=broker,
-        agent_manager=agent_db_server,
-        cache=ValkeyCache(
-            Redis(host=valkey_host, port=valkey_port, decode_responses=True)
-        ),
-    )
-    await session.initialize()
-    yield session
-    await session.finalize()
-
-
-@pytest.fixture
-async def arag_server_kb(sdk_async: NucliaDBAsync, arag_server: SessionManager):
-    kb: KnowledgeBoxObj = await sdk_async.create_knowledge_box(slug="test_basic_worker")
-
-    assert isinstance(arag_server.agent_manager, AgentManager)
-    await arag_server.agent_manager.add_agent(
-        account="nuclia",
-        agent_id=kb.uuid,
-        rules=Rules(rules=[]),
-        memory=MemoryConfig(
-            nucliadb=NucliaDBMemoryConfig(url=sdk_async.base_url, kbid=kb.uuid)
-        ),
-    )
-
-    yield kb
-
-    await sdk_async.delete_knowledge_box(kbid=kb.uuid)
-
-
-@pytest.fixture
-async def arag_api_session(
-    arag_api: AsyncClient,
-    arag_kb: KnowledgeBoxObj,
-):
-    resp = await arag_api.post(
-        f"/api/v2/agent/{arag_kb.uuid}/sessions",
-        json={
-            "slug": "slug1",
-            "name": "My Title",
-            "summary": "This is a nice user",
-            "data": '{"age": "46"}',
-            "format": "JSON",
-        },
-        headers={
-            "X-STF-USER": "user1",
-            "X-STF-ACCOUNT": "nuclia",
-            "X-STF-ACCOUNT-TYPE": "basic",
-            "X-STF-ROLES": "SOWNER",
-        },
-    )
-    assert resp.status_code == 200
-    session_id = resp.json()["uuid"]
-    yield session_id
-    # Best effort cleanup - don't fail if deletion fails
-    try:
-        await arag_api.delete(
-            f"/api/v2/agent/{arag_kb.uuid}/session/{session_id}",
-            headers={
-                "X-STF-USER": "user1",
-                "X-STF-ACCOUNT": "nuclia",
-                "X-STF-ACCOUNT-TYPE": "basic",
-                "X-STF-ROLES": "SOWNER",
-            },
-        )
-    except Exception:
-        # Ignore cleanup errors
-        pass
-
-
 @pytest.fixture(scope="session")
 async def valkey():
     host, port = valkey_image.run()
@@ -469,12 +142,7 @@ async def disable_safe_transport():
 
 
 class _VCRTaskExceptionFilter(logging.Filter):
-    """Suppress 'Task exception was never retrieved' asyncio errors from vcrpy.
-
-    vcrpy's httpx stub creates a background task (_record_responses) that can
-    fail with an AssertionError due to a vcrpy/httpx version incompatibility.
-    The exception is noisy but harmless in test runs.
-    """
+    """Suppress 'Task exception was never retrieved' asyncio errors from vcrpy."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         return not (
@@ -482,60 +150,6 @@ class _VCRTaskExceptionFilter(logging.Filter):
             and "Task exception was never retrieved" in record.getMessage()
             and "_record_responses" in record.getMessage()
         )
-
-
-# Import vcr_config and suppress_test_noise from minimal_fixtures (single source of truth)
-from hyperforge.minimal_fixtures import (  # noqa: E402, F401
-    suppress_test_noise,
-    vcr_config,
-)
-
-
-async def delete_arag_kb(
-    agent_db: AgentManager, sdk: NucliaDB, kbid: str, account: str
-) -> None:
-    sdk.delete_knowledge_box(kbid=kbid)
-    await agent_db.delete_agent(
-        account=account,
-        agent_id=kbid,
-    )
-
-
-async def create_arag_kb(
-    agent_db: AgentManager, sdk: NucliaDB, slug: str, account: str
-) -> KnowledgeBoxObj:
-    kb: KnowledgeBoxObj = sdk.create_knowledge_box(slug=slug)
-    await agent_db.add_agent(
-        account=account,
-        agent_id=kb.uuid,
-        rules=Rules(rules=[]),
-        memory=MemoryConfig(
-            nucliadb=NucliaDBMemoryConfig(url=sdk.base_url, kbid=kb.uuid, internal=True)
-        ),
-    )
-
-    return kb
-
-
-async def create_arag_no_memory(agent_db: AgentManager, account: str) -> str:
-    uuid = str(uuid4())
-    await agent_db.add_agent(
-        account=account,
-        agent_id=uuid,
-        rules=Rules(rules=[]),
-        memory=MemoryConfig(),
-    )
-
-    return uuid
-
-
-async def delete_arag_no_memory(
-    agent_db: AgentManager, agent_id: str, account: str
-) -> None:
-    await agent_db.delete_agent(
-        account=account,
-        agent_id=agent_id,
-    )
 
 
 @pytest.fixture

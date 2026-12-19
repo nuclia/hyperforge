@@ -29,8 +29,8 @@ from pydantic import BaseModel
 from sse_starlette.sse import AppStatus
 
 from hyperforge.configure import GLOBAL_REGISTRY, ToolkitRegistry
-from hyperforge.db import exceptions
-from hyperforge.db.servers import InMemoryServerStore, PostgresServerStore
+from hyperforge import exceptions
+from hyperforge.servers.store import InMemoryServerStore
 from hyperforge.harness import HarnessAgent, HarnessAgentConfig
 from hyperforge.harness_sdk import (
     BaseToolkit,
@@ -346,59 +346,6 @@ async def test_in_memory_server_store_multi_tenant_and_validation() -> None:
     # Deleting the default skill clears default_skill_id automatically
     assert after_del.default_skill_id is None
     assert [s.id for s in after_del.skills] == ["s2"]
-
-
-@pytest.mark.asyncio
-async def test_postgres_server_store_executes_transactional_queries() -> None:
-    _register_calc_toolkit()
-    mcp_rows: dict[tuple[str, str], dict[str, Any]] = {}
-    a2a_rows: dict[tuple[str, str], dict[str, Any]] = {}
-
-    class _Tx:
-        async def __aenter__(self) -> None:
-            return None
-
-        async def __aexit__(self, *args: Any) -> None:
-            return None
-
-    db = MagicMock()
-    db.transaction.return_value = _Tx()
-
-    async def fake_fetch_one(stmt: Any) -> dict[str, Any] | None:
-        sql = str(stmt)
-        params = stmt.compile().params
-        vals = list(params.values())
-        if "FROM mcp_servers" in sql and len(vals) >= 2:
-            return mcp_rows.get((vals[0], vals[1]))
-        if "FROM a2a_servers" in sql and len(vals) >= 2:
-            return a2a_rows.get((vals[0], vals[1]))
-        return None
-
-    async def fake_fetch_all(stmt: Any) -> list[dict[str, Any]]:
-        del stmt
-        return []
-
-    async def fake_execute(stmt: Any) -> None:
-        table_name = getattr(getattr(stmt, "table", None), "name", "")
-        params = stmt.compile().params
-        if table_name == "mcp_servers" and "INSERT" in str(stmt):
-            mcp_rows[(params["account"], params["server_id"])] = dict(params)
-        elif table_name == "a2a_servers" and "INSERT" in str(stmt):
-            a2a_rows[(params["account"], params["server_id"])] = dict(params)
-
-    db.fetch_one = AsyncMock(side_effect=fake_fetch_one)
-    db.fetch_all = AsyncMock(side_effect=fake_fetch_all)
-    db.execute = AsyncMock(side_effect=fake_execute)
-
-    store = PostgresServerStore(db, AsyncMock(return_value=None))
-    created_mcp = await store.create_mcp_server(
-        "nuclia", MCPServerCreate(server_id="pg-mcp", name="PG MCP")
-    )
-    assert created_mcp.server_id == "pg-mcp"
-    created_a2a = await store.create_a2a_server(
-        "nuclia", A2AServerCreate(server_id="pg-a2a", name="PG A2A")
-    )
-    assert created_a2a.server_id == "pg-a2a"
 
 
 # ---------------------------------------------------------------------------

@@ -9,10 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
+from hyperforge import exceptions
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
-from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
 from hyperforge.harness_sdk import (
     AuditTrajectory,
     EdgeEmpiricalMetrics,

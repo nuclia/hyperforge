@@ -15,16 +15,12 @@ from nucliadb_telemetry import errors
 from nucliadb_telemetry.utils import get_telemetry
 from opentelemetry import trace
 
+from hyperforge.agent_manager import AgentManagerProtocol
 from hyperforge.broker import Broker
 from hyperforge.configure import (
     load_all_configurations,
     load_entry_point_plugins,
     scan,
-)
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.harness_storage import (
-    PostgresHarnessMemory,
-    PostgresHarnessStorage,
 )
 from hyperforge.engine import State, get_state
 from hyperforge.errors import actionable_exception_group, exception_detail
@@ -79,7 +75,7 @@ class SessionManager:
         self,
         settings: Settings,
         broker: Broker,
-        agent_manager: Union[AgentManager, "StaticAgentManager"],
+        agent_manager: Union[AgentManagerProtocol, "StaticAgentManager"],
         cache: Cache,
     ):
         self.settings = settings
@@ -173,25 +169,15 @@ class SessionManager:
 
             harness_storage: HarnessStorageProtocol | None = None
             harness_memory: HarnessMemoryProtocol | None = None
-            if message.session != "ephemeral":
-                if isinstance(self.agent_manager, AgentManager):
-                    harness_storage = PostgresHarnessStorage(
-                        self.agent_manager.database,
-                        account=message.account,
-                        agent_id=message.agent_id,
-                    )
-                    harness_memory = PostgresHarnessMemory(
-                        self.agent_manager.database,
-                        account=message.account,
-                        agent_id=message.agent_id,
-                    )
-                elif hasattr(self.agent_manager, "get_harness_storage"):
-                    harness_storage = self.agent_manager.get_harness_storage(
-                        message.account, message.agent_id
-                    )
-                    harness_memory = self.agent_manager.get_harness_memory(
-                        message.account, message.agent_id
-                    )
+            if message.session != "ephemeral" and hasattr(
+                self.agent_manager, "get_harness_storage"
+            ):
+                harness_storage = self.agent_manager.get_harness_storage(
+                    message.account, message.agent_id
+                )
+                harness_memory = self.agent_manager.get_harness_memory(
+                    message.account, message.agent_id
+                )
 
             audit_sink = getattr(self.agent_manager, "audit_store", None)
 

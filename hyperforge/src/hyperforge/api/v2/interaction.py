@@ -16,15 +16,14 @@ from fastapi.responses import StreamingResponse
 from nucliadb_sdk import NucliaDBAsync
 from pydantic import ValidationError
 
-from hyperforge import logger
+from hyperforge import exceptions, logger
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import AgentRole, InteractionRequest
 from hyperforge.api.session import create_session_resource, resolve_session_id
 from hyperforge.api.utils import agent_has_nucliadb_memory
 from hyperforge.api.v2.utils import tracer
 from hyperforge.broker import AgentTimeoutError
-from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,

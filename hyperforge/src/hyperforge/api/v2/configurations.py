@@ -5,11 +5,11 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BeforeValidator
 from starlette.requests import Request
 
+from hyperforge import exceptions
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import SkillID, StashRoles, ToolkitID
 from hyperforge.configure import validate_toolkit
-from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
 from hyperforge.harness.config import AgentConfiguration
 from hyperforge.harness_sdk import AgentSkill, ToolkitConfig
 

@@ -33,6 +33,7 @@ from starlette.responses import Response
 from hyperforge.agent_configurations import (
     default_configuration_parameters,
 )
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 from hyperforge.api import logger
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.mcp_server_pool import (
@@ -49,8 +50,7 @@ from hyperforge.api.models import AgentRole, InteractionRequest
 from hyperforge.api.settings import Settings as ApiSettings
 from hyperforge.api.v2.interaction import WebsocketReceiver, stream_response
 from hyperforge.api.v2.mcp_content import convert_arag_answer_to_content
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.exceptions import NotFoundError
+from hyperforge.exceptions import NotFoundError
 from hyperforge.interaction import AnswerOperation, Provider
 from hyperforge.prompts import PromptConfig
 from hyperforge.pubsub import UserToAgentInteraction

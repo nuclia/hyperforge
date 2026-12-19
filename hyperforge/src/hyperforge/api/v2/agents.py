@@ -4,12 +4,12 @@ from fastapi import APIRouter, Header
 from pydantic import BeforeValidator
 from starlette.requests import Request
 
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import DriverID, StashRoles
 from hyperforge.configure import validate_driver
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.encryption import dump_without_encrypted_fields
 from hyperforge.driver import DriverConfig
+from hyperforge.encryption import dump_without_encrypted_fields
 from hyperforge.models import Rules
 
 if TYPE_CHECKING:

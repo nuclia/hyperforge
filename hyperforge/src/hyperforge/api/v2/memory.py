@@ -10,12 +10,10 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import Request
 
+from hyperforge import exceptions
 from hyperforge.agent_configurations import validate_agent_code
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
-from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.harness_storage import PostgresHarnessMemory, PostgresHarnessStorage
 from hyperforge.harness_sdk import (
     HarnessConversation,
     HarnessEvent,
@@ -77,12 +75,6 @@ def _resolve_harness_storage(
     request: Request, account: str, agent_id: str
 ) -> HarnessStorageProtocol | None:
     agent_manager = getattr(request.app, "agent_manager", None)
-    if isinstance(agent_manager, AgentManager):
-        return PostgresHarnessStorage(
-            agent_manager.database,
-            account=account,
-            agent_id=agent_id,
-        )
     getter = getattr(agent_manager, "get_harness_storage", None)
     if callable(getter):
         return getter(account, agent_id)
@@ -93,12 +85,6 @@ def _resolve_harness_memory(
     request: Request, account: str, agent_id: str
 ) -> HarnessMemoryProtocol | None:
     agent_manager = getattr(request.app, "agent_manager", None)
-    if isinstance(agent_manager, AgentManager):
-        return PostgresHarnessMemory(
-            agent_manager.database,
-            account=account,
-            agent_id=agent_id,
-        )
     getter = getattr(agent_manager, "get_harness_memory", None)
     if callable(getter):
         return getter(account, agent_id)

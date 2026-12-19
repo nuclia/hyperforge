@@ -14,13 +14,13 @@ from a2a.server.tasks import TaskUpdater
 from a2a.types import a2a_pb2
 from a2a.utils.errors import InvalidParamsError
 
+from hyperforge import exceptions
 from hyperforge.a2a import logger
 from hyperforge.a2a.context import A2AServerContext
 from hyperforge.a2a.task_store import PendingTaskRecord
 from hyperforge.api.models import InteractionRequest
 from hyperforge.api.v2.interaction import Shutdown, WebsocketReceiver, stream_response
 from hyperforge.broker import AgentTimeoutError
-from hyperforge.db import exceptions
 from hyperforge.interaction import AnswerOperation, AragAnswer, ARAGException
 from hyperforge.pubsub import AgentAnswer, AgentDone, UserToAgentInteraction
 
