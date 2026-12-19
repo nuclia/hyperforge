@@ -9,8 +9,8 @@ from fastapi import HTTPException
 from starlette.requests import Request
 from typing_extensions import TypeGuard
 
-from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
+from hyperforge import exceptions
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 
 _T = TypeVar("_T")
 

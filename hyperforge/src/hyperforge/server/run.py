@@ -1,18 +1,14 @@
-import asyncio
 from importlib.metadata import version
 from typing import Optional
 
 import sentry_sdk
 from nucliadb_telemetry.fastapi import application_metrics
-from nucliadb_telemetry.logs import setup_logging
-from nucliadb_telemetry.settings import LogLevel, LogSettings
-from nucliadb_telemetry.utils import get_telemetry, setup_telemetry
+from nucliadb_telemetry.utils import setup_telemetry
 from opentelemetry.sdk.trace import TracerProvider
 from sentry_sdk.integrations.excepthook import ExcepthookIntegration
 
+from hyperforge.agent_manager import AgentManagerProtocol
 from hyperforge.broker.redis import RedisBroker
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.settings import DataManagerSettings
 from hyperforge.server import SERVICE_NAME
 from hyperforge.server.cache import ValkeyCache
 from hyperforge.server.session import SessionManager
@@ -43,7 +39,7 @@ async def run_metrics_server(port: int):
 async def run_server(
     settings: Settings,
     tracer: Optional[TracerProvider],
-    data_manager_settings: DataManagerSettings,
+    agent_manager: AgentManagerProtocol,
 ) -> SessionManager:
     if tracer:
         await setup_telemetry(SERVICE_NAME)
@@ -56,9 +52,6 @@ async def run_server(
         stream_ttl_seconds=settings.pubsub_stream_ttl_seconds,
     )
 
-    agent_manager = await AgentManager.from_settings(
-        settings=data_manager_settings,
-    )
     await agent_manager.initialize()
 
     session = SessionManager(
@@ -72,39 +65,9 @@ async def run_server(
 
 
 def run():  # pragma: no cover
-    settings = Settings()
-    setup_logging(
-        settings=LogSettings(
-            debug=settings.debug,
-            log_level=LogLevel(settings.log_level),
-            logger_levels={
-                "uvicorn.error": LogLevel.ERROR,
-                "nucliadb_telemetry": LogLevel.ERROR,
-                "mcp.client.streamable_http": LogLevel.WARNING,
-                "mcp.server.lowlevel.server": LogLevel.WARNING,
-                "hyperforge.configure": LogLevel.WARNING,
-            },
-        )
+    raise RuntimeError(
+        "hyperforge no longer bundles a PostgreSQL backend. "
+        "Use `hyperforge-standalone` for local in-memory mode or run a "
+        "storage-backed server (such as `agents-server`) that injects an "
+        "AgentManagerProtocol into run_server()."
     )
-    data_manager_settings = DataManagerSettings()
-    tracer = get_telemetry("nuclia-arag-server")
-    if settings.sentry_url is not None:
-        set_sentry(
-            settings.zone,
-            settings.running_environment,
-            settings.sentry_url,
-        )
-    loop = asyncio.get_event_loop()
-
-    loop.create_task(run_metrics_server(settings.metrics_port))
-
-    session = loop.run_until_complete(
-        run_server(settings, tracer, data_manager_settings)
-    )
-    loop.run_until_complete(session.initialize())
-    try:
-        loop.run_forever()
-    finally:
-        loop.run_until_complete(session.finalize())
-        loop.run_until_complete(loop.shutdown_asyncgens())
-        loop.close()

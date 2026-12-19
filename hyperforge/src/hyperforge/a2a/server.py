@@ -27,10 +27,9 @@ from hyperforge.a2a.context import A2AServerContext
 from hyperforge.a2a.executor import HyperforgeA2AExecutor
 from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import RedisA2ASDKTaskStore, RedisA2ATaskStore
+from hyperforge.agent_manager import AgentManagerProtocol
 from hyperforge.broker.redis import RedisBroker
 from hyperforge.configure import GLOBAL_REGISTRY, load_all_configurations, scan
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.settings import DataManagerSettings
 
 
 def _load_modules(settings: A2ASettings) -> None:
@@ -65,9 +64,9 @@ def build_server_credentials(settings: A2ASettings) -> grpc.ServerCredentials:
 
 async def build_grpc_server(
     settings: A2ASettings,
-    data_manager_settings: DataManagerSettings,
-) -> tuple[grpc.aio.Server, AgentManager, RedisBroker]:
-    """Wire up SaaS dependencies and the A2A gRPC servicer."""
+    agent_manager: AgentManagerProtocol,
+) -> tuple[grpc.aio.Server, AgentManagerProtocol, RedisBroker]:
+    """Wire up runtime dependencies and the A2A gRPC servicer."""
     if not settings.a2a_account or not (
         settings.a2a_agent_id or settings.a2a_server_id
     ):
@@ -84,16 +83,16 @@ async def build_grpc_server(
         cluster_mode=settings.valkey_cluster_mode,
         stream_ttl_seconds=settings.pubsub_stream_ttl_seconds,
     )
-    agent_manager = None
+    initialized = False
     try:
-        agent_manager = await AgentManager.from_settings(settings=data_manager_settings)
         await agent_manager.initialize()
+        initialized = True
 
         _load_modules(settings)
 
         server = await build_grpc_server_from_runtime(settings, agent_manager, broker)
     except Exception:
-        if agent_manager is not None:
+        if initialized:
             await agent_manager.finalize()
         await broker.finalize()
         raise
@@ -210,11 +209,9 @@ async def build_grpc_server_from_runtime(
 
 async def serve(
     settings: A2ASettings,
-    data_manager_settings: DataManagerSettings,
+    agent_manager: AgentManagerProtocol,
 ) -> None:
-    server, agent_manager, broker = await build_grpc_server(
-        settings, data_manager_settings
-    )
+    server, agent_manager, broker = await build_grpc_server(settings, agent_manager)
     await server.start()
     logger.warning(
         f"A2A gRPC server listening on "

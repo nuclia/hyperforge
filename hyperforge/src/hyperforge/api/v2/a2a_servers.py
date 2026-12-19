@@ -15,6 +15,7 @@ from fastapi import APIRouter, Header, HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from hyperforge import exceptions
 from hyperforge.a2a.card import build_a2a_server_card, build_a2a_server_skills
 from hyperforge.a2a.context import A2AServerContext
 from hyperforge.a2a.task_store import (
@@ -26,7 +27,6 @@ from hyperforge.a2a.task_store import (
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import AccountRoles, AgentRole, StashRoles
 from hyperforge.broker.redis import RedisBroker
-from hyperforge.db import exceptions
 from hyperforge.servers.models import (
     A2AServerCreate,
     A2AServerRecord,

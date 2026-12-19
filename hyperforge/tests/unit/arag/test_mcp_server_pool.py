@@ -11,7 +11,7 @@ from hyperforge.api.app import HTTPApplication
 from hyperforge.api.mcp_server_pool import ManagedMCPServer, MCPServerPool
 from hyperforge.api.mcp_transport import MCPTransport
 from hyperforge.api.settings import Settings as ApiSettings
-from hyperforge.db.settings import DataManagerSettings
+from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.standalone.app import StandaloneApplication
 from hyperforge.standalone.settings import StandaloneSettings
 
@@ -23,9 +23,7 @@ def test_api_mcp_settings_use_the_original_configuration_before_startup():
     settings = ApiSettings(mcp_max_sessions_per_server=2)
     app = HTTPApplication(
         settings=settings,
-        data_manager_settings=DataManagerSettings(
-            postgresql_dsn="postgresql://localhost/test"
-        ),
+        agent_manager=StaticAgentManager({}),
     )
     assert app.mcp_settings is settings
     settings.mcp_max_sessions_per_server = 3

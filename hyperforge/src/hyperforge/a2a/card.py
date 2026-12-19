@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING, Any, Optional
 from a2a.types import a2a_pb2
 from a2a.utils import TransportProtocol
 
+from hyperforge import exceptions
 from hyperforge.a2a.settings import A2ASettings
-from hyperforge.db import exceptions
 
 if TYPE_CHECKING:
     from hyperforge.servers.models import A2AServerRecord

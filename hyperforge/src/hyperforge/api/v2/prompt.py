@@ -3,10 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException
 from starlette.requests import Request
 
+from hyperforge import exceptions
+from hyperforge.agent_manager import AgentManagerProtocol as AgentManager
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import PromptID, StashRoles
-from hyperforge.db import exceptions
-from hyperforge.db.agents import AgentManager
 from hyperforge.prompts import PromptConfig
 
 router = APIRouter()

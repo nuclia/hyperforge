@@ -109,7 +109,7 @@ class MCPOAuthRoutingParams(BaseModel):
 @cache
 def _get_mcp_fernet() -> Fernet:
     """Return a Fernet instance using the shared ENCRYPTION_SECRET_KEY env var."""
-    from hyperforge.db.settings import EncryptionSettings
+    from hyperforge.encryption import EncryptionSettings
 
     settings = EncryptionSettings()
     return Fernet(settings.encryption_secret_key)

@@ -15,7 +15,6 @@ classifiers = [
 ]
 license = "Apache-2.0"
 dependencies = [
-    "alembic",
     "pydantic",
     "pyyaml",
     "nuclia>=4.16.0",
@@ -36,11 +35,8 @@ dependencies = [
     "jinja2",
     "jsonschema",
     "RestrictedPython>=8.5",
-    "databases[asyncpg]",
-    "sqlalchemy",
     "cryptography",
     "mmh3",
-    "psycopg2-binary",
     "tenacity",
     "websockets",
     "redis[hiredis]>=6.4.0",
@@ -67,12 +63,11 @@ dev = [
     "httpx[http2]",
     "hyperforge_rephrase",
     "inline_snapshot",
-    "sqlalchemy_utils",
 ]
 
 [tool.uv.build-backend]
 # Include additional non-Python asset files
-source-include = ["alembic/**/*", "alembic.ini", "frontend/dist/**/*"]
+source-include = ["frontend/dist/**/*"]
 source-exclude = ["tests/**/*"]
 
 [project.urls]
@@ -94,6 +89,3 @@ hyperforge-standalone = "hyperforge.standalone:run.run"
 
 [tool.ruff]
 extend = "../ruff.toml"
-
-[tool.ruff.lint.isort]
-known-third-party = ["alembic"]

@@ -32,6 +32,7 @@ from pydantic import BaseModel, BeforeValidator
 from starlette.requests import Request
 from starlette.responses import Response
 
+from hyperforge import exceptions
 from hyperforge.api import logger
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.mcp_server_pool import (
@@ -59,7 +60,6 @@ from hyperforge.api.v2.mcp_interaction import (
     _prepare_interaction_headers,
 )
 from hyperforge.configure import create_toolkit_instance, validate_driver
-from hyperforge.db import exceptions
 from hyperforge.driver import DriverConfig
 from hyperforge.harness_sdk import (
     HarnessEvent,

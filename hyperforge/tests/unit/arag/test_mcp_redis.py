@@ -23,7 +23,7 @@ from hyperforge.api.mcp_server_pool import MCPServerPool
 from hyperforge.api.mcp_sessions import MCPSessionStore
 from hyperforge.api.settings import Settings
 from hyperforge.api.v2 import mcp_interaction
-from hyperforge.db.settings import DataManagerSettings
+from hyperforge.standalone.agent import StaticAgentManager
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -52,7 +52,7 @@ async def replicas(valkey_url):
     for _ in range(2):
         app = HTTPApplication(
             Settings(mcp_session_idle_ttl_seconds=60),
-            DataManagerSettings(postgresql_dsn="postgresql://localhost/test"),
+            StaticAgentManager({}),
         )
         app.agent_manager = AsyncMock()
         app.agent_manager.get_mcp_export.return_value = MCPExport(

@@ -11,6 +11,7 @@ from prometheus_client import CONTENT_TYPE_LATEST
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import PlainTextResponse
 
+from hyperforge.agent_manager import AgentManagerProtocol
 from hyperforge.api import SERVICE_NAME, logger, v2
 from hyperforge.api.authentication import RaoAuthenticationBackend
 from hyperforge.api.logging import set_sentry
@@ -25,8 +26,6 @@ from hyperforge.configure import (
     load_entry_point_plugins,
     scan,
 )
-from hyperforge.db.agents import AgentManager
-from hyperforge.db.settings import DataManagerSettings
 from hyperforge.feature_flag import get_flag_service
 
 router = APIRouter()
@@ -52,7 +51,7 @@ async def health_alive():
 
 class HTTPApplication(FastAPI):
     mcp_sessions: MCPSessionStore
-    agent_manager: AgentManager
+    agent_manager: AgentManagerProtocol
     arag_search: NucliaDBAsync
     arag_writer: NucliaDBAsync
     arag_reader: NucliaDBAsync
@@ -63,7 +62,7 @@ class HTTPApplication(FastAPI):
     def __init__(
         self,
         settings: Settings,
-        data_manager_settings: DataManagerSettings,
+        agent_manager: AgentManagerProtocol,
         *args,
         **kwargs,
     ):
@@ -77,7 +76,7 @@ class HTTPApplication(FastAPI):
 
         super().__init__(*args, lifespan=lifespan, **kwargs)
         self.settings = settings
-        self.data_manager_settings = data_manager_settings
+        self.agent_manager = agent_manager
         self._agents_cfg = {}
         self.include_router(v2.router)
         self.include_router(router)
@@ -156,9 +155,6 @@ class HTTPApplication(FastAPI):
             startup_timeout_seconds=self.settings.mcp_startup_timeout_seconds,
         )
 
-        self.agent_manager = await AgentManager.from_settings(
-            settings=self.data_manager_settings
-        )
         await self.agent_manager.initialize()
         self.mcp_sessions = MCPSessionStore(self.broker.client)
         for load_module in self.settings.load_modules:

@@ -1,5 +1,5 @@
 import pytest
-from hyperforge.db.encryption import dump_without_encrypted_fields, encrypt_fields
+from hyperforge.encryption import dump_without_encrypted_fields, encrypt_fields
 from hyperforge.manager import Manager
 
 from hyperforge_a2a.config_driver import A2ADriverConfig, A2AInnerConfig
@@ -66,7 +66,7 @@ async def test_manager_applies_private_network_policy_to_driver(monkeypatch):
 
 def test_a2a_driver_encrypts_and_omits_secrets(monkeypatch):
     monkeypatch.setattr(
-        "hyperforge.db.encryption.encrypt_data", lambda data: f"encrypted:{data}"
+        "hyperforge.encryption.encrypt_data", lambda data: f"encrypted:{data}"
     )
     inner_config = A2AInnerConfig(
         endpoint="a2a.example.com:443",
