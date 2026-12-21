@@ -9,12 +9,13 @@ from websockets.asyncio.client import connect
 
 import hyperforge.engine
 from hyperforge.api.models import InteractionOperation
+from hyperforge.harness import InteractionChannel, TurnRequest, TurnResult
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory import QuestionMemory
+from hyperforge.models import Answer, Step
 from hyperforge.server.session import SessionManager
 
 pytestmark = [
@@ -25,24 +26,48 @@ pytestmark = [
 
 class _MockSessionHarnessAgent:
     async def __call__(
-        self, memory: QuestionMemory, manager: Optional[Manager]
-    ) -> None:
-        question = memory.original_question
+        self,
+        request: TurnRequest,
+        manager: Optional[Manager],
+        channel: Optional[InteractionChannel] = None,
+    ) -> TurnResult:
+        del manager
+        question = request.question
         if question and question.startswith("Answer:"):
             response = question.split("Answer:")[1].strip()
         else:
             response = "forlayos"
 
-        await memory.add_step(
-            step_module="mock",
-            step_title="step",
-            step_agent_path="/harness",
-            step_value="q",
-            step_reason=None,
+        step = Step(
+            original_question_uuid=request.question_id,
+            actual_question_uuid=request.question_id,
+            module="mock",
+            title="step",
+            agent_path="/harness",
+            value="q",
+            reason=None,
             timeit=1.1,
         )
-        await memory.add_answer(response, "mock", "/harness")
-        memory.final_answer = response
+        if channel is not None:
+            await channel.send_answer(AragAnswer(step=step))
+            await channel.send_answer(
+                AragAnswer(
+                    possible_answer=Answer(
+                        answer=response,
+                        module="mock",
+                        agent_path="/harness",
+                        original_question_uuid=request.question_id,
+                        actual_question_uuid=request.question_id,
+                    )
+                )
+            )
+        return TurnResult(
+            question_id=request.question_id,
+            question=question,
+            final_answer=response,
+            is_answered=True,
+            steps=[step],
+        )
 
 
 @pytest.fixture

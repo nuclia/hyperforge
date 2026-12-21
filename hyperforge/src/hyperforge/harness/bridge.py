@@ -4,20 +4,27 @@ import json
 import time
 from typing import Any
 
+from hyperforge.harness.turn import InteractionChannel, TurnRequest, TurnResult
 from hyperforge.harness_sdk import (
     AgentHarness,
     HarnessEvent,
     HarnessEventType,
     aggregate_external_usage,
 )
-from hyperforge.interaction import Feedback, OAuthAuthenticateURL, StreamingChunk
-from hyperforge.memory.memory import QuestionMemory
+from hyperforge.interaction import (
+    AragAnswer,
+    Feedback,
+    OAuthAuthenticateURL,
+    StreamingChunk,
+)
 from hyperforge.models import (
+    Answer,
     AnswerCitations,
     Chunk,
     Context,
     ExternalUsage,
     Image,
+    Step,
     Visualization,
 )
 
@@ -35,18 +42,26 @@ def _parse_external_usage(raw: Any) -> list[ExternalUsage] | None:
 
 
 class HarnessEventBridge:
-    """Translate live `AgentHarness` events onto `QuestionMemory` for API/A2A/MCP parity."""
+    """Translate live `AgentHarness` events onto `InteractionChannel` and `TurnResult`."""
 
     def __init__(
         self,
         harness: AgentHarness,
-        memory: QuestionMemory,
+        request: TurnRequest | None = None,
+        channel: InteractionChannel | None = None,
         *,
         flow_id: str = "harness",
     ) -> None:
         self.harness = harness
-        self.memory = memory
+        self.request = request or TurnRequest(
+            question="", session_id=harness.conversation_id
+        )
+        self.channel = channel or InteractionChannel()
         self.flow_id = flow_id
+        self.result = TurnResult(
+            question_id=self.request.question_id,
+            question=self.request.question,
+        )
         self._tool_starts: dict[str, tuple[str, float]] = {}
         self._llm_starts: dict[str, float] = {}
         self._tool_emitted_step: set[str] = set()
@@ -56,30 +71,86 @@ class HarnessEventBridge:
         self.rich_answer: dict[str, Any] | None = None
         self.usage_summary: dict[str, Any] | None = None
 
+    async def _add_step(
+        self,
+        *,
+        step_module: str,
+        step_title: str,
+        step_agent_path: str,
+        timeit: float,
+        input_nuclia_tokens: float | None = None,
+        output_nuclia_tokens: float | None = None,
+        step_value: str | None = None,
+        step_reason: str | None = None,
+        error: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        external_usage: list[ExternalUsage] | None = None,
+    ) -> None:
+        new_step = Step(
+            original_question_uuid=self.request.question_id,
+            actual_question_uuid=self.request.question_id,
+            module=step_module,
+            title=step_title,
+            agent_path=step_agent_path,
+            value=step_value,
+            reason=step_reason,
+            timeit=timeit,
+            input_nuclia_tokens=input_nuclia_tokens,
+            output_nuclia_tokens=output_nuclia_tokens,
+            error=error,
+            metadata=metadata,
+            external_usage=external_usage,
+        )
+        self.result.steps.append(new_step)
+        await self.channel.send_answer(AragAnswer(step=new_step))
+
+    async def _save_context(self, context: Context) -> None:
+        self.result.contexts.append(context)
+        if context.image_urls:
+            existing_urls = {
+                url.split("?eph-token")[0] for url in self.result.final_answer_urls
+            }
+            new_urls = [
+                url
+                for url in context.image_urls
+                if url.split("?eph-token")[0] not in existing_urls
+            ]
+            self.result.final_answer_urls.extend(new_urls)
+        await self.channel.send_answer(AragAnswer(context=context))
+
+    def _add_future_questions(self, questions: list[Any]) -> None:
+        for item in questions:
+            if (
+                isinstance(item, str)
+                and item
+                and item not in self.result.future_questions
+            ):
+                self.result.future_questions.append(item)
+
     async def handle_event(self, event: HarnessEvent) -> None:
         is_root = event.agent_id == self.harness.agent_id
         event_type = event.type
 
         if event_type == HarnessEventType.TEXT_DELTA and is_root:
-            await self.memory.emit_streaming_chunk(
+            await self.channel.emit_streaming_chunk(
                 StreamingChunk(text=str(event.payload.get("text", "")))
             )
             return
 
         if event_type == HarnessEventType.REASONING_DELTA and is_root:
-            await self.memory.emit_streaming_chunk(
+            await self.channel.emit_streaming_chunk(
                 StreamingChunk(text=str(event.payload.get("text", ""))),
                 reasoning=True,
             )
             return
 
         if event_type == HarnessEventType.FEEDBACK_REQUESTED and is_root:
-            response = await self.memory.send_feedback(
+            response = await self.channel.send_feedback(
                 Feedback(
                     request_id=str(event.payload["request_id"]),
                     question=str(event.payload["question"]),
                     module=str(event.payload.get("module", "harness")),
-                    agent_id=self.memory.get_agent_id(),
+                    agent_id=self.request.agent_id,
                     data=event.payload.get("data", {}),
                     timeout_ms=int(event.payload.get("timeout_ms", 60_000)),
                     response_schema=event.payload.get("response_schema", {}),
@@ -96,7 +167,7 @@ class HarnessEventBridge:
         if event_type == HarnessEventType.OAUTH_REQUESTED and is_root:
             oauth_url = event.payload.get("oauth_url")
             if isinstance(oauth_url, str) and oauth_url:
-                await self.memory.send_oauth(OAuthAuthenticateURL(oauth_url=oauth_url))
+                await self.channel.send_oauth(OAuthAuthenticateURL(oauth_url=oauth_url))
             return
 
         if event_type == HarnessEventType.LLM_STARTED:
@@ -110,7 +181,7 @@ class HarnessEventBridge:
             started_at = self._llm_starts.pop(llm_call_id, None)
             elapsed = time.monotonic() - started_at if started_at is not None else 0.0
             model_name = str(event.payload.get("model") or self.harness.model)
-            await self.memory.add_step(
+            await self._add_step(
                 step_module="harness_llm",
                 step_title=(
                     f"LLM: {model_name}"
@@ -170,7 +241,7 @@ class HarnessEventBridge:
         if event_type == HarnessEventType.SKILLS_LOADED and is_root:
             names = event.payload.get("names", [])
             if isinstance(names, list) and names:
-                await self.memory.add_step(
+                await self._add_step(
                     step_module="harness",
                     step_title="Skills loaded",
                     step_agent_path="/harness/skills",
@@ -182,7 +253,7 @@ class HarnessEventBridge:
         if event_type == HarnessEventType.PROCEDURAL_GUIDANCE and is_root:
             status = str(event.payload.get("status", "completed"))
             active_node = event.payload.get("active_node")
-            await self.memory.add_step(
+            await self._add_step(
                 step_module="procedural",
                 step_title=f"Procedural guidance ({active_node or 'full'})",
                 step_agent_path="/harness/procedural",
@@ -209,7 +280,10 @@ class HarnessEventBridge:
             else:
                 for active_call_id in self._tool_starts:
                     self._tool_emitted_step.add(active_call_id)
-            await self.memory.add_step(
+            raw_related = event.payload.get("related_questions")
+            if isinstance(raw_related, list):
+                self._add_future_questions(raw_related)
+            await self._add_step(
                 step_module=str(event.payload.get("module", "workflow")),
                 step_title=str(event.payload.get("title", "Workflow step")),
                 step_agent_path=str(
@@ -249,28 +323,22 @@ class HarnessEventBridge:
 
         if event_type == HarnessEventType.TURN_COMPLETED and is_root:
             self.final_text = str(event.payload.get("text", ""))
-            self.memory.is_answered = bool(
+            self.result.is_answered = bool(
                 event.payload.get("is_answered", bool(self.final_text))
             )
             raw_usage = event.payload.get("usage")
             if isinstance(raw_usage, dict):
                 self.usage_summary = raw_usage
-                self.memory.usage = raw_usage
+                self.result.usage = raw_usage
             raw_citations = event.payload.get("citations")
             if isinstance(raw_citations, dict):
                 self.final_citations = AnswerCitations.model_validate(raw_citations)
             raw_contexts = event.payload.get("contexts")
             if isinstance(raw_contexts, list):
-                await self._extract_contexts({"contexts": raw_contexts}, "workflow")
+                await self._extract_contexts({"contexts": raw_contexts})
             raw_related = event.payload.get("related_questions")
             if isinstance(raw_related, list):
-                self.memory.add_future_questions(
-                    [
-                        str(item)
-                        for item in raw_related
-                        if isinstance(item, str) and item
-                    ]
-                )
+                self._add_future_questions(raw_related)
             raw_visualizations = event.payload.get("visualizations")
             if isinstance(raw_visualizations, list):
                 self.final_visualizations = [
@@ -284,10 +352,10 @@ class HarnessEventBridge:
             ):
                 self.rich_answer = raw_meta["rich_answer"]
 
-    async def finalize(self) -> None:
+    async def finalize(self) -> TurnResult:
         self.usage_summary = self.harness.usage.to_dict()
-        self.memory.usage = self.usage_summary
-        await self.memory.emit_streaming_chunk(StreamingChunk(text="", last=True))
+        self.result.usage = self.usage_summary
+        await self.channel.emit_streaming_chunk(StreamingChunk(text="", last=True))
         primary_vis = (
             self.final_visualizations[0] if self.final_visualizations else None
         )
@@ -305,17 +373,24 @@ class HarnessEventBridge:
                 if isinstance(v, dict)
             }
             rich_kwargs["image_urls"] = list(self.rich_answer.get("image_urls") or [])
-        await self.memory.add_answer(
-            self.final_text,
-            "harness",
-            "/harness",
+
+        answer_obj = Answer(
+            answer=self.final_text,
+            module="harness",
+            agent_path="/harness",
+            original_question_uuid=self.request.question_id,
+            actual_question_uuid=self.request.question_id,
             citations=self.final_citations,
-            visualization=primary_vis,
+            data_visualizations=[primary_vis] if primary_vis else None,
             **rich_kwargs,
         )
-        if len(self.final_visualizations) > 1:
-            self.memory.data_visualizations.extend(self.final_visualizations[1:])
-        await self.memory.add_final_answer()
+        await self.channel.send_answer(AragAnswer(possible_answer=answer_obj))
+
+        self.result.final_answer = self.final_text
+        self.result.final_answer_citations = self.final_citations
+        self.result.data_visualizations = list(self.final_visualizations)
+        self.result.last_audit_episode_id = self.harness.last_audit_episode_id
+        return self.result
 
     async def _record_tool_completed(self, event: HarnessEvent) -> None:
         call_id = str(event.payload.get("call_id", ""))
@@ -327,15 +402,14 @@ class HarnessEventBridge:
             else float(event.payload.get("duration_ms", 0.0)) / 1000.0
         )
         raw_result = event.payload.get("result")
-        await self._extract_contexts(raw_result, tool_name)
+        await self._extract_contexts(raw_result)
         emitted_custom = call_id in self._tool_emitted_step
         self._tool_emitted_step.discard(call_id)
-        # A configured script uses the same tool internally, but its wrapper is not a step.
         if event.payload.get("direct_code_run") is True or emitted_custom:
             return
 
         preview = _summarize_result(raw_result)
-        await self.memory.add_step(
+        await self._add_step(
             step_module="harness_tool",
             step_title=f"Tool: {tool_name}",
             step_agent_path=f"/harness/tool/{tool_name}",
@@ -369,7 +443,7 @@ class HarnessEventBridge:
             if isinstance(error_payload, dict)
             else str(error_payload)
         )
-        await self.memory.add_step(
+        await self._add_step(
             step_module="harness_tool",
             step_title=f"Tool failed: {tool_name}",
             step_agent_path=f"/harness/tool/{tool_name}",
@@ -389,7 +463,7 @@ class HarnessEventBridge:
             external_usage=_parse_external_usage(event.payload.get("external_usage")),
         )
 
-    async def _extract_contexts(self, raw_result: Any, tool_name: str) -> None:
+    async def _extract_contexts(self, raw_result: Any) -> None:
         candidates: list[dict[str, Any]] = []
         if isinstance(raw_result, dict):
             unwrapped = raw_result.get("value", raw_result)
@@ -407,7 +481,7 @@ class HarnessEventBridge:
                     item for item in unwrapped if _is_context_candidate(item)
                 )
 
-        existing_ids = {item.id for item in self.memory.contexts}
+        existing_ids = {item.id for item in self.result.contexts}
         for candidate in candidates:
             try:
                 ctx = Context.model_validate(candidate)
@@ -416,13 +490,7 @@ class HarnessEventBridge:
             if ctx.id in existing_ids:
                 continue
             existing_ids.add(ctx.id)
-            await self.memory.save_context(
-                flow_id=self.flow_id,
-                context=ctx,
-                agent_id=tool_name,
-            )
-            if ctx.image_urls:
-                await self.memory.save_image_urls(list(ctx.image_urls))
+            await self._save_context(ctx)
 
 
 _CONTEXT_PAYLOAD_KEYS = frozenset(

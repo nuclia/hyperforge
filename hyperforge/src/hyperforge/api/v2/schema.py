@@ -1,10 +1,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Header
-from starlette.requests import Request
 
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import StashRoles
+from hyperforge.api.request import Request
 from hyperforge.configure import (
     get_driver_agent_schemas,
     get_registered_skills,

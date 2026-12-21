@@ -174,12 +174,11 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                             )
             citations = list(getattr(response, "citations", None) or [])
             raw_related = getattr(response, "related_questions", None)
-            if cfg.related_questions and isinstance(raw_related, list):
-                mem = call_context.harness.execution_context.get("memory")
-                if mem is not None and hasattr(mem, "add_future_questions"):
-                    mem.add_future_questions(
-                        [str(q) for q in raw_related if isinstance(q, str) and q]
-                    )
+            related_questions = (
+                [str(q) for q in raw_related if isinstance(q, str) and q]
+                if cfg.related_questions and isinstance(raw_related, list)
+                else []
+            )
             if text is not None:
                 ctx.chunks.append(
                     Chunk(
@@ -191,17 +190,20 @@ class PerplexityToolkit(BaseToolkit[PerplexityToolkitConfig]):
                 )
             ctx.summary = text or ""
             title_prefix = f"{cfg.title}: " if cfg.title else ""
+            step_payload: dict[str, Any] = {
+                "module": "perplexity",
+                "title": f"{title_prefix}Search results",
+                "agent_path": f"/context/{cfg.id or 'perplexity'}",
+                "reason": "",
+                "value": ctx.summary,
+                "timeit": time.monotonic() - t0,
+                "external_usage": [ext_usage.model_dump(mode="json")],
+            }
+            if related_questions:
+                step_payload["related_questions"] = related_questions
             await call_context.harness.emit(
                 HarnessEventType.WORKFLOW_STEP,
-                {
-                    "module": "perplexity",
-                    "title": f"{title_prefix}Search results",
-                    "agent_path": f"/context/{cfg.id or 'perplexity'}",
-                    "reason": "",
-                    "value": ctx.summary,
-                    "timeit": time.monotonic() - t0,
-                    "external_usage": [ext_usage.model_dump(mode="json")],
-                },
+                step_payload,
             )
             return RetrievalOutput(contexts=[ctx.model_dump(mode="json")])
 

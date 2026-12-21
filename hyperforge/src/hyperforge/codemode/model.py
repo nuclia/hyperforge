@@ -8,8 +8,7 @@ from nuclia_models.predict.remi import AnswerRelevance, RemiResponse
 from pydantic import BaseModel, Field
 
 from hyperforge.definition import FunctionDefinition
-from hyperforge.memory import Context
-from hyperforge.models import Chunk, Image, JSONObject
+from hyperforge.models import Chunk, Context, Image, JSONObject
 
 MAX_PROTOCOL_BYTES = 16 * 1024 * 1024
 MAX_PROTOCOL_DEPTH = 256

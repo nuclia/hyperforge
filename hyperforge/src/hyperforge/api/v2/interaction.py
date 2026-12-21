@@ -8,7 +8,6 @@ from fastapi import (
     APIRouter,
     Header,
     Query,
-    Request,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -19,6 +18,7 @@ from pydantic import ValidationError
 from hyperforge import logger
 from hyperforge.api.authentication import requires_one
 from hyperforge.api.models import AgentRole, InteractionRequest
+from hyperforge.api.request import HyperforgeApplication, Request
 from hyperforge.api.session import create_session_resource, resolve_session_id
 from hyperforge.api.utils import agent_has_nucliadb_memory
 from hyperforge.api.v2.utils import tracer
@@ -41,8 +41,7 @@ from hyperforge.pubsub import (
 )
 
 if TYPE_CHECKING:
-    from hyperforge.api.app import HTTPApplication
-    from hyperforge.standalone.app import StandaloneApplication
+    pass
 
 router = APIRouter()
 
@@ -172,7 +171,7 @@ class WebsocketReceiver:
 
 
 async def stream_response(
-    app: "HTTPApplication | StandaloneApplication",
+    app: HyperforgeApplication,
     websocket: Optional[WebsocketReceiver],
     account: str,
     agent_id: str,
@@ -180,7 +179,7 @@ async def stream_response(
     interaction: InteractionRequest,
 ) -> AsyncIterator[AragAnswer]:
     settings = app.settings
-    agent_manager: AgentManager = app.agent_manager
+    agent_manager = app.agent_manager
 
     try:
         await agent_manager.ensure_agent_exists(account, agent_id)

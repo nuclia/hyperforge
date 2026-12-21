@@ -11,15 +11,13 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig
+from hyperforge.harness import HarnessAgentConfig, InteractionChannel, TurnRequest
 from hyperforge.harness_sdk import ToolCallContext
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm_config import LLMConfig, llm_defaults
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import EphemeralSessionMemory, NoMemorySessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig, Rule, Rules
-from hyperforge.server.cache import NoCache
+from hyperforge.models import Rule, Rules
 from hyperforge.toolkits import SynthesisToolkitConfig
 from hyperforge.utils.http import PrivateUrlError, ResponseTooLargeError
 
@@ -149,19 +147,15 @@ async def test_http_static_get():
             external_nua_api_key=NUA_KEY,
             allow_private_network_endpoints=True,
         )
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
+        turn = TurnRequest(
+            question="According to the University of Nuclia study, what is the best way to wake up relaxed and what alarm do they mention?",
+            session_id="http-loop-session",
             agent_id="http-loop-agent",
-            config_id="default",
-            rules=config.rules,
+            rules=list(config.rules.rules),
         )
-        session.init("http-loop-session")
-        question_memory = session.start_question(
-            "According to the University of Nuclia study, what is the best way to wake up relaxed and what alarm do they mention?"
+        question_memory = await state.agent(
+            turn, state.manager, channel=InteractionChannel(emit_answer=callback)
         )
-        question_memory.set_callback_fn(callback)
-
-        await state.agent(question_memory, state.manager)
     finally:
         if state is not None:
             await state.manager.aclose()
@@ -226,15 +220,12 @@ async def test_http_post_code_mode_harness_workflow():
             external_nua_api_key=NUA_KEY,
             allow_private_network_endpoints=True,
         )
-        session = NoMemorySessionMemory(
-            MemoryConfig(), "http-code-agent", "default", cache=NoCache()
+        turn = TurnRequest(
+            question="When is the Solaris-9 cluster maintenance window and who coordinates it?",
+            session_id="http-code-session",
+            agent_id="http-code-agent",
         )
-        session.init("http-code-session")
-        question_memory = session.start_question(
-            "When is the Solaris-9 cluster maintenance window and who coordinates it?"
-        )
-
-        await state.agent(question_memory, state.manager)
+        question_memory = await state.agent(turn, state.manager)
     finally:
         if state is not None:
             await state.manager.aclose()

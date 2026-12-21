@@ -3,7 +3,7 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from functools import partial
-from typing import TYPE_CHECKING, Annotated, Any, Iterable, Sequence, TypeAlias
+from typing import Annotated, Any, Iterable, Sequence, TypeAlias
 
 import anyio
 from fastapi import APIRouter, Header, HTTPException
@@ -27,7 +27,6 @@ from mcp.types import (
 from nucliadb_sdk import NucliaDBAsync
 from pydantic import AnyUrl
 from starlette.datastructures import Headers
-from starlette.requests import Request
 from starlette.responses import Response
 
 from hyperforge.agent_configurations import (
@@ -46,10 +45,10 @@ from hyperforge.api.mcp_transport import (
     reserve_request,
 )
 from hyperforge.api.models import AgentRole, InteractionRequest
+from hyperforge.api.request import HyperforgeApplication, Request
 from hyperforge.api.settings import Settings as ApiSettings
 from hyperforge.api.v2.interaction import WebsocketReceiver, stream_response
 from hyperforge.api.v2.mcp_content import convert_arag_answer_to_content
-from hyperforge.db.agents import AgentManager
 from hyperforge.db.exceptions import NotFoundError
 from hyperforge.interaction import AnswerOperation, Provider
 from hyperforge.prompts import PromptConfig
@@ -57,11 +56,7 @@ from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.standalone.oauth import force_https_metadata, get_enabled_mcp_auth
 from hyperforge.standalone.settings import StandaloneSettings
 
-if TYPE_CHECKING:
-    from hyperforge.api.app import HTTPApplication
-    from hyperforge.standalone.app import StandaloneApplication
-
-    MCPApplication: TypeAlias = HTTPApplication | StandaloneApplication
+MCPApplication: TypeAlias = HyperforgeApplication
 
 router = APIRouter()
 
@@ -293,17 +288,17 @@ def _prepare_interaction_headers(
     return interaction_headers
 
 
-def _default_oauth_metadata(app: "HTTPApplication") -> tuple[list[str], list[str]]:
+def _default_oauth_metadata(app: HyperforgeApplication) -> tuple[list[str], list[str]]:
     if isinstance(app.settings, ApiSettings):
         return [app.settings.hydra_public_url], app.settings.hydra_scopes_supported
     return [], []
 
 
-def _get_mcp_auth_config(app: "HTTPApplication", agent_id: str):
+def _get_mcp_auth_config(app: HyperforgeApplication, agent_id: str):
     return get_enabled_mcp_auth(app._agents_cfg, agent_id)
 
 
-def _get_first_enabled_mcp_auth_config(app: "HTTPApplication"):
+def _get_first_enabled_mcp_auth_config(app: HyperforgeApplication):
     for agent_id in app._agents_cfg:
         auth_config = get_enabled_mcp_auth(app._agents_cfg, agent_id)
         if auth_config is not None:
@@ -319,7 +314,7 @@ async def _create_mcp_server(
     account, _, _, agent_id, session = key
     runtime_settings = app.mcp_settings
 
-    agent_manager: AgentManager = request.app.agent_manager
+    agent_manager = request.app.agent_manager
     exported_tool, agent_config, prompts = await asyncio.gather(
         get_mcp_tool(app, account, agent_id),
         agent_manager.get_agent_config_basic(account=account, agent_id=agent_id),
@@ -416,7 +411,7 @@ async def mcp_interaction_protected_resource_metadata_root(
     """
     Root protected resource metadata endpoint for MCP client compatibility.
     """
-    app: "HTTPApplication" = request.app
+    app = request.app
     auth_config = _get_first_enabled_mcp_auth_config(app)
     default_authorization_server, default_scopes_supported = _default_oauth_metadata(
         app
@@ -455,7 +450,7 @@ async def mcp_interaction_protected_resource_metadata(
     Protected resource metadata discovery endpoint for MCP server authorization.
     See https://datatracker.ietf.org/doc/html/rfc9728 for details on the OAuth-protected resource metadata format and discovery process.
     """
-    app: "HTTPApplication" = request.app
+    app = request.app
     if isinstance(app.mcp_settings, StandaloneSettings):
         await get_mcp_tool(app, "standalone", agent_id)
     mcp_url = request.url_for(
@@ -502,7 +497,7 @@ async def interaction_mcp_handler(
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
 ):
-    app: HTTPApplication = request.app
+    app = request.app
     await get_mcp_tool(app, x_stf_account, agent_id)
     if request.method in {"GET", "DELETE"} and not request.headers.get(
         "mcp-session-id"
@@ -584,6 +579,12 @@ async def local_mcp_response(
             key,
         )
 
+    pool = app.mcp_server_pool
+    if pool is None:
+        raise HTTPException(
+            status_code=503, detail="MCP server pool is not initialized"
+        )
+
     try:
         if store is not None and session_id is not None and rpc is not None:
             token = await store.start(key, session_id, rpc.id, ttl)
@@ -596,9 +597,7 @@ async def local_mcp_response(
 
             renewal = asyncio.create_task(renew_call())
             request.state.mcp_admission_renewal = renewal
-            acquisition = asyncio.create_task(
-                app.mcp_server_pool.acquire(key, create_server)
-            )
+            acquisition = asyncio.create_task(pool.acquire(key, create_server))
             done, _ = await asyncio.wait(
                 (renewal, acquisition), return_when=asyncio.FIRST_COMPLETED
             )
@@ -606,7 +605,7 @@ async def local_mcp_response(
                 await renewal
             lease = await acquisition
         else:
-            lease = await app.mcp_server_pool.acquire(key, create_server)
+            lease = await pool.acquire(key, create_server)
     except BaseException:
         if acquisition is not None:
             with anyio.CancelScope(shield=True):

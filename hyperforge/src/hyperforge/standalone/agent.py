@@ -17,7 +17,7 @@ from hyperforge.harness_sdk import (
     InMemoryHarnessStorage,
     ToolkitConfig,
 )
-from hyperforge.models import Rules
+from hyperforge.models import MemoryConfig, Rules
 from hyperforge.procedural import GuidanceRuntimeSettings, InMemoryProceduralGraphStore
 from hyperforge.prompts import PromptConfig
 from hyperforge.standalone.config import StandaloneAgentConfig
@@ -190,7 +190,7 @@ class StaticAgentManager:
         return HarnessAgentRecord(
             account=account,
             agent_id=agent_id,
-            memory=None,
+            memory=agent_config.memory.model_dump(),
             description=agent_config.description,
             title=agent_config.title or agent_id,
             instructions=agent_config.system_prompt,
@@ -239,3 +239,19 @@ class StaticAgentManager:
     async def get_rules(self, account: str, agent_id: str) -> Rules:
         agent_config = self._get_agent(agent_id)
         return agent_config.rules
+
+    async def get_memory(
+        self,
+        account: str,
+        agent_id: str,
+        internal_nucliadb_url: str | None = None,
+    ) -> MemoryConfig:
+        del account, internal_nucliadb_url
+        return self._get_agent(agent_id).memory
+
+    async def set_memory(
+        self, agent_id: str, account: str, memory: MemoryConfig
+    ) -> None:
+        del account
+        agent_config = self._get_agent(agent_id)
+        agent_config.memory = memory

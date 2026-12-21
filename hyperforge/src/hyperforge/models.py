@@ -37,6 +37,13 @@ class Reason:
     pass
 
 
+MemoryBackend = Literal["auto", "postgres", "nucliadb", "in_memory", "none"]
+
+
+class PostgresMemoryConfig(BaseModel):
+    dsn: Optional[str] = None
+
+
 class NucliaDBMemoryConfig(BaseModel):
     key: Optional[str] = None
     url: str
@@ -45,6 +52,8 @@ class NucliaDBMemoryConfig(BaseModel):
 
 
 class MemoryConfig(BaseModel):
+    backend: MemoryBackend = "auto"
+    postgres: Optional[PostgresMemoryConfig] = None
     nucliadb: Optional[NucliaDBMemoryConfig] = None
 
 

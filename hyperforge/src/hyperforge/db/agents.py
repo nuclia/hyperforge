@@ -1011,7 +1011,26 @@ class AgentManager:
             )
         return prompts
 
+    async def get_memory(
+        self,
+        account: str,
+        agent_id: str,
+        internal_nucliadb_url: str | None = None,
+    ) -> MemoryConfig:
+        agent_row = await self._get_agent_row(account, agent_id)
+        raw_mem = _decode_json_col(agent_row["memory"], None)
+        if raw_mem is not None:
+            return MemoryConfig.model_validate(raw_mem)
+        if internal_nucliadb_url is not None:
+            return MemoryConfig(
+                nucliadb=NucliaDBMemoryConfig(
+                    url=internal_nucliadb_url, kbid=agent_id, internal=True
+                )
+            )
+        return MemoryConfig()
+
     async def set_memory(self, agent_id: str, account: str, memory: MemoryConfig):
+        await self.ensure_agent_exists(account, agent_id)
         statement = (
             harness_agents.update()
             .values(memory=memory.model_dump())

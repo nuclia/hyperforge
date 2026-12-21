@@ -16,7 +16,7 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi import FastAPI, UploadFile
+from fastapi import UploadFile
 from httpx import ASGITransport, AsyncClient
 from RestrictedPython import compile_restricted
 from sqlalchemy import create_engine, text
@@ -26,6 +26,7 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 import hyperforge
 from hyperforge.api.authentication import User
 from hyperforge.api.models import StashRoles
+from hyperforge.api.request import HyperforgeApplication
 from hyperforge.api.v2.router import router as v2_router
 from hyperforge.configure import GLOBAL_REGISTRY, load_entry_point_plugins
 from hyperforge.db.agents import AgentManager
@@ -936,8 +937,8 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     )
 
     # Mount FastAPI v2 router against our SQLite-backed AgentManager
-    app = FastAPI()
-    app.agent_manager = manager  # type: ignore[attr-defined]
+    app = HyperforgeApplication()
+    app.agent_manager = manager
     app.include_router(v2_router)
     app.add_middleware(AuthenticationMiddleware, backend=_TestAuthBackend())
     headers = {
@@ -1064,18 +1065,27 @@ async def test_agent_manager_api_crud_storage_and_export_import():
     await storage.create_conversation(conv)
     loaded_conv = await storage.get_conversation("conv-1")
     assert loaded_conv is not None and loaded_conv.title == "Test Chat"
-    ev = HarnessEvent(
-        id="ev-1",
-        conversation_id="conv-1",
-        turn_id="t1",
-        agent_id="h1",
-        type=HarnessEventType.TURN_COMPLETED,
-        payload={"text": "Hello from storage"},
-    )
-    await storage.append_event(ev)
+    for idx in range(1, 4):
+        await storage.append_event(
+            HarnessEvent(
+                id=f"ev-{idx}",
+                conversation_id="conv-1",
+                turn_id="t1",
+                agent_id="h1",
+                type=HarnessEventType.TURN_COMPLETED,
+                payload={"text": f"Event {idx}"},
+            )
+        )
     loaded_events = [item async for item in storage.iter_events("conv-1")]
-    assert len(loaded_events) == 1
-    assert loaded_events[0].id == "ev-1"
+    assert [item.id for item in loaded_events] == ["ev-1", "ev-2", "ev-3"]
+    page_1 = await storage.list_events("conv-1", limit=2)
+    assert [item.id for item in page_1.items] == ["ev-1", "ev-2"]
+    assert page_1.has_more is True
+    assert page_1.next_pointer == "ev-2"
+    page_2 = await storage.list_events("conv-1", limit=2, pointer=page_1.next_pointer)
+    assert [item.id for item in page_2.items] == ["ev-3"]
+    assert page_2.has_more is False
+    assert page_2.next_pointer is None
     memory = PostgresHarnessMemory(db, account="acc", agent_id="agent-1")  # type: ignore[arg-type]
     await memory.remember(
         HarnessMemory(id="m1", scope="/agent", text="User likes Python")

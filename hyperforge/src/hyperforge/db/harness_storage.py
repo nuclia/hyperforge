@@ -12,6 +12,7 @@ from hyperforge.database import metadata
 from hyperforge.harness_sdk.models import (
     HarnessConversation,
     HarnessEvent,
+    HarnessEventPage,
     HarnessEventType,
     HarnessMemory,
 )
@@ -213,16 +214,35 @@ class PostgresHarnessStorage:
         )
         await self.database.execute(update_stmt)
 
-    async def iter_events(self, conversation_id: str) -> AsyncIterator[HarnessEvent]:
-        statement = (
-            harness_events.select()
-            .where(
-                harness_events.c.account == self.account,
-                harness_events.c.agent_id == self.agent_id,
-                harness_events.c.conversation_id == conversation_id,
-            )
-            .order_by(harness_events.c.seq.asc())
+    async def iter_events(
+        self,
+        conversation_id: str,
+        *,
+        pointer: str | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[HarnessEvent]:
+        if limit is not None and limit <= 0:
+            return
+        statement = harness_events.select().where(
+            harness_events.c.account == self.account,
+            harness_events.c.agent_id == self.agent_id,
+            harness_events.c.conversation_id == conversation_id,
         )
+        if pointer:
+            anchor_seq = (
+                sa.select(harness_events.c.seq)
+                .where(
+                    harness_events.c.account == self.account,
+                    harness_events.c.agent_id == self.agent_id,
+                    harness_events.c.conversation_id == conversation_id,
+                    harness_events.c.id == pointer,
+                )
+                .scalar_subquery()
+            )
+            statement = statement.where(harness_events.c.seq > anchor_seq)
+        statement = statement.order_by(harness_events.c.seq.asc())
+        if limit is not None:
+            statement = statement.limit(limit)
         rows = await self.database.fetch_all(statement)
         for row in rows:
             yield HarnessEvent(
@@ -239,6 +259,29 @@ class PostgresHarnessStorage:
                 created_datetime=row["created_datetime"],
                 payload=_decode_json_column(row["payload"], {}),
             )
+
+    async def list_events(
+        self,
+        conversation_id: str,
+        *,
+        limit: int = 100,
+        pointer: str | None = None,
+    ) -> HarnessEventPage:
+        page_size = max(1, limit)
+        fetched = [
+            ev
+            async for ev in self.iter_events(
+                conversation_id, pointer=pointer, limit=page_size + 1
+            )
+        ]
+        has_more = len(fetched) > page_size
+        items = fetched[:page_size]
+        next_pointer = items[-1].id if has_more and items else None
+        return HarnessEventPage(
+            items=items,
+            next_pointer=next_pointer,
+            has_more=has_more,
+        )
 
 
 class PostgresHarnessMemory:

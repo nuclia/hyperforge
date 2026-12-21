@@ -18,13 +18,13 @@ from httpx import Auth, Timeout
 from hyperforge import logger
 from hyperforge.configure import driver
 from hyperforge.driver import Driver
+from hyperforge.harness import InteractionChannel, TurnRequest
 from hyperforge.interaction import (
     Feedback,
     OAuthAuthenticateURL,
     OAuthFeedbackReturnSchema,
     Provider,
 )
-from hyperforge.memory import QuestionMemory
 from hyperforge.utils.http import SafeTransport
 from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
@@ -95,14 +95,14 @@ class MCPOAuthRoutingParams(BaseModel):
     sdk_state: str = ""
 
     @classmethod
-    def from_memory(cls, memory: QuestionMemory) -> "MCPOAuthRoutingParams":
+    def from_turn(cls, turn: TurnRequest) -> "MCPOAuthRoutingParams":
         return cls(
-            account_id=memory.get_account_id(),
-            agent_id=memory.get_agent_id(),
-            config_id=memory.get_config_id(),
-            session_id=memory.get_session_id(),
-            question_id=memory.original_question_uuid,
-            oauth_uuid=memory.original_question_uuid,
+            account_id=turn.account_id,
+            agent_id=turn.agent_id,
+            config_id=turn.config_id,
+            session_id=turn.session_id,
+            question_id=turn.question_id,
+            oauth_uuid=turn.question_id,
         )
 
 
@@ -511,7 +511,8 @@ class FeedbackTokenStorage(TokenStorage):
 
     def __init__(
         self,
-        memory: QuestionMemory,
+        turn: TurnRequest,
+        channel: InteractionChannel,
         agent_id: str,
         uri: str,
         client_id: Optional[str],
@@ -521,7 +522,8 @@ class FeedbackTokenStorage(TokenStorage):
         response_types: list[str],
         scope: Optional[str],
     ) -> None:
-        self._memory = memory
+        self._turn = turn
+        self._channel = channel
         self._agent_id = agent_id
         self._uri = uri
         self._client_info: OAuthClientInformationFull | None = None
@@ -548,10 +550,10 @@ class FeedbackTokenStorage(TokenStorage):
             "mcp_oauth get_tokens: asking client for cached credentials; uri=%s agent=%s session=%s",
             self._uri,
             self._agent_id,
-            self._memory.get_session_id(),
+            self._turn.session_id,
         )
         feedback = Feedback(
-            request_id=self._memory.get_session_id(),
+            request_id=self._turn.session_id,
             question="Get credentials",
             data=None,
             get_credentials={self._uri: Provider.MCP_OAUTH},
@@ -564,7 +566,7 @@ class FeedbackTokenStorage(TokenStorage):
         )
         try:
             answer = await asyncio.wait_for(
-                self._memory.send_feedback(feedback), timeout=61.0
+                self._channel.send_feedback(feedback), timeout=61.0
             )
         except (asyncio.TimeoutError, asyncio.CancelledError, Exception) as exc:
             logger.info(
@@ -608,10 +610,10 @@ class FeedbackTokenStorage(TokenStorage):
             "mcp_oauth set_tokens: sending new token to WS client; uri=%s agent=%s session=%s",
             self._uri,
             self._agent_id,
-            self._memory.get_session_id(),
+            self._turn.session_id,
         )
         feedback = Feedback(
-            request_id=self._memory.get_session_id(),
+            request_id=self._turn.session_id,
             question="Send credentials",
             data=None,
             credentials={
@@ -629,7 +631,7 @@ class FeedbackTokenStorage(TokenStorage):
             timeout_ms=60_000,
         )
         try:
-            await asyncio.wait_for(self._memory.send_feedback(feedback), timeout=61.0)
+            await asyncio.wait_for(self._channel.send_feedback(feedback), timeout=61.0)
             logger.info(
                 "mcp_oauth set_tokens: token delivered to WS client; uri=%s agent=%s",
                 self._uri,
@@ -649,40 +651,42 @@ class FeedbackTokenStorage(TokenStorage):
         self._client_info = client_info
 
 
-async def handle_redirect(memory: QuestionMemory, auth_url: str) -> None:
-    """Send the OAuth authorization URL to the user.
-
-    The routing context is already embedded in the ``state`` parameter of
-    ``auth_url`` as a Fernet-encrypted token - no in-process registration
-    is needed here.
-    """
+async def handle_redirect(
+    turn: TurnRequest, channel: InteractionChannel, auth_url: str
+) -> None:
+    """Send the OAuth authorization URL to the user."""
     logger.info(
         "mcp_oauth handle_redirect: sending OAuth URL to user; agent=%s session=%s",
-        memory.get_agent_id(),
-        memory.get_session_id(),
+        turn.agent_id,
+        turn.session_id,
     )
-    await memory.send_oauth(oauth=OAuthAuthenticateURL(oauth_url=auth_url))
+    await channel.send_oauth(oauth=OAuthAuthenticateURL(oauth_url=auth_url))
     logger.info(
         "mcp_oauth handle_redirect: OAuth URL delivered, waiting for user to authenticate; agent=%s session=%s",
-        memory.get_agent_id(),
-        memory.get_session_id(),
+        turn.agent_id,
+        turn.session_id,
     )
 
 
 async def handle_callback(
-    memory: QuestionMemory, module: str, agent_id: str, oauth_uuid: str
+    turn: TurnRequest,
+    channel: InteractionChannel,
+    module: str,
+    agent_id: str,
+    oauth_uuid: str,
 ) -> tuple[str, str | None]:
-    has_fn = getattr(memory, "oauth_callback_fn", None) is not None
+    del module
+    has_fn = getattr(channel, "recv_oauth_callback", None) is not None
     logger.info(
         "mcp_oauth handle_callback: waiting for OAuth callback; agent=%s session=%s question_id=%s oauth_uuid=%s has_oauth_fn=%s",
         agent_id,
-        memory.get_session_id(),
-        memory.original_question_uuid,
+        turn.session_id,
+        turn.question_id,
         oauth_uuid,
         has_fn,
     )
-    callback_payload = await memory.recv_oauth_callback(
-        question_id=memory.original_question_uuid,
+    callback_payload = await channel.wait_oauth_callback(
+        question_id=turn.question_id,
         oauth_uuid=oauth_uuid,
     )
     if callback_payload:
@@ -715,14 +719,14 @@ async def handle_callback(
         logger.info(
             "mcp_oauth handle_callback: authorization code received ok; agent=%s session=%s",
             agent_id,
-            memory.get_session_id(),
+            turn.session_id,
         )
         return params["code"][0], params.get("state", [None])[0]
     else:
         logger.error(
             "mcp_oauth handle_callback: no callback payload received (timeout?); agent=%s session=%s",
             agent_id,
-            memory.get_session_id(),
+            turn.session_id,
         )
         raise ValueError("No OAuth callback payload received")
 
@@ -751,12 +755,14 @@ class MCPHTTPDriver(Driver):
 
     def client(
         self,
-        memory: QuestionMemory,
+        turn: TurnRequest,
+        channel: InteractionChannel,
         module: str,
         agent_id: str,
         request_id,
         headers: Optional[dict[str, str]] = None,
     ):
+        del request_id
         # Returns the HTTP client context manager
         new_headers = {}
         new_headers.update(self.config.headers)
@@ -764,9 +770,10 @@ class MCPHTTPDriver(Driver):
             new_headers.update(headers)
 
         if self.config.auth_server_url is not None:
-            routing = MCPOAuthRoutingParams.from_memory(memory)
+            routing = MCPOAuthRoutingParams.from_turn(turn)
             storage = FeedbackTokenStorage(
-                memory=memory,
+                turn=turn,
+                channel=channel,
                 agent_id=agent_id,
                 uri=self.config.uri,
                 client_id=self.config.client_id,
@@ -795,10 +802,11 @@ class MCPHTTPDriver(Driver):
                     f"{routing.config_id}.{routing.session_id}."
                     f"{routing.question_id}.{self.config.uri}"
                 ),
-                redirect_handler=partial(handle_redirect, memory),
+                redirect_handler=partial(handle_redirect, turn, channel),
                 callback_handler_for_oauth_uuid=partial(
                     handle_callback,
-                    memory,
+                    turn,
+                    channel,
                     module,
                     agent_id,
                 ),

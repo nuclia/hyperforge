@@ -380,12 +380,45 @@ export interface HarnessEvent {
   payload: Record<string, unknown>
 }
 
+export interface HarnessEventPage {
+  items: HarnessEvent[]
+  next_pointer?: string | null
+  has_more: boolean
+}
+
 export interface HarnessMemory {
   id: string
   scope: string
   text: string
   metadata: Record<string, unknown>
   created_datetime: string
+}
+
+export type MemoryBackendChoice = 'auto' | 'postgres' | 'nucliadb' | 'in_memory' | 'none'
+export type ActiveMemoryBackend = 'postgres' | 'nucliadb' | 'in_memory' | 'none'
+
+export interface MemoryBackendStatus {
+  backend: MemoryBackendChoice
+  active_backend: ActiveMemoryBackend
+  postgres_available: boolean
+  postgres?: { has_custom_dsn: boolean } | null
+  nucliadb?: {
+    url: string
+    kbid: string
+    internal: boolean
+    has_key: boolean
+  } | null
+}
+
+export interface MemoryConfigPayload {
+  backend: MemoryBackendChoice
+  postgres?: { dsn?: string | null } | null
+  nucliadb?: {
+    url: string
+    kbid: string
+    internal?: boolean
+    key?: string | null
+  } | null
 }
 
 export interface RuntimeInteractionSnapshot {
@@ -402,9 +435,23 @@ export interface RuntimeInteractionSnapshot {
   future_questions: string[]
 }
 
+export interface RuntimeSessionSummary {
+  session_id: string
+  agent_id: string
+  title: string
+  category: string
+  tags: string[]
+  metadata: Record<string, unknown>
+  created_datetime: string
+  updated_datetime: string
+}
+
 export interface RuntimeSessionSnapshot {
   session_id: string
   agent_id: string
+  title?: string
+  created_datetime?: string | null
+  updated_datetime?: string | null
   user_info: Record<string, string>
   rules: Array<Rule | string>
   qa_history: Array<{ question: string; answer: string }>

@@ -15,7 +15,6 @@ import pytest
 import sqlalchemy as sa
 import uvicorn
 from cryptography.fernet import Fernet
-from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -418,13 +417,15 @@ async def v2_test_env(monkeypatch):
         rules=Rules(rules=[]),
     )
 
-    app = FastAPI()
-    app.settings = ApiSettings(running_environment="test")  # type: ignore[attr-defined]
-    app.agent_manager = manager  # type: ignore[attr-defined]
-    app.arag_writer = AsyncMock()  # type: ignore[attr-defined]
-    app.arag_reader = AsyncMock()  # type: ignore[attr-defined]
-    app.broker = LocalBroker(keepalive_ms=5000)  # type: ignore[attr-defined]
-    app._agents_cfg = {}  # type: ignore[attr-defined]
+    from hyperforge.api.request import HyperforgeApplication
+
+    app = HyperforgeApplication()
+    app.settings = ApiSettings(running_environment="test")
+    app.agent_manager = manager
+    app.arag_writer = AsyncMock()
+    app.arag_reader = AsyncMock()
+    app.broker = LocalBroker(keepalive_ms=5000)
+    app._agents_cfg = {}
     app.include_router(v2.router)
     app.add_middleware(AuthenticationMiddleware, backend=_AllRolesAuthBackend())
 
@@ -1088,29 +1089,72 @@ async def test_v2_code_validation_harness_memories_and_studio_telemetry(v2_test_
             assert run_resp.status_code == 200
             _ = [line async for line in run_resp.aiter_lines() if line.strip()]
 
-        # Inspect runtime session memory
+        # Inspect runtime session list (lightweight) and nested session detail
         rt_resp = await sclient.get("/api/v2/agent/studio-agent/runtime/sessions")
         assert rt_resp.status_code == 200
         rt_sessions = rt_resp.json()
         assert len(rt_sessions) == 1
         assert rt_sessions[0]["session_id"] == "sess-studio-1"
-        assert rt_sessions[0]["interactions"][0]["final_answer"] == "42 from studio"
+        assert "interactions" not in rt_sessions[0]
+
+        rt_detail_resp = await sclient.get(
+            "/api/v2/agent/studio-agent/runtime/sessions/sess-studio-1"
+        )
+        assert rt_detail_resp.status_code == 200
+        rt_detail = rt_detail_resp.json()
+        assert rt_detail["session_id"] == "sess-studio-1"
+        assert rt_detail["interactions"][0]["final_answer"] == "42 from studio"
         assert (
-            rt_sessions[0]["interactions"][0]["contexts"][0]["chunks"][0]["text"]
+            rt_detail["interactions"][0]["contexts"][0]["chunks"][0]["text"]
             == "Studio trace context chunk"
         )
 
-        # Inspect persisted Harness conversation & events
+        # Inspect persisted Harness conversation, nested conversation detail/turns, & events
         convs = (
             await sclient.get("/api/v2/agent/studio-agent/harness/conversations")
         ).json()
         assert [c["id"] for c in convs] == ["sess-studio-1"]
-        events = (
+        conv_detail = (
+            await sclient.get(
+                "/api/v2/agent/studio-agent/harness/conversations/sess-studio-1"
+            )
+        ).json()
+        assert conv_detail["id"] == "sess-studio-1"
+        conv_turns = (
+            await sclient.get(
+                "/api/v2/agent/studio-agent/harness/conversations/sess-studio-1/turns"
+            )
+        ).json()
+        assert conv_turns["qa_history"] == [
+            {"question": "Test trace", "answer": "42 from studio"}
+        ]
+        events_full = (
             await sclient.get(
                 "/api/v2/agent/studio-agent/harness/conversations/sess-studio-1/events"
             )
         ).json()
-        assert any(ev["type"] == "turn.completed" for ev in events)
+        assert events_full["has_more"] is False
+        assert events_full["next_pointer"] is None
+        assert any(ev["type"] == "turn.completed" for ev in events_full["items"])
+
+        # Paginate with limit=2 and pointer cursor until exhausted
+        collected_ids: list[str] = []
+        pointer: str | None = None
+        while True:
+            qs = "?limit=2" + (f"&pointer={pointer}" if pointer else "")
+            page = (
+                await sclient.get(
+                    f"/api/v2/agent/studio-agent/harness/conversations/sess-studio-1/events{qs}"
+                )
+            ).json()
+            assert len(page["items"]) <= 2
+            collected_ids.extend(ev["id"] for ev in page["items"])
+            if not page["has_more"]:
+                assert page["next_pointer"] is None
+                break
+            assert page["next_pointer"] == page["items"][-1]["id"]
+            pointer = page["next_pointer"]
+        assert collected_ids == [ev["id"] for ev in events_full["items"]]
 
         # Inspect recorded audit episode
         episodes = (

@@ -12,13 +12,14 @@ from websockets.exceptions import ConnectionClosed
 import hyperforge.engine
 from hyperforge.api.app import HTTPApplication
 from hyperforge.api.models import InteractionOperation, InteractionRequest
+from hyperforge.harness import InteractionChannel, TurnRequest, TurnResult
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
     Feedback,
 )
 from hyperforge.manager import Manager
-from hyperforge.memory import QuestionMemory
+from hyperforge.models import Answer, Step
 from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.server.session import SessionManager
 
@@ -32,27 +33,51 @@ pytestmark = [
 def mock_agent():
     class _MockRunner:
         async def __call__(
-            self, memory: QuestionMemory, manager: Optional[Manager]
-        ) -> None:
-            question = memory.original_question
+            self,
+            request: TurnRequest,
+            manager: Optional[Manager],
+            channel: Optional[InteractionChannel] = None,
+        ) -> TurnResult:
+            del manager
+            question = request.question
             if question and question.startswith("Answer:"):
                 response = question.split("Answer:")[1].strip()
             else:
                 response = "forlayos"
 
-            await memory.add_step(
-                step_module="mock",
-                step_title="step",
-                step_agent_path="/harness",
-                step_value="q",
-                step_reason=None,
+            step = Step(
+                original_question_uuid=request.question_id,
+                actual_question_uuid=request.question_id,
+                module="mock",
+                title="step",
+                agent_path="/harness",
+                value="q",
+                reason=None,
                 timeit=1.1,
                 input_nuclia_tokens=0,
                 output_nuclia_tokens=0,
                 error=None,
             )
-            await memory.add_answer(response, "mock", "/harness")
-            memory.final_answer = response
+            if channel is not None:
+                await channel.send_answer(AragAnswer(step=step))
+                await channel.send_answer(
+                    AragAnswer(
+                        possible_answer=Answer(
+                            answer=response,
+                            module="mock",
+                            agent_path="/harness",
+                            original_question_uuid=request.question_id,
+                            actual_question_uuid=request.question_id,
+                        )
+                    )
+                )
+            return TurnResult(
+                question_id=request.question_id,
+                question=question,
+                final_answer=response,
+                is_answered=True,
+                steps=[step],
+            )
 
     state = hyperforge.engine.State(manager=None, agent=_MockRunner())  # type: ignore[arg-type]
     with (
@@ -66,22 +91,46 @@ def mock_agent():
 def slow_agent():
     class _SlowRunner:
         async def __call__(
-            self, memory: QuestionMemory, manager: Optional[Manager]
-        ) -> None:
+            self,
+            request: TurnRequest,
+            manager: Optional[Manager],
+            channel: Optional[InteractionChannel] = None,
+        ) -> TurnResult:
+            del manager
             await asyncio.sleep(2)
-            await memory.add_step(
-                step_module="mock",
-                step_title="step",
-                step_agent_path="/harness",
-                step_value="q",
-                step_reason=None,
+            step = Step(
+                original_question_uuid=request.question_id,
+                actual_question_uuid=request.question_id,
+                module="mock",
+                title="step",
+                agent_path="/harness",
+                value="q",
+                reason=None,
                 timeit=1.1,
                 input_nuclia_tokens=0,
                 output_nuclia_tokens=0,
                 error=None,
             )
-            await memory.add_answer("forlayos", "mock", "/harness")
-            memory.final_answer = "forlayos"
+            if channel is not None:
+                await channel.send_answer(AragAnswer(step=step))
+                await channel.send_answer(
+                    AragAnswer(
+                        possible_answer=Answer(
+                            answer="forlayos",
+                            module="mock",
+                            agent_path="/harness",
+                            original_question_uuid=request.question_id,
+                            actual_question_uuid=request.question_id,
+                        )
+                    )
+                )
+            return TurnResult(
+                question_id=request.question_id,
+                question=request.question,
+                final_answer="forlayos",
+                is_answered=True,
+                steps=[step],
+            )
 
     state = hyperforge.engine.State(manager=None, agent=_SlowRunner())  # type: ignore[arg-type]
     with (
@@ -95,8 +144,12 @@ def slow_agent():
 def failing_agent():
     class _FailingRunner:
         async def __call__(
-            self, memory: QuestionMemory, manager: Optional[Manager]
-        ) -> None:
+            self,
+            request: TurnRequest,
+            manager: Optional[Manager],
+            channel: Optional[InteractionChannel] = None,
+        ) -> TurnResult:
+            del request, manager, channel
             raise Exception("Agent failure")
 
     state = hyperforge.engine.State(manager=None, agent=_FailingRunner())  # type: ignore[arg-type]
@@ -111,33 +164,63 @@ def failing_agent():
 def feedback_agent():
     class _FeedbackRunner:
         async def __call__(
-            self, memory: QuestionMemory, manager: Optional[Manager]
-        ) -> None:
-            await memory.add_step(
-                step_module="mock",
-                step_title="step",
-                step_agent_path="/harness",
-                step_value="q",
-                step_reason=None,
+            self,
+            request: TurnRequest,
+            manager: Optional[Manager],
+            channel: Optional[InteractionChannel] = None,
+        ) -> TurnResult:
+            del manager
+            step = Step(
+                original_question_uuid=request.question_id,
+                actual_question_uuid=request.question_id,
+                module="mock",
+                title="step",
+                agent_path="/harness",
+                value="q",
+                reason=None,
                 timeit=1.1,
                 input_nuclia_tokens=0,
                 output_nuclia_tokens=0,
                 error=None,
             )
-            answer = await memory.send_feedback(
-                Feedback(
-                    request_id="abcd",
-                    question="What is your name?",
-                    module="mock",
-                    agent_id="mock",
-                    data=None,
-                    response_schema={},
+            if channel is not None:
+                await channel.send_answer(AragAnswer(step=step))
+            answer = (
+                await channel.send_feedback(
+                    Feedback(
+                        request_id="abcd",
+                        question="What is your name?",
+                        module="mock",
+                        agent_id="mock",
+                        data=None,
+                        response_schema={},
+                    )
                 )
+                if channel is not None
+                else None
             )
+            resp_text: str | None = None
             if answer is not None:
                 resp_text = f"Your name is {answer.response}"
-                await memory.add_answer(resp_text, "mock", "/harness")
-                memory.final_answer = resp_text
+                if channel is not None:
+                    await channel.send_answer(
+                        AragAnswer(
+                            possible_answer=Answer(
+                                answer=resp_text,
+                                module="mock",
+                                agent_path="/harness",
+                                original_question_uuid=request.question_id,
+                                actual_question_uuid=request.question_id,
+                            )
+                        )
+                    )
+            return TurnResult(
+                question_id=request.question_id,
+                question=request.question,
+                final_answer=resp_text,
+                is_answered=resp_text is not None,
+                steps=[step],
+            )
 
     state = hyperforge.engine.State(manager=None, agent=_FeedbackRunner())  # type: ignore[arg-type]
     with (

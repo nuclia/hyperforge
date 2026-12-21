@@ -9,12 +9,16 @@ import mcp.types as types
 import pytest
 from hyperforge.configure import load_entry_point_plugins
 from hyperforge.engine import get_state
-from hyperforge.harness import HarnessAgentConfig
+from hyperforge.harness import (
+    HarnessAgentConfig,
+    InteractionChannel,
+    TurnRequest,
+    TurnResult,
+)
 from hyperforge.interaction import AragAnswer
 from hyperforge.llm_config import llm_defaults
-from hyperforge.memory.memory import EphemeralSessionMemory
 from hyperforge.minimal_fixtures import cassette_nua_key
-from hyperforge.models import MemoryConfig, Rule, Rules
+from hyperforge.models import Rule, Rules
 
 from hyperforge_mcp import MCPToolkit, MCPToolkitConfig, Transport
 from hyperforge_mcp.config_driver import MCPHTTPDriverConfig, MCPHTTPInnerConfig
@@ -120,17 +124,19 @@ async def _run_harness_mcp_question(
         allow_private_network_endpoints=True,
     )
     try:
-        session = EphemeralSessionMemory.from_config(
-            config=MemoryConfig(),
+        turn = TurnRequest(
+            question=question,
+            session_id="mcp-harness-session",
             agent_id="mcp-harness-agent",
-            config_id="default",
-            rules=rules,
+            headers=dict(headers or {}),
+            rules=list(rules.rules),
         )
-        session.init("mcp-harness-session")
-        question_memory = session.start_question(question, headers=headers or {})
-        question_memory.set_callback_fn(callback)
-        await state.agent(question_memory, state.manager)
-        return question_memory, answers
+        turn_result: TurnResult = await state.agent(
+            turn,
+            state.manager,
+            channel=InteractionChannel(emit_answer=callback),
+        )
+        return turn_result, answers
     finally:
         await state.manager.aclose()
 

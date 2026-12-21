@@ -9,6 +9,8 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.hashes import SHA256, SHA384, SHA512
 from starlette.authentication import AuthenticationError
 
+from hyperforge.api.request import HyperforgeApplication
+from hyperforge.api.settings import Settings as ApiSettings
 from hyperforge.standalone.config import (
     StandaloneAgentConfig,
     StandaloneMCPAuthConfig,
@@ -26,12 +28,12 @@ _HASHES = {
 }
 
 
-def force_https_metadata(app: Any) -> bool:
+def force_https_metadata(app: HyperforgeApplication) -> bool:
     """Return whether generated MCP OAuth metadata URLs should use HTTPS."""
-    for settings_attribute in ("settings", "_standalone_settings"):
-        settings = getattr(app, settings_attribute, None)
-        if settings is not None and hasattr(settings, "mcp_force_https_metadata"):
-            return bool(settings.mcp_force_https_metadata)
+    if app._standalone_settings is not None:
+        return bool(app._standalone_settings.mcp_force_https_metadata)
+    if isinstance(app.settings, ApiSettings):
+        return bool(app.settings.mcp_force_https_metadata)
     return True
 
 

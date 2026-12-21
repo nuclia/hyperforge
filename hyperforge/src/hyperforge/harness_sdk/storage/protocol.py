@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Protocol
 
-from ..models import HarnessConversation, HarnessEvent
+from ..models import HarnessConversation, HarnessEvent, HarnessEventPage
 
 
 class HarnessStorageProtocol(Protocol):
@@ -21,4 +21,18 @@ class HarnessStorageProtocol(Protocol):
 
     async def append_event(self, event: HarnessEvent) -> None: ...
 
-    def iter_events(self, conversation_id: str) -> AsyncIterator[HarnessEvent]: ...
+    def iter_events(
+        self,
+        conversation_id: str,
+        *,
+        pointer: str | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[HarnessEvent]: ...
+
+    async def list_events(
+        self,
+        conversation_id: str,
+        *,
+        limit: int = 100,
+        pointer: str | None = None,
+    ) -> HarnessEventPage: ...

@@ -17,6 +17,7 @@ from uuid import uuid4
 import mcp.shared.exceptions as mcp_exceptions
 import mcp.types as types
 from hyperforge.configure import toolkit
+from hyperforge.harness import InteractionChannel, TurnRequest
 from hyperforge.harness_sdk import (
     AgentSkill,
     BaseToolkit,
@@ -31,8 +32,7 @@ from hyperforge.harness_sdk import (
 )
 from hyperforge.llm_config import LLMConfig, LLMField, llm_defaults
 from hyperforge.manager import Manager, build_reasoning
-from hyperforge.memory.memory import BaseSessionMemory
-from hyperforge.models import Chunk, Context, MemoryConfig, Rules
+from hyperforge.models import Chunk, Context
 from hyperforge.result_payload import (
     BYTES_PER_KB,
     ResultPayloadSettings,
@@ -207,9 +207,9 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
     def _forwarded_headers(self, execution_context: Any) -> dict[str, str]:
         raw_headers: dict[str, str] = {}
         if isinstance(execution_context, dict):
-            mem = execution_context.get("memory")
-            if mem is not None and hasattr(mem, "headers"):
-                raw_headers.update(mem.headers)
+            turn = execution_context.get("turn")
+            if turn is not None and hasattr(turn, "headers"):
+                raw_headers.update(turn.headers)
             ctx_headers = execution_context.get("headers")
             if isinstance(ctx_headers, dict):
                 raw_headers.update(ctx_headers)
@@ -220,19 +220,27 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
             if h.lower() in lowered
         }
 
-    def _compat_question_memory(self, execution_context: Any) -> Any:
+    def _resolve_turn_and_channel(
+        self, execution_context: Any
+    ) -> tuple[TurnRequest, InteractionChannel]:
+        turn: TurnRequest | None = None
+        channel: InteractionChannel | None = None
         if isinstance(execution_context, dict):
-            mem = execution_context.get("memory")
-            if mem is not None:
-                return mem
-        session = BaseSessionMemory.from_config(
-            MemoryConfig(),
-            agent_id=self.config.id,
-            config_id="default",
-            rules=Rules(),
-        )
-        session.init("mcp-toolkit")
-        return session.start_question("mcp", headers={})
+            raw_turn = execution_context.get("turn")
+            if isinstance(raw_turn, TurnRequest):
+                turn = raw_turn
+            raw_channel = execution_context.get("channel")
+            if isinstance(raw_channel, InteractionChannel):
+                channel = raw_channel
+        if turn is None:
+            turn = TurnRequest(
+                question="mcp",
+                session_id="mcp-toolkit",
+                agent_id=self.config.id,
+            )
+        if channel is None:
+            channel = InteractionChannel()
+        return turn, channel
 
     async def _sampling_callback(
         self,
@@ -340,14 +348,15 @@ class MCPToolkit(BaseToolkit[MCPToolkitConfig]):
         )
         if self.config.transport == Transport.HTTP:
             http_driver = cast(MCPHTTPDriver, driver)
-            compat_mem = self._compat_question_memory(execution_context)
+            turn, channel = self._resolve_turn_and_channel(execution_context)
             headers = self._forwarded_headers(execution_context)
             async with http_driver.client(
                 headers=headers,
-                memory=compat_mem,
+                turn=turn,
+                channel=channel,
                 module="mcp",
                 agent_id=self.config.id,
-                request_id=compat_mem.get_session_id(),
+                request_id=turn.session_id,
             ) as (read_stream, write_stream, _):
                 if read_stream is None or write_stream is None:
                     raise RuntimeError("MCP HTTP streams unavailable")

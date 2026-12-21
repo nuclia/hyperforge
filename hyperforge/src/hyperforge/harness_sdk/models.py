@@ -100,6 +100,12 @@ class HarnessEvent(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class HarnessEventPage(BaseModel):
+    items: list[HarnessEvent] = Field(default_factory=list)
+    next_pointer: str | None = None
+    has_more: bool = False
+
+
 class HarnessMemory(BaseModel):
     id: str
     scope: str

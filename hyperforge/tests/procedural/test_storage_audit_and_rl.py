@@ -14,7 +14,7 @@ import alembic.command
 import alembic.config
 import pytest
 import sqlalchemy as sa
-from fastapi import FastAPI, UploadFile
+from fastapi import UploadFile
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
 from sqlalchemy import create_engine, text
@@ -24,6 +24,7 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 import hyperforge
 from hyperforge.api.authentication import User
 from hyperforge.api.models import StashRoles
+from hyperforge.api.request import HyperforgeApplication
 from hyperforge.api.v2.router import router as v2_router
 from hyperforge.db.agents import AgentManager
 from hyperforge.db.procedural_storage import (
@@ -846,8 +847,8 @@ async def test_rest_api_procedural_graph_audit_and_export_roundtrip():
         account="acc", agent_id="ag1", memory=MemoryConfig(), rules=Rules()
     )
 
-    app = FastAPI()
-    app.agent_manager = manager  # type: ignore[attr-defined]
+    app = HyperforgeApplication()
+    app.agent_manager = manager
     app.include_router(v2_router)
     app.add_middleware(AuthenticationMiddleware, backend=_OwnerAuthBackend())
     headers = {
