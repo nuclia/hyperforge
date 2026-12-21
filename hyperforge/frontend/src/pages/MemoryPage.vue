@@ -61,13 +61,12 @@
           :key="sess.session_id"
           class="list-item"
           :class="{ active: selectedSessionId === sess.session_id }"
-          @click="selectedSessionId = sess.session_id"
+          @click="selectRuntimeSession(sess.session_id)"
         >
           <div class="row-between">
-            <code>{{ sess.session_id }}</code>
-            <span class="pill">{{ sess.interactions.length }} turns</span>
+            <strong>{{ sess.title || sess.session_id }}</strong>
           </div>
-          <div class="sub-line">Q&A: {{ sess.qa_history.length }}</div>
+          <div class="sub-line"><code>{{ sess.session_id }}</code> · {{ formatTs(sess.updated_datetime) }}</div>
         </div>
       </aside>
 
@@ -145,6 +144,11 @@
               <span class="sub-line">turn: {{ ev.turn_id?.slice(0, 8) || '—' }} · {{ formatTs(ev.created_datetime) }}</span>
             </div>
             <pre class="code-box">{{ JSON.stringify(ev.payload, null, 2) }}</pre>
+          </div>
+          <div v-if="eventsHasMore" class="mem-form-row">
+            <button class="btn-secondary" :disabled="eventsLoadingMore" @click="loadMoreConversationEvents">
+              {{ eventsLoadingMore ? 'Loading…' : 'Load More Events' }}
+            </button>
           </div>
         </div>
       </section>
@@ -349,6 +353,7 @@ import {
   deleteHarnessMemory,
   exportRlTransitionsJsonl,
   getAgentMemoryStatus,
+  getRuntimeSession,
   listAuditEpisodes,
   listHarnessConversationEvents,
   listHarnessConversations,
@@ -366,6 +371,7 @@ import type {
   MemoryBackendChoice,
   MemoryBackendStatus,
   RuntimeSessionSnapshot,
+  RuntimeSessionSummary,
 } from '@/types/arag'
 
 const configurationStore = useConfigurationStore()
@@ -382,12 +388,16 @@ const ndbKbidInput = ref('')
 const ndbKeyInput = ref('')
 const ndbInternalInput = ref(false)
 
-const runtimeSessions = ref<RuntimeSessionSnapshot[]>([])
+const runtimeSessions = ref<RuntimeSessionSummary[]>([])
 const selectedSessionId = ref<string | null>(null)
+const activeRuntimeSession = ref<RuntimeSessionSnapshot | null>(null)
 
 const conversations = ref<HarnessConversation[]>([])
 const selectedConvId = ref<string | null>(null)
 const conversationEvents = ref<HarnessEvent[]>([])
+const eventsNextPointer = ref<string | null>(null)
+const eventsHasMore = ref(false)
+const eventsLoadingMore = ref(false)
 
 const memories = ref<HarnessMemory[]>([])
 const newMemScope = ref('global')
@@ -399,13 +409,6 @@ const auditEpisodes = ref<AuditTrajectory[]>([])
 const auditOutcomeFilter = ref('')
 const selectedEpisodeId = ref<string | null>(null)
 const rewardInput = ref<number>(1.0)
-
-const activeRuntimeSession = computed(
-  () =>
-    runtimeSessions.value.find((s) => s.session_id === selectedSessionId.value) ??
-    runtimeSessions.value[0] ??
-    null,
-)
 
 const activeTrajectory = computed(
   () =>
@@ -441,7 +444,11 @@ async function refreshAll() {
     auditEpisodes.value = audits
 
     if (sess.length > 0 && !selectedSessionId.value) {
-      selectedSessionId.value = sess[0].session_id
+      await selectRuntimeSession(sess[0].session_id)
+    } else if (selectedSessionId.value) {
+      await selectRuntimeSession(selectedSessionId.value)
+    } else {
+      activeRuntimeSession.value = null
     }
     if (convs.length > 0 && !selectedConvId.value) {
       await selectConversation(convs[0].id)
@@ -458,13 +465,52 @@ async function refreshAll() {
   }
 }
 
+async function selectRuntimeSession(sessionId: string) {
+  selectedSessionId.value = sessionId
+  if (!configurationStore.activeAgentId) return
+  activeRuntimeSession.value = await getRuntimeSession(
+    configurationStore.activeAgentId,
+    sessionId,
+  ).catch(() => null)
+}
+
 async function selectConversation(convId: string) {
   selectedConvId.value = convId
+  eventsNextPointer.value = null
+  eventsHasMore.value = false
   if (!configurationStore.activeAgentId) return
-  conversationEvents.value = await listHarnessConversationEvents(
+  const page = await listHarnessConversationEvents(
     configurationStore.activeAgentId,
     convId,
-  ).catch(() => [])
+    { limit: 50 },
+  ).catch(() => ({ items: [], next_pointer: null, has_more: false }))
+  conversationEvents.value = page.items
+  eventsNextPointer.value = page.next_pointer ?? null
+  eventsHasMore.value = page.has_more
+}
+
+async function loadMoreConversationEvents() {
+  if (
+    !configurationStore.activeAgentId ||
+    !selectedConvId.value ||
+    !eventsNextPointer.value ||
+    eventsLoadingMore.value
+  ) {
+    return
+  }
+  eventsLoadingMore.value = true
+  try {
+    const page = await listHarnessConversationEvents(
+      configurationStore.activeAgentId,
+      selectedConvId.value,
+      { limit: 50, pointer: eventsNextPointer.value },
+    )
+    conversationEvents.value.push(...page.items)
+    eventsNextPointer.value = page.next_pointer ?? null
+    eventsHasMore.value = page.has_more
+  } finally {
+    eventsLoadingMore.value = false
+  }
 }
 
 async function loadMemories() {

@@ -115,8 +115,14 @@ async def test_standalone_session_persists_turns_in_harness_storage(
         runtime_resp = await client.get(f"/api/v2/agent/{_AGENT_ID}/runtime/sessions")
         assert runtime_resp.status_code == 200
         sessions = runtime_resp.json()
-        matching = next(s for s in sessions if s["session_id"] == session_id)
-        assert matching["qa_history"] == [
+        assert any(s["session_id"] == session_id for s in sessions)
+
+        detail_resp = await client.get(
+            f"/api/v2/agent/{_AGENT_ID}/runtime/sessions/{session_id}"
+        )
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()
+        assert detail["qa_history"] == [
             {"question": "First question", "answer": "Ans(0): First question"},
             {"question": "Second question", "answer": "Ans(2): Second question"},
         ]

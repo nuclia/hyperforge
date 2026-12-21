@@ -17,7 +17,7 @@ from nucliadb_models.writer import CreateResourcePayload, UpdateResourcePayload
 from nucliadb_sdk import NucliaDBAsync, exceptions
 
 from .._nucliadb import NucliaDBNamespace, json_message, safe_id
-from ..models import HarnessConversation, HarnessEvent
+from ..models import HarnessConversation, HarnessEvent, HarnessEventPage
 
 EVENTS_FIELD_ID = "events"
 _CONVERSATION_EXTRA_KEY = "harness_conversation"
@@ -131,11 +131,52 @@ class NucliaDBHarnessStorage(NucliaDBNamespace):
                 )
             )
 
-    async def iter_events(self, conversation_id: str) -> AsyncIterator[HarnessEvent]:
+    async def iter_events(
+        self,
+        conversation_id: str,
+        *,
+        pointer: str | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[HarnessEvent]:
+        if limit is not None and limit <= 0:
+            return
+        seen_pointer = not pointer
+        emitted = 0
         async for message in self.iter_messages(
             self._conversation_slug(conversation_id), EVENTS_FIELD_ID
         ):
-            yield HarnessEvent.model_validate_json(message.content.text or "")
+            ev = HarnessEvent.model_validate_json(message.content.text or "")
+            if not seen_pointer:
+                if ev.id == pointer:
+                    seen_pointer = True
+                continue
+            yield ev
+            emitted += 1
+            if limit is not None and emitted >= limit:
+                return
+
+    async def list_events(
+        self,
+        conversation_id: str,
+        *,
+        limit: int = 100,
+        pointer: str | None = None,
+    ) -> HarnessEventPage:
+        page_size = max(1, limit)
+        fetched = [
+            ev
+            async for ev in self.iter_events(
+                conversation_id, pointer=pointer, limit=page_size + 1
+            )
+        ]
+        has_more = len(fetched) > page_size
+        items = fetched[:page_size]
+        next_pointer = items[-1].id if has_more and items else None
+        return HarnessEventPage(
+            items=items,
+            next_pointer=next_pointer,
+            has_more=has_more,
+        )
 
 
 def _conversation_extra(conversation: HarnessConversation) -> Extra:

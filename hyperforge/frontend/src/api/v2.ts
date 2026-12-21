@@ -13,6 +13,7 @@ import type {
   GuidanceRuntimeSettings,
   HarnessConversation,
   HarnessEvent,
+  HarnessEventPage,
   HarnessMemory,
   HarnessSkill,
   JsonSchema,
@@ -33,6 +34,7 @@ import type {
   PromptConfig,
   Rules,
   RuntimeSessionSnapshot,
+  RuntimeSessionSummary,
   SchemaRegistry,
   StandaloneConfigFile,
   ToolkitConfig,
@@ -444,9 +446,14 @@ export async function listHarnessConversations(
 export async function listHarnessConversationEvents(
   agentId: string,
   conversationId: string,
-): Promise<HarnessEvent[]> {
-  return apiFetch<HarnessEvent[]>(
-    `/api/v2/agent/${encodeURIComponent(agentId)}/harness/conversations/${encodeURIComponent(conversationId)}/events`,
+  params: { limit?: number; pointer?: string | null } = {},
+): Promise<HarnessEventPage> {
+  const search = new URLSearchParams()
+  if (params.limit) search.set('limit', String(params.limit))
+  if (params.pointer) search.set('pointer', params.pointer)
+  const qs = search.toString() ? `?${search.toString()}` : ''
+  return apiFetch<HarnessEventPage>(
+    `/api/v2/agent/${encodeURIComponent(agentId)}/harness/conversations/${encodeURIComponent(conversationId)}/events${qs}`,
   )
 }
 
@@ -506,9 +513,18 @@ export async function putAgentMemoryConfig(
 
 export async function listRuntimeSessions(
   agentId: string,
-): Promise<RuntimeSessionSnapshot[]> {
-  return apiFetch<RuntimeSessionSnapshot[]>(
+): Promise<RuntimeSessionSummary[]> {
+  return apiFetch<RuntimeSessionSummary[]>(
     `/api/v2/agent/${encodeURIComponent(agentId)}/runtime/sessions`,
+  )
+}
+
+export async function getRuntimeSession(
+  agentId: string,
+  sessionId: string,
+): Promise<RuntimeSessionSnapshot> {
+  return apiFetch<RuntimeSessionSnapshot>(
+    `/api/v2/agent/${encodeURIComponent(agentId)}/runtime/sessions/${encodeURIComponent(sessionId)}`,
   )
 }
 

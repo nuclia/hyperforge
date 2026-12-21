@@ -18,6 +18,7 @@ from hyperforge.db.agents import AgentManager
 from hyperforge.harness_sdk import (
     HarnessConversation,
     HarnessEvent,
+    HarnessEventPage,
     HarnessEventType,
     HarnessMemory,
     HarnessMemoryProtocol,
@@ -75,9 +76,23 @@ class RuntimeInteractionSnapshot(BaseModel):
     future_questions: list[str] = Field(default_factory=list)
 
 
+class RuntimeSessionSummary(BaseModel):
+    session_id: str
+    agent_id: str
+    title: str = ""
+    category: str = "default"
+    tags: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_datetime: str
+    updated_datetime: str
+
+
 class RuntimeSessionSnapshot(BaseModel):
     session_id: str
     agent_id: str
+    title: str = ""
+    created_datetime: str | None = None
+    updated_datetime: str | None = None
     user_info: dict[str, str] = Field(default_factory=dict)
     rules: list[Any] = Field(default_factory=list)
     qa_history: list[dict[str, str]] = Field(default_factory=list)
@@ -322,6 +337,102 @@ async def put_agent_memory(
     return _build_memory_status(request, merged)
 
 
+def _extract_tool_contexts(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_res = payload.get("result")
+    if not isinstance(raw_res, dict):
+        return []
+    unwrapped = raw_res.get("value", raw_res)
+    if not isinstance(unwrapped, dict):
+        return []
+    contexts = unwrapped.get("contexts")
+    if not isinstance(contexts, list):
+        return []
+    return [item for item in contexts if isinstance(item, dict)]
+
+
+def _apply_event_to_turn(
+    ev: HarnessEvent, current_turn: RuntimeInteractionSnapshot
+) -> dict[str, str] | None:
+    if ev.type == HarnessEventType.TOOL_COMPLETED:
+        tool_name = str(ev.payload.get("tool", "tool"))
+        current_turn.contexts.extend(_extract_tool_contexts(ev.payload))
+        current_turn.steps.append(
+            {
+                "module": "harness_tool",
+                "title": f"Tool: {tool_name}",
+                "agent_path": f"/harness/tool/{tool_name}",
+                "timeit": float(ev.payload.get("duration_ms", 0.0)) / 1000.0,
+            }
+        )
+        return None
+
+    if ev.type == HarnessEventType.WORKFLOW_STEP:
+        current_turn.steps.append(
+            {
+                "module": str(ev.payload.get("module", "workflow")),
+                "title": str(ev.payload.get("title", "Workflow step")),
+                "agent_path": str(ev.payload.get("agent_path", "/harness/workflow")),
+                "timeit": float(ev.payload.get("timeit", 0.0)),
+                "value": ev.payload.get("value"),
+                "reason": ev.payload.get("reason"),
+            }
+        )
+        raw_rel = ev.payload.get("related_questions")
+        if isinstance(raw_rel, list):
+            seen = set(current_turn.future_questions)
+            current_turn.future_questions.extend(
+                q for q in raw_rel if isinstance(q, str) and q not in seen
+            )
+        return None
+
+    if ev.type == HarnessEventType.TURN_COMPLETED:
+        final_text = str(ev.payload.get("text", ""))
+        current_turn.final_answer = final_text
+        current_turn.is_answered = bool(ev.payload.get("is_answered", bool(final_text)))
+        raw_usage = ev.payload.get("usage")
+        if isinstance(raw_usage, dict):
+            current_turn.usage = raw_usage
+        raw_citations = ev.payload.get("citations")
+        if isinstance(raw_citations, dict):
+            current_turn.citations = raw_citations
+        return {"question": current_turn.question, "answer": final_text}
+
+    return None
+
+
+async def _build_session_snapshot(
+    agent_id: str,
+    conv: HarnessConversation,
+    storage: HarnessStorageProtocol,
+) -> RuntimeSessionSnapshot:
+    qa_list: list[dict[str, str]] = []
+    interactions: list[RuntimeInteractionSnapshot] = []
+    current_turn: RuntimeInteractionSnapshot | None = None
+
+    async for ev in storage.iter_events(conv.id):
+        if ev.type == HarnessEventType.TURN_STARTED:
+            current_turn = RuntimeInteractionSnapshot(
+                question_uuid=ev.turn_id or ev.id,
+                question=str(ev.payload.get("prompt", "")),
+                started_at=ev.created_datetime.isoformat(),
+            )
+            interactions.append(current_turn)
+        elif current_turn is not None:
+            qa = _apply_event_to_turn(ev, current_turn)
+            if qa is not None:
+                qa_list.append(qa)
+
+    return RuntimeSessionSnapshot(
+        session_id=conv.id,
+        agent_id=agent_id,
+        title=conv.title,
+        created_datetime=conv.created_datetime.isoformat(),
+        updated_datetime=conv.updated_datetime.isoformat(),
+        qa_history=qa_list,
+        interactions=interactions,
+    )
+
+
 @router.get(
     "/api/v2/agent/{agent_id}/harness/conversations",
     status_code=200,
@@ -346,9 +457,61 @@ async def list_harness_conversations(
 
 
 @router.get(
+    "/api/v2/agent/{agent_id}/harness/conversations/{conversation_id}",
+    status_code=200,
+    description="Get metadata for a single persisted Harness conversation",
+    tags=["Harness Memory & Trace"],
+)
+@requires_one([StashRoles.OWNER])
+async def get_harness_conversation(
+    request: Request,
+    agent_id: str,
+    conversation_id: str,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+) -> HarnessConversation:
+    del x_stf_user, x_stf_account_type
+    await _ensure_agent(request, x_stf_account, agent_id)
+    storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
+    if storage is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await storage.get_conversation(conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conv
+
+
+@router.get(
+    "/api/v2/agent/{agent_id}/harness/conversations/{conversation_id}/turns",
+    status_code=200,
+    description="Get reconstructed Q&A history, contexts, steps, and usage for a single conversation",
+    tags=["Harness Memory & Trace"],
+)
+@requires_one([StashRoles.OWNER])
+async def get_harness_conversation_turns(
+    request: Request,
+    agent_id: str,
+    conversation_id: str,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+) -> RuntimeSessionSnapshot:
+    del x_stf_user, x_stf_account_type
+    await _ensure_agent(request, x_stf_account, agent_id)
+    storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
+    if storage is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    conv = await storage.get_conversation(conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return await _build_session_snapshot(agent_id, conv, storage)
+
+
+@router.get(
     "/api/v2/agent/{agent_id}/harness/conversations/{conversation_id}/events",
     status_code=200,
-    description="List ordered Harness events for a conversation",
+    description="List ordered Harness events for a conversation with limit and cursor pointer pagination",
     tags=["Harness Memory & Trace"],
 )
 @requires_one([StashRoles.OWNER])
@@ -359,13 +522,22 @@ async def list_harness_conversation_events(
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> list[HarnessEvent]:
+    limit: Annotated[
+        int, Query(ge=1, le=500, description="Maximum number of events to return")
+    ] = 100,
+    pointer: Annotated[
+        str | None,
+        Query(
+            description="Event ID pointer (`next_pointer` from the previous page) to fetch subsequent events"
+        ),
+    ] = None,
+) -> HarnessEventPage:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
     storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
     if storage is None:
-        return []
-    return [ev async for ev in storage.iter_events(conversation_id)]
+        return HarnessEventPage()
+    return await storage.list_events(conversation_id, limit=limit, pointer=pointer)
 
 
 @router.get(
@@ -451,7 +623,7 @@ async def delete_harness_memory(
 @router.get(
     "/api/v2/agent/{agent_id}/runtime/sessions",
     status_code=200,
-    description="Inspect persisted Harness sessions, Q&A history, contexts, and traces",
+    description="List persisted Harness sessions (lightweight metadata without loading turn events)",
     tags=["Harness Memory & Trace"],
 )
 @requires_one([StashRoles.OWNER])
@@ -461,96 +633,51 @@ async def list_runtime_sessions(
     x_stf_user: Annotated[str, Header(include_in_schema=False)],
     x_stf_account: Annotated[str, Header(include_in_schema=False)],
     x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
-) -> list[RuntimeSessionSnapshot]:
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[RuntimeSessionSummary]:
     del x_stf_user, x_stf_account_type
     await _ensure_agent(request, x_stf_account, agent_id)
     storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
     if storage is None:
         return []
 
-    conversations = await storage.list_conversations(limit=50)
-    snapshots: list[RuntimeSessionSnapshot] = []
-
-    for conv in conversations:
-        qa_list: list[dict[str, str]] = []
-        interactions: list[RuntimeInteractionSnapshot] = []
-        current_turn: RuntimeInteractionSnapshot | None = None
-
-        async for ev in storage.iter_events(conv.id):
-            if ev.type == HarnessEventType.TURN_STARTED:
-                prompt_text = str(ev.payload.get("prompt", ""))
-                current_turn = RuntimeInteractionSnapshot(
-                    question_uuid=ev.turn_id or ev.id,
-                    question=prompt_text,
-                    started_at=ev.created_datetime.isoformat(),
-                )
-                interactions.append(current_turn)
-            elif (
-                ev.type == HarnessEventType.TOOL_COMPLETED and current_turn is not None
-            ):
-                tool_name = str(ev.payload.get("tool", "tool"))
-                raw_res = ev.payload.get("result")
-                if isinstance(raw_res, dict):
-                    unwrapped = raw_res.get("value", raw_res)
-                    if isinstance(unwrapped, dict) and isinstance(
-                        unwrapped.get("contexts"), list
-                    ):
-                        for item in unwrapped["contexts"]:
-                            if isinstance(item, dict):
-                                current_turn.contexts.append(item)
-                current_turn.steps.append(
-                    {
-                        "module": "harness_tool",
-                        "title": f"Tool: {tool_name}",
-                        "agent_path": f"/harness/tool/{tool_name}",
-                        "timeit": float(ev.payload.get("duration_ms", 0.0)) / 1000.0,
-                    }
-                )
-            elif ev.type == HarnessEventType.WORKFLOW_STEP and current_turn is not None:
-                current_turn.steps.append(
-                    {
-                        "module": str(ev.payload.get("module", "workflow")),
-                        "title": str(ev.payload.get("title", "Workflow step")),
-                        "agent_path": str(
-                            ev.payload.get("agent_path", "/harness/workflow")
-                        ),
-                        "timeit": float(ev.payload.get("timeit", 0.0)),
-                        "value": ev.payload.get("value"),
-                        "reason": ev.payload.get("reason"),
-                    }
-                )
-                raw_rel = ev.payload.get("related_questions")
-                if isinstance(raw_rel, list):
-                    for q in raw_rel:
-                        if (
-                            isinstance(q, str)
-                            and q not in current_turn.future_questions
-                        ):
-                            current_turn.future_questions.append(q)
-            elif (
-                ev.type == HarnessEventType.TURN_COMPLETED and current_turn is not None
-            ):
-                final_text = str(ev.payload.get("text", ""))
-                current_turn.final_answer = final_text
-                current_turn.is_answered = bool(
-                    ev.payload.get("is_answered", bool(final_text))
-                )
-                raw_usage = ev.payload.get("usage")
-                if isinstance(raw_usage, dict):
-                    current_turn.usage = raw_usage
-                raw_citations = ev.payload.get("citations")
-                if isinstance(raw_citations, dict):
-                    current_turn.citations = raw_citations
-                qa_list.append(
-                    {"question": current_turn.question, "answer": final_text}
-                )
-
-        snapshots.append(
-            RuntimeSessionSnapshot(
-                session_id=conv.id,
-                agent_id=agent_id,
-                qa_history=qa_list,
-                interactions=interactions,
-            )
+    conversations = await storage.list_conversations(limit=limit)
+    return [
+        RuntimeSessionSummary(
+            session_id=conv.id,
+            agent_id=agent_id,
+            title=conv.title,
+            category=conv.category,
+            tags=list(conv.tags),
+            metadata=dict(conv.metadata),
+            created_datetime=conv.created_datetime.isoformat(),
+            updated_datetime=conv.updated_datetime.isoformat(),
         )
-    return snapshots
+        for conv in conversations
+    ]
+
+
+@router.get(
+    "/api/v2/agent/{agent_id}/runtime/sessions/{session_id}",
+    status_code=200,
+    description="Inspect a single persisted Harness session's Q&A history, contexts, steps, and usage",
+    tags=["Harness Memory & Trace"],
+)
+@requires_one([StashRoles.OWNER])
+async def get_runtime_session(
+    request: Request,
+    agent_id: str,
+    session_id: str,
+    x_stf_user: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account: Annotated[str, Header(include_in_schema=False)],
+    x_stf_account_type: Annotated[str, Header(include_in_schema=False)],
+) -> RuntimeSessionSnapshot:
+    del x_stf_user, x_stf_account_type
+    await _ensure_agent(request, x_stf_account, agent_id)
+    storage = await _resolve_harness_storage(request, x_stf_account, agent_id)
+    if storage is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    conv = await storage.get_conversation(session_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return await _build_session_snapshot(agent_id, conv, storage)
