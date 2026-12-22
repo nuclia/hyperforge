@@ -1,5 +1,4 @@
 from nucliadb_models.resource import KnowledgeBoxObj
-from nucliadb_sdk import NucliaDB
 from nucliadb_sdk.v2 import NucliaDBAsync
 
 from hyperforge.harness_sdk import (
@@ -12,10 +11,9 @@ from hyperforge.models import Chunk, Context
 
 
 async def test_nucliadb_harness_storage_save_load(
-    sdk: NucliaDB, arag_kb: KnowledgeBoxObj
+    sdk_async: NucliaDBAsync, arag_kb: KnowledgeBoxObj
 ):
-    client = NucliaDBAsync(url=sdk.base_url)
-    storage = NucliaDBHarnessStorage(client, arag_kb.uuid)
+    storage = NucliaDBHarnessStorage(sdk_async, arag_kb.uuid)
 
     assert await storage.get_conversation("sess-1") is None
 
@@ -41,11 +39,20 @@ async def test_nucliadb_harness_storage_save_load(
         )
     )
 
-    reloaded = NucliaDBHarnessStorage(client, arag_kb.uuid)
+    reloaded = NucliaDBHarnessStorage(sdk_async, arag_kb.uuid)
     events = [ev async for ev in reloaded.iter_events("sess-1")]
     assert len(events) == 2
     assert events[0].payload["prompt"] == "How to make bread?"
     assert events[1].payload["text"] == "With ingredients and love"
+
+    page1 = await reloaded.list_events("sess-1", limit=1)
+    assert [ev.id for ev in page1.items] == ["ev-1"]
+    assert page1.has_more is True
+    assert page1.next_pointer == "ev-1"
+    page2 = await reloaded.list_events("sess-1", limit=1, pointer=page1.next_pointer)
+    assert [ev.id for ev in page2.items] == ["ev-2"]
+    assert page2.has_more is False
+    assert page2.next_pointer is None
 
 
 def test_context_markdown_renders_chunks_and_summary():
