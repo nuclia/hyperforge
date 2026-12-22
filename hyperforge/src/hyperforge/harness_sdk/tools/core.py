@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import json
 import uuid
-from re import findall
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from ..cache import ToolCachePolicy
-from ..models import HarnessEventType, HarnessMemory, HarnessMessage
-from . import HarnessTool, ToolCallContext, tool
+from ..context import make_context
+from ..models import (
+    HarnessContextReference,
+    HarnessContextType,
+    HarnessEventType,
+    HarnessMemory,
+    HarnessMessage,
+)
+from . import HarnessTool, ToolCallContext, default_search_tools, get_tool_search, tool
 
 
 class RememberInput(BaseModel):
@@ -23,6 +30,7 @@ class RecallInput(BaseModel):
 
 class ForgetInput(BaseModel):
     id: str
+    scope: str = "user_project"
 
 
 class SpawnAgentInput(BaseModel):
@@ -57,26 +65,57 @@ class ActivateToolsInput(BaseModel):
 
 class CallToolInput(BaseModel):
     tool_name: str
-    arguments: dict[str, Any]
+    # Arguments travel as JSON text: OpenAI strict mode closes an open object schema,
+    # so a dict field could only ever be sent as {}.
+    arguments_json: str = Field(
+        description='The tool\'s arguments as a JSON object, e.g. {"id": "a1"}. Use {} for none.'
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_object_arguments(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "arguments_json" not in data and "arguments" in data:
+            data["arguments_json"] = data.pop("arguments")
+        if isinstance(data.get("arguments_json"), dict):
+            data["arguments_json"] = json.dumps(data["arguments_json"])
+        return data
+
+    @property
+    def arguments(self) -> dict[str, Any]:
+        text = self.arguments_json.strip()
+        try:
+            value = json.loads(text) if text else {}
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"arguments_json is not valid JSON: {exc}") from exc
+        if not isinstance(value, dict):
+            raise ValueError("arguments_json must be a JSON object")
+        return value
+
+
+class LoadSkillInput(BaseModel):
+    name: str
+    resource_path: str | None = None
 
 
 class DictOutput(BaseModel):
     value: dict[str, Any]
 
 
+class CallToolOutput(DictOutput):
+    _context_reference: HarnessContextReference | None = PrivateAttr(default=None)
+
+
+def _call_tool_context(output: CallToolOutput) -> HarnessContextReference:
+    if output._context_reference is not None:
+        return output._context_reference
+    return make_context(HarnessContextType.TOOL_RESULT, output)
+
+
 class ListOutput(BaseModel):
     items: list[dict[str, Any]]
-
-
-_SEARCH_STOP_WORDS = {"a", "an", "and", "for", "or", "the", "to"}
-
-
-def _search_terms(value: str) -> set[str]:
-    return {
-        term
-        for term in findall(r"[\w]+", value.casefold().replace("_", " "))
-        if term not in _SEARCH_STOP_WORDS
-    }
 
 
 @tool(description="Search for additional tools that can be activated.")
@@ -84,18 +123,22 @@ async def search_tools(
     context: ToolCallContext, input_value: SearchToolsInput
 ) -> ListOutput:
     harness = context.harness
-    terms = _search_terms(input_value.query)
-    candidates: list[tuple[int, HarnessTool[Any, Any]]] = []
-    for candidate in harness.iter_lazy_tools():
-        name_terms = _search_terms(candidate.name)
-        searchable_terms = name_terms | _search_terms(candidate.description)
-        matching_terms = terms & searchable_terms
-        if terms and not matching_terms:
-            continue
-        score = sum(2 if term in name_terms else 1 for term in matching_terms)
-        candidates.append((score, candidate))
-    candidates.sort(key=lambda item: (-item[0], item[1].name))
     limit = max(1, min(input_value.limit, 50))
+    candidates = harness.lazy_tools
+    tool_search = get_tool_search()
+    if tool_search is not None:
+        matched_names = await tool_search.search(
+            input_value.query,
+            limit=limit,
+            allowed_tools=list(candidates),
+        )
+        selected = [candidates[name] for name in matched_names if name in candidates][
+            :limit
+        ]
+    else:
+        selected = default_search_tools(
+            candidates.values(), input_value.query, limit=limit
+        )
     return ListOutput(
         items=[
             {
@@ -103,12 +146,18 @@ async def search_tools(
                 "description": candidate.description,
                 "active": harness.is_tool_active(candidate.name),
             }
-            for _, candidate in candidates[:limit]
+            for candidate in selected
         ]
     )
 
 
-@tool(description="Activate additional tools by their exact names.")
+@tool(
+    description=(
+        "Activate lazy tools by their exact names and return their parameter schemas. "
+        "Call activated tools with `call_tool`, or by name inside codemode when it is available "
+        "(they are not added to the top-level tool list)."
+    )
+)
 async def activate_tools(
     context: ToolCallContext, input_value: ActivateToolsInput
 ) -> DictOutput:
@@ -129,17 +178,38 @@ async def activate_tools(
 
 @tool(
     description=(
-        "Execute an activated tool. Use the exact tool_name and arguments schema "
-        "returned by activate_tools."
-    )
+        "Execute an activated lazy tool. Use the exact tool_name, and pass arguments "
+        "matching the schema returned by `activate_tools` or `load_skill` as a JSON object string."
+    ),
+    context_factory=_call_tool_context,
 )
-async def call_tool(context: ToolCallContext, input_value: CallToolInput) -> DictOutput:
-    output = await context.harness.call_tool(
+async def call_tool(
+    context: ToolCallContext, input_value: CallToolInput
+) -> CallToolOutput:
+    target_tool, output = await context.harness._call_lazy_tool(
         input_value.tool_name,
         input_value.arguments,
         call_id=context.id,
     )
-    return DictOutput(value=output.model_dump(mode="json"))
+    result = CallToolOutput(value=output.model_dump(mode="json"))
+    result._context_reference = target_tool.context(output)
+    return result
+
+
+@tool(
+    description=(
+        "Load a skill's instructions and activate its allowed lazy tools "
+        "(which can then be invoked directly via `call_tool` without calling `activate_tools`), "
+        "or read a bundled reference/asset file by providing `resource_path`."
+    )
+)
+async def load_skill(
+    context: ToolCallContext, input_value: LoadSkillInput
+) -> DictOutput:
+    payload = await context.harness.load_skill(
+        input_value.name, resource_path=input_value.resource_path
+    )
+    return DictOutput(value=payload)
 
 
 @tool()
@@ -151,7 +221,7 @@ async def remember(context: ToolCallContext, input_value: RememberInput) -> Dict
         scope=input_value.scope,
         metadata=harness._persisted_metadata(),
     )
-    await harness.storage.remember(memory)
+    await harness.memory.remember(memory)
     await harness.emit(
         HarnessEventType.MEMORY_REMEMBERED,
         {"memory": memory.model_dump(mode="json")},
@@ -162,7 +232,7 @@ async def remember(context: ToolCallContext, input_value: RememberInput) -> Dict
 @tool()
 async def recall(context: ToolCallContext, input_value: RecallInput) -> ListOutput:
     harness = context.harness
-    memories = await harness.storage.recall(
+    memories = await harness.memory.recall(
         scope=input_value.scope,
         query=input_value.query,
     )
@@ -172,7 +242,7 @@ async def recall(context: ToolCallContext, input_value: RecallInput) -> ListOutp
 @tool()
 async def forget(context: ToolCallContext, input_value: ForgetInput) -> DictOutput:
     harness = context.harness
-    await harness.storage.forget(input_value.id)
+    await harness.memory.forget(input_value.id, scope=input_value.scope)
     await harness.emit(HarnessEventType.MEMORY_FORGOTTEN, {"id": input_value.id})
     return DictOutput(value={"id": input_value.id})
 
@@ -225,7 +295,9 @@ async def feedback(context: ToolCallContext, input_value: FeedbackInput) -> Dict
     return DictOutput(value={"response": response})
 
 
-def create_core_tools(*, feedback_enabled: bool) -> dict[str, HarnessTool[Any, Any]]:
+def create_core_tools(
+    *, feedback_enabled: bool, skills_enabled: bool = False
+) -> dict[str, HarnessTool[Any, Any]]:
     tools = {
         item.name: item
         for item in (
@@ -243,6 +315,8 @@ def create_core_tools(*, feedback_enabled: bool) -> dict[str, HarnessTool[Any, A
     }
     if feedback_enabled:
         tools[feedback.name] = feedback
+    if skills_enabled:
+        tools[load_skill.name] = load_skill
     return tools
 
 
@@ -255,6 +329,7 @@ __all__ = [
     "FeedbackInput",
     "ForgetInput",
     "ListOutput",
+    "LoadSkillInput",
     "RecallInput",
     "RememberInput",
     "SearchToolsInput",
@@ -266,6 +341,7 @@ __all__ = [
     "create_core_tools",
     "feedback",
     "forget",
+    "load_skill",
     "recall",
     "remember",
     "search_tools",

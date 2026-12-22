@@ -1,0 +1,130 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-nuclia-nuakey:
+      - DUMMY
+    method: GET
+    uri: https://europe-1.dp.progress.cloud/api/authorizer/info
+  response:
+    body:
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+    headers:
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-length:
+      - '227'
+      content-type:
+      - application/json
+      date:
+      - Sun, 06 Dec 2026 08:41:06 GMT
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '6'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "summarize", "system": "You
+      are a helpful AI assistant. Provide accurate, clear, and well-structured answers
+      strictly from the provided context. Do not use outside knowledge or assumptions.
+      Acknowledge clearly when information is insufficient.", "chat_history": [],
+      "context": [], "query_context": {}, "query_context_order": {}, "truncate": true,
+      "user_prompt": {"prompt": "## Question\nWhen is the Solaris-9 cluster maintenance
+      window and who coordinates it?\n\n## Provided Context\n[START OF CONTEXT]\n##
+      Cluster Maintenance API\n\n\n\n\n#### Chunk: 155ea840114e4245b20908661330fd37\n```  Solaris-9
+      cluster maintenance window: Sundays 02:00-04:00 UTC, coordinator Priya Nair.
+      ```\n\n\n[END OF CONTEXT]\n\n## Answering Guidelines\n- Treat existing context
+      summaries and chunks as supporting evidence.\n- Combine complementary facts
+      across contexts when the question has multiple parts.\n- If the context is insufficient
+      to answer, state: \"Not enough data to answer this.\"\n"}, "citations": null,
+      "citation_threshold": null, "generative_model": "chatgpt-azure-5.6-luna", "max_tokens":
+      5000, "query_context_images": {}, "prefer_markdown": null, "json_schema": null,
+      "format_prompt": false, "rerank_context": false, "tools": [], "tool_choice":
+      {"type": "required"}, "reasoning": false, "seed": null, "image_generation":
+      false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '1324'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: "{\"chunk\":{\"type\":\"text\",\"text\":\"The\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" Solaris\"}}\n{\"chunk\":{\"type\":\"text\",\"text\"\
+        :\"-\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"9\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" cluster\"}}\n{\"chunk\":{\"type\":\"text\",\"text\"\
+        :\" maintenance\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" window\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\" is\"}}\n{\"chunk\":{\"type\":\"\
+        text\",\"text\":\" **\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"S\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\"und\"}}\n{\"chunk\":{\"type\":\"\
+        text\",\"text\":\"ays\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" from\"\
+        }}\n{\"chunk\":{\"type\":\"text\",\"text\":\" \"}}\n{\"chunk\":{\"type\":\"\
+        text\",\"text\":\"02\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\":\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\"00\u2013\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\"04:\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"00\
+        \ UTC\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"**, coordinated\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\" by **\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\"Priya\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"\
+        \ Nair\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"**.\"}}\n{\"chunk\":{\"\
+        type\":\"status\",\"code\":\"0\"}}\n{\"chunk\":{\"type\":\"meta\",\"input_tokens\"\
+        :7,\"output_tokens\":9,\"model_input_tokens\":183,\"model_output_tokens\"\
+        :36,\"timings\":{\"generative_first_chunk\":0.48125123101635836,\"generative\"\
+        :0.7319414610101376},\"input_nuclia_tokens\":0.007,\"output_nuclia_tokens\"\
+        :0.009}}\n{\"chunk\":{\"normalized_tokens\":{\"input\":0.00732,\"output\"\
+        :0.00864,\"image\":0.0},\"customer_key_tokens\":{\"input\":0.0,\"output\"\
+        :0.0,\"image\":0.0},\"type\":\"consumption\"}}\n"
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Sun, 06 Dec 2026 08:41:08 GMT
+      nuclia-learning-id:
+      - de51a97f949741e18b975dd2eb41c8b6
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '488'
+      x-nuclia-trace-id:
+      - a6c8ce6af72ad6611968da15a4c5598f
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 import prometheus_client
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter
 from nucliadb_sdk.v2.sdk import NucliaDBAsync
 from nucliadb_telemetry.logs import setup_logging
 from nucliadb_telemetry.settings import LogLevel, LogSettings
@@ -11,18 +11,25 @@ from prometheus_client import CONTENT_TYPE_LATEST
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import PlainTextResponse
 
-from hyperforge.api import SERVICE_NAME, logger, v1
+from hyperforge.api import SERVICE_NAME, logger, v2
 from hyperforge.api.authentication import RaoAuthenticationBackend
 from hyperforge.api.logging import set_sentry
 from hyperforge.api.mcp_server_pool import MCPServerPool
 from hyperforge.api.mcp_sessions import MCPSessionStore
+from hyperforge.api.request import HyperforgeApplication
 from hyperforge.api.settings import Settings
 from hyperforge.broker import Broker
 from hyperforge.broker.redis import RedisBroker
-from hyperforge.configure import GLOBAL_REGISTRY, load_all_configurations, scan
+from hyperforge.configure import (
+    GLOBAL_REGISTRY,
+    load_all_configurations,
+    load_entry_point_plugins,
+    scan,
+)
 from hyperforge.db.agents import AgentManager
 from hyperforge.db.settings import DataManagerSettings
 from hyperforge.feature_flag import get_flag_service
+from hyperforge.server.utils import close_managed_postgres_databases
 
 router = APIRouter()
 
@@ -45,7 +52,8 @@ async def health_alive():
     return {"status": "ok"}
 
 
-class HTTPApplication(FastAPI):
+class HTTPApplication(HyperforgeApplication):
+    settings: Settings
     mcp_sessions: MCPSessionStore
     agent_manager: AgentManager
     arag_search: NucliaDBAsync
@@ -74,7 +82,7 @@ class HTTPApplication(FastAPI):
         self.settings = settings
         self.data_manager_settings = data_manager_settings
         self._agents_cfg = {}
-        self.include_router(v1.router)
+        self.include_router(v2.router)
         self.include_router(router)
         self.add_middleware(
             AuthenticationMiddleware,
@@ -162,13 +170,15 @@ class HTTPApplication(FastAPI):
                 load_all_configurations(load_module)
             except ImportError:
                 logger.error(f"Module {load_module} could not be loaded")
+        load_entry_point_plugins()
 
     async def shutdown(self) -> None:
-        if hasattr(self, "mcp_server_pool"):
+        if self.mcp_server_pool is not None:
             await self.mcp_server_pool.shutdown()
-        if hasattr(self, "agent_manager"):
+        if self.agent_manager is not None:
             await self.agent_manager.finalize()
-        if hasattr(self, "broker"):
+        await close_managed_postgres_databases()
+        if self.broker is not None:
             await self.broker.finalize()
         await clean_telemetry(SERVICE_NAME)
         GLOBAL_REGISTRY.clear()

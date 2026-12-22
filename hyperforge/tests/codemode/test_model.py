@@ -80,12 +80,7 @@ def test_known_protocol_models_keep_exact_wire_encoding() -> None:
 
 def test_context_protocol_model_keeps_existing_wire_encoding() -> None:
     context = Context(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="question",
         chunks=[Chunk(chunk_id="chunk", text="content")],
-        source="source",
-        agent="agent",
     )
     expected = json.dumps(
         serialize(context), ensure_ascii=False, separators=(",", ":")
@@ -161,12 +156,7 @@ def test_bounded_sandbox_encoding_matches_existing_wire_format() -> None:
 
 def test_sandbox_run_round_trips_supported_marked_variable_models() -> None:
     context = Context(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="question",
         chunks=[Chunk(chunk_id="chunk", text="content")],
-        source="source",
-        agent="agent",
     )
     remi = RemiResponse(time=0.25)
     error = WorkerError(error="failed")
@@ -198,12 +188,7 @@ def test_sandbox_run_round_trips_supported_marked_variable_models() -> None:
 
 def test_sandbox_run_round_trips_marker_bearing_variable_containers() -> None:
     context = Context(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="question",
         chunks=[Chunk(chunk_id="chunk", text="content")],
-        source="source",
-        agent="agent",
     )
     error = WorkerError(error="actual error")
     local_vars = {
@@ -244,12 +229,7 @@ def test_restricted_task_round_trips_marker_bearing_keyword_args(
     marker_kind: str,
 ) -> None:
     context = Context(
-        original_question_uuid=None,
-        actual_question_uuid=None,
-        question="question",
         chunks=[Chunk(chunk_id="chunk", text="content")],
-        source="source",
-        agent="agent",
     )
     error = WorkerError(error="actual error")
     if marker_kind == "model":

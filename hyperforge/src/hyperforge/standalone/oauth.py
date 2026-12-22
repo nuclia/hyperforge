@@ -9,7 +9,12 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.hashes import SHA256, SHA384, SHA512
 from starlette.authentication import AuthenticationError
 
-from hyperforge.standalone.config import StandAloneAgentConfig, StandaloneMCPAuthConfig
+from hyperforge.api.request import HyperforgeApplication
+from hyperforge.api.settings import Settings as ApiSettings
+from hyperforge.standalone.config import (
+    StandaloneAgentConfig,
+    StandaloneMCPAuthConfig,
+)
 from hyperforge.standalone.settings import StandaloneSettings
 from hyperforge.utils.http import (
     read_limited_response,
@@ -23,12 +28,12 @@ _HASHES = {
 }
 
 
-def force_https_metadata(app: Any) -> bool:
+def force_https_metadata(app: HyperforgeApplication) -> bool:
     """Return whether generated MCP OAuth metadata URLs should use HTTPS."""
-    for settings_attribute in ("settings", "_standalone_settings"):
-        settings = getattr(app, settings_attribute, None)
-        if settings is not None and hasattr(settings, "mcp_force_https_metadata"):
-            return bool(settings.mcp_force_https_metadata)
+    if app._standalone_settings is not None:
+        return bool(app._standalone_settings.mcp_force_https_metadata)
+    if isinstance(app.settings, ApiSettings):
+        return bool(app.settings.mcp_force_https_metadata)
     return True
 
 
@@ -77,10 +82,10 @@ def get_enabled_mcp_auth(
     agents_cfg: dict[str, Any], agent_id: str
 ) -> StandaloneMCPAuthConfig | None:
     agent_config = agents_cfg.get(agent_id)
-    if not isinstance(agent_config, StandAloneAgentConfig):
+    if not isinstance(agent_config, StandaloneAgentConfig) or agent_config.mcp is None:
         return None
 
-    auth_config = agent_config.mcp_auth
+    auth_config = agent_config.mcp.auth
     if auth_config is None or not auth_config.enabled:
         return None
     return auth_config

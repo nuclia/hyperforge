@@ -10,7 +10,7 @@ class DriverNotFoundError(NotFoundError):
     """Exception raised when the specified driver is not found."""
 
 
-class ProtectedWorkflowError(RetrievalAgentError):
+class ProtectedConfigurationError(RetrievalAgentError):
     """Exception raised when a protected workflow is modified."""
 
 
@@ -24,3 +24,7 @@ class ExportEncryptionError(RetrievalAgentError):
 
 class InvalidTargetAgentError(RetrievalAgentError):
     """Exception raised when the target agent is invalid for an operation."""
+
+
+class ConflictError(RetrievalAgentError):
+    """Exception raised when creating or updating a resource violates uniqueness."""

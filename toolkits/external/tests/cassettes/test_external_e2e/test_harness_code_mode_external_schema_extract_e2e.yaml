@@ -1,0 +1,233 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-nuclia-nuakey:
+      - DUMMY
+    method: GET
+    uri: https://europe-1.dp.progress.cloud/api/authorizer/info
+  response:
+    body:
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+    headers:
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-length:
+      - '227'
+      content-type:
+      - application/json
+      date:
+      - Fri, 04 Dec 2026 11:32:00 GMT
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '7'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "summarize", "system": "You
+      are a helpful AI assistant. Provide accurate, clear, and well-structured answers
+      strictly from the provided context. Do not use outside knowledge or assumptions.
+      Acknowledge clearly when information is insufficient.", "chat_history": [],
+      "context": [], "query_context": {}, "query_context_order": {}, "truncate": true,
+      "user_prompt": {"prompt": "## Question\nWhich EV fleet partner and fleet code
+      are approved for 2026?\n\n## Provided Context\n[START OF CONTEXT]\n## Partner
+      Catalog\n\n\n\n\n#### Chunk: 2d1b1e6b6c5547abb2814c1e4c9ff635\n``` Approved
+      EV fleet partner for 2026: Rivian Commercial (fleet code RIV-2026-EU, contact
+      fleet@rivian.example). ```\n\n\n[END OF CONTEXT]\n\n## Answering Guidelines\n-
+      Treat existing context summaries and chunks as supporting evidence.\n- Combine
+      complementary facts across contexts when the question has multiple parts.\n-
+      If the context is insufficient to answer, state: \"Not enough data to answer
+      this.\"\n"}, "citations": null, "citation_threshold": null, "generative_model":
+      "chatgpt-azure-5.6-luna", "max_tokens": 5000, "query_context_images": {}, "prefer_markdown":
+      null, "json_schema": null, "format_prompt": false, "rerank_context": false,
+      "tools": [], "tool_choice": {"type": "required"}, "reasoning": false, "seed":
+      null, "image_generation": false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '1326'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: '{"chunk":{"type":"text","text":"The"}}
+
+        {"chunk":{"type":"text","text":" approved"}}
+
+        {"chunk":{"type":"text","text":" "}}
+
+        {"chunk":{"type":"text","text":"202"}}
+
+        {"chunk":{"type":"text","text":"6"}}
+
+        {"chunk":{"type":"text","text":" EV"}}
+
+        {"chunk":{"type":"text","text":" fleet"}}
+
+        {"chunk":{"type":"text","text":" partner"}}
+
+        {"chunk":{"type":"text","text":" is"}}
+
+        {"chunk":{"type":"text","text":" **"}}
+
+        {"chunk":{"type":"text","text":"R"}}
+
+        {"chunk":{"type":"text","text":"iv"}}
+
+        {"chunk":{"type":"text","text":"ian"}}
+
+        {"chunk":{"type":"text","text":" Commercial"}}
+
+        {"chunk":{"type":"text","text":"**,"}}
+
+        {"chunk":{"type":"text","text":" with"}}
+
+        {"chunk":{"type":"text","text":" fleet code"}}
+
+        {"chunk":{"type":"text","text":" **R"}}
+
+        {"chunk":{"type":"text","text":"IV-"}}
+
+        {"chunk":{"type":"text","text":"2026"}}
+
+        {"chunk":{"type":"text","text":"-EU"}}
+
+        {"chunk":{"type":"text","text":"**."}}
+
+        {"chunk":{"type":"status","code":"0"}}
+
+        {"chunk":{"type":"meta","input_tokens":8,"output_tokens":8,"model_input_tokens":196,"model_output_tokens":32,"timings":{"generative_first_chunk":0.7612624089961173,"generative":1.1184631590003846},"input_nuclia_tokens":0.008,"output_nuclia_tokens":0.008}}
+
+        {"chunk":{"normalized_tokens":{"input":0.00784,"output":0.00768,"image":0.0},"customer_key_tokens":{"input":0.0,"output":0.0,"image":0.0},"type":"consumption"}}
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Fri, 04 Dec 2026 11:32:01 GMT
+      nuclia-learning-id:
+      - 40fd704a6ca04743a05050125a42f7a7
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '784'
+      x-nuclia-trace-id:
+      - b91980bfdd259c5149a8ffb125655f39
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "external_webhook_extract",
+      "system": null, "chat_history": [], "context": [], "query_context": {}, "query_context_order":
+      {}, "truncate": true, "user_prompt": {"prompt": "Collect parameters matching
+      the schema from the question, context, and answer:\n[START OF CONTEXT]\n\n\n\n####
+      Chunk: 2d1b1e6b6c5547abb2814c1e4c9ff635\n``` Approved EV fleet partner for 2026:
+      Rivian Commercial (fleet code RIV-2026-EU, contact fleet@rivian.example). ```\n\n\n[END
+      OF CONTEXT]\nMAIN QUESTION: Which EV fleet partner and fleet code are approved
+      for 2026?\nMAIN ANSWER: The approved 2026 EV fleet partner is **Rivian Commercial**,
+      with fleet code **RIV-2026-EU**."}, "citations": false, "citation_threshold":
+      null, "generative_model": "chatgpt-azure-5.6-luna", "max_tokens": 8192, "query_context_images":
+      {}, "prefer_markdown": null, "json_schema": {"title": "external_call", "description":
+      "Extract approved partner name and fleet code and notify the fleet webhook.",
+      "parameters": {"type": "object", "properties": {"partner_name": {"type": "string"},
+      "fleet_code": {"type": "string"}}, "required": ["partner_name", "fleet_code"]}},
+      "format_prompt": false, "rerank_context": false, "tools": [], "tool_choice":
+      {"type": "required"}, "reasoning": false, "seed": null, "image_generation":
+      false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '1260'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: '{"chunk":{"type":"object","object":{"partner_name":"Rivian Commercial","fleet_code":"RIV-2026-EU"}}}
+
+        {"chunk":{"type":"status","code":"0"}}
+
+        {"chunk":{"type":"meta","input_tokens":8,"output_tokens":8,"model_input_tokens":202,"model_output_tokens":33,"timings":{"generative":0.8014544920006301},"input_nuclia_tokens":0.008,"output_nuclia_tokens":0.008}}
+
+        {"chunk":{"normalized_tokens":{"input":0.00808,"output":0.00792,"image":0.0},"customer_key_tokens":{"input":0.0,"output":0.0,"image":0.0},"type":"consumption"}}
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Fri, 04 Dec 2026 11:32:02 GMT
+      nuclia-learning-id:
+      - cbc31e03498547359c62bb9b24019bfe
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '807'
+      x-nuclia-trace-id:
+      - 247e903e461ee19d03d4408a534eddd0
+    status:
+      code: 200
+      message: OK
+version: 1

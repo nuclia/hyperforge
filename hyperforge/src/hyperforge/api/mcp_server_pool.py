@@ -21,9 +21,15 @@ class ManagedMCPServer:
         self,
         manager: MCPTransport | StreamableHTTPSessionManager,
         max_sessions: int = 100,
+        *,
+        on_close: Callable[[], Awaitable[None]] | None = None,
+        dependent_agent_ids: set[str] | None = None,
     ):
         self.manager = manager
         self.max_sessions = max_sessions
+        self.on_close = on_close
+        self.dependent_agent_ids = set(dependent_agent_ids or ())
+        self._closed_callback_ran = False
         self._initialization_lock = anyio.Lock()
         self.started = asyncio.Event()
         self.task: asyncio.Task[None] | None = None
@@ -31,10 +37,21 @@ class ManagedMCPServer:
         self.active_requests = 0
         self.last_used = time.monotonic()
 
+    async def _run_on_close(self) -> None:
+        if not self._closed_callback_ran and self.on_close is not None:
+            self._closed_callback_ran = True
+            try:
+                await self.on_close()
+            except Exception:
+                logger.exception("Error closing MCP server resources")
+
     async def run(self) -> None:
-        async with self.manager.run():
-            self.started.set()
-            await anyio.sleep_forever()
+        try:
+            async with self.manager.run():
+                self.started.set()
+                await anyio.sleep_forever()
+        finally:
+            await self._run_on_close()
 
     async def start(self) -> None:
         self.task = asyncio.create_task(self.run())
@@ -212,6 +229,31 @@ class MCPServerPool:
             await server.stop()
         if creating_task is not None:
             await asyncio.gather(creating_task, return_exceptions=True)
+
+    async def remove_agents(self, agent_ids: set[str]) -> None:
+        async with self._lock:
+            keys = [
+                key
+                for key in self._servers.keys() | self._creating.keys()
+                if key[3] in agent_ids
+                or (
+                    (srv := self._servers.get(key)) is not None
+                    and bool(srv.dependent_agent_ids.intersection(agent_ids))
+                )
+            ]
+        await asyncio.gather(*(self.remove(key) for key in keys))
+
+    async def remove_mcp_servers(
+        self, server_ids: set[str], *, account: str | None = None
+    ) -> None:
+        prefixed = {f"mcp_server:{sid}" for sid in server_ids}
+        async with self._lock:
+            keys = [
+                key
+                for key in self._servers.keys() | self._creating.keys()
+                if key[3] in prefixed and (account is None or key[0] == account)
+            ]
+        await asyncio.gather(*(self.remove(key) for key in keys))
 
     async def shutdown(self) -> None:
         async with self._lock:

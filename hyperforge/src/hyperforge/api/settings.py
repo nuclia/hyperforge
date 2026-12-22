@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     memory_reader_nucliadb: str = "reader.nucliadb.svc.cluster.local:8080"
     memory_writer_nucliadb: str = "writer.nucliadb.svc.cluster.local:8080"
     memory_search_nucliadb: str = "search.nucliadb.svc.cluster.local:8080"
+    internal_nucliadb_url: Optional[str] = None
+    postgresql_dsn: Optional[str] = None
+    allow_private_network_endpoints: bool = False
 
     idp_regional_grpc: str = "idp-grpc.idp-regional.svc.cluster.local:9090"
     dummy_idp: bool = False
@@ -26,9 +29,11 @@ class Settings(BaseSettings):
     valkey_url: str = "redis://arag-valkey-cluster"
     valkey_cluster_mode: bool = False
     answers_subject: str = (
-        "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.answer"
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer"
     )
-    oauth_subject: str = "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.oauth.{oauth_uuid}"
+    oauth_subject: str = (
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.oauth.{oauth_uuid}"
+    )
     activate_subject: str = "arag.activate"
     pubsub_keepalive_seconds: float = 20
     pubsub_stream_ttl_seconds: int = 300

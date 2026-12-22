@@ -10,6 +10,7 @@ from concurrent import futures
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import grpc
@@ -21,16 +22,15 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-from hyperforge_a2a.agent import A2AClientAgent
 from hyperforge_a2a.client import (
     build_grpc_client,
     build_send_request,
     collect_text_from_stream_response,
     extract_steps_from_stream_response,
 )
-from hyperforge_a2a.config import A2AAgentConfig
 from hyperforge_a2a.config_driver import A2ADriverConfig, A2AInnerConfig
 from hyperforge_a2a.driver import A2ADriver
+from hyperforge_a2a.toolkit import A2AToolkit, A2AToolkitConfig
 from nuclia_models.predict.generative_responses import GenerativeFullResponse
 from redis.asyncio import Redis
 
@@ -40,31 +40,52 @@ from hyperforge.a2a.executor import HyperforgeA2AExecutor, parse_routing_metadat
 from hyperforge.a2a.settings import A2ASettings
 from hyperforge.a2a.task_store import RedisA2ATaskStore
 from hyperforge.broker.local import LocalBroker
-from hyperforge.configure import load_all_configurations, scan
+from hyperforge.configure import load_entry_point_plugins
+from hyperforge.harness import (
+    HarnessAgent,
+    HarnessAgentConfig,
+    InteractionChannel,
+    TurnRequest,
+)
 from hyperforge.interaction import AnswerOperation, AragAnswer, Feedback
+from hyperforge.llm import NoopNuaClient
 from hyperforge.manager import Manager
-from hyperforge.memory.memory import NoMemorySessionMemory
-from hyperforge.models import MemoryConfig, Step
+from hyperforge.models import Context, Step
 from hyperforge.pubsub import UserToAgentInteraction
 from hyperforge.server.cache import NoCache
 from hyperforge.server.session import SessionManager
 from hyperforge.server.settings import Settings as ServerSettings
 from hyperforge.standalone.agent import StaticAgentManager
-from hyperforge.standalone.config import StandAloneAgentConfig, WorkflowConfig
+from hyperforge.standalone.config import StandaloneAgentConfig
 
 
-async def _a2a_client(endpoint: str, **config):
+async def _a2a_harness_client(
+    endpoint: str, *, feedback_enabled: bool = False, **config
+) -> tuple[HarnessAgent, Manager]:
     source = "remote-a2a"
-    client_agent = await A2AClientAgent.from_config(
-        A2AAgentConfig(source=source, **config)
+    tk = await A2AToolkit.from_config(
+        A2AToolkitConfig(source=source, namespace="a2a_remote", **config)
     )
-    driver = A2ADriver(
+    harness_cfg = HarnessAgentConfig(
+        execution_mode="code",
+        feedback_enabled=feedback_enabled,
+        code=(
+            "res = a2a_remote__ask(question=question)\n"
+            "ctxs = res.get('contexts', [])\n"
+            "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
+            "output({'answer': ans, 'contexts': ctxs})\n"
+        ),
+    )
+    agent = HarnessAgent(harness_cfg, toolkits=[tk])
+    manager = Manager()
+    manager.nua = NoopNuaClient()
+    manager.drivers[source] = A2ADriver(
         name="Remote A2A",
         provider="a2a",
         config=A2AInnerConfig(endpoint=endpoint),
         allow_private_network_endpoints=True,
     )
-    return client_agent, SimpleNamespace(drivers={source: driver})
+    return agent, manager
 
 
 class _FakeContext:
@@ -75,17 +96,12 @@ class _FakeContext:
         self.agent_manager = agent_manager
         self.broker = broker
         self.task_store = task_store
+        self.server_config = None
 
 
 class _FakeAgentManager:
-    def __init__(self, workflows: set[str] | None = None):
-        self.workflows = workflows or {"default"}
-
-    async def ensure_workflow_active(self, account, agent_id, workflow_id):
-        if workflow_id not in self.workflows:
-            from hyperforge.db import exceptions
-
-            raise exceptions.NotFoundError("Workflow not found")
+    async def ensure_agent_exists(self, account, agent_id):
+        pass
 
 
 class _InMemoryA2ATaskStore:
@@ -144,12 +160,16 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-async def _serve(executor, port: int, credentials=None, sdk_task_store=None):
+async def _serve(
+    executor, port: int, credentials=None, sdk_task_store=None, skills=None
+):
     settings = A2ASettings(a2a_grpc_host="127.0.0.1", a2a_grpc_port=port)
+    card = build_agent_card(settings, skills)
     handler = DefaultRequestHandler(
         executor,
         sdk_task_store or InMemoryTaskStore(),
-        build_agent_card(settings),
+        card,
+        extended_agent_card=card,
     )
     server = grpc.aio.server(futures.ThreadPoolExecutor(max_workers=4))
     a2a_pb2_grpc.add_A2AServiceServicer_to_server(GrpcHandler(handler), server)
@@ -314,11 +334,10 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
     captured = {}
 
     async def fake_stream_response(
-        app, websocket, account, agent_id, session, interaction, workflow_id="default"
+        app, websocket, account, agent_id, session, interaction
     ):
         captured["account"] = account
         captured["agent_id"] = agent_id
-        captured["workflow_id"] = workflow_id
         captured["session"] = session
         captured["question"] = interaction.question
         captured["headers"] = dict(interaction.headers)
@@ -352,7 +371,7 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
         a2a_allowed_forwarded_headers=["authorization"],
     )
     executor = HyperforgeA2AExecutor(
-        _FakeContext(settings, _FakeAgentManager({"wf1"}), task_store=a2a_task_store)
+        _FakeContext(settings, _FakeAgentManager(), task_store=a2a_task_store)
     )
     server = await _serve(executor, port)
 
@@ -361,7 +380,6 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
         request = build_send_request(
             "what is A2A?",
             {
-                "workflow_id": "wf1",
                 "headers": {"authorization": "test-header-value"},
             },
         )
@@ -382,7 +400,6 @@ async def test_a2a_grpc_round_trip(monkeypatch, a2a_task_store):
     assert all("Calling Logistics" not in text for text in texts)
     assert captured["account"] == "acc"
     assert captured["agent_id"] == "myagent"
-    assert captured["workflow_id"] == "wf1"
     assert captured["question"] == "what is A2A?"
     assert captured["headers"].get("authorization") == "test-header-value"
 
@@ -393,11 +410,10 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
     captured = {}
 
     async def deterministic_workflow(
-        app, websocket, account, agent_id, session, interaction, workflow_id="default"
+        app, websocket, account, agent_id, session, interaction
     ):
         captured["account"] = account
         captured["agent_id"] = agent_id
-        captured["workflow_id"] = workflow_id
         captured["headers"] = dict(interaction.headers)
         yield AragAnswer(operation=AnswerOperation.ANSWER, answer="deterministic ")
         yield AragAnswer(operation=AnswerOperation.ANSWER, answer="A2A response")
@@ -416,7 +432,7 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
         HyperforgeA2AExecutor(
             _FakeContext(
                 server_settings,
-                _FakeAgentManager({"deterministic-workflow"}),
+                _FakeAgentManager(),
                 task_store=a2a_task_store,
             )
         ),
@@ -424,29 +440,20 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
     )
 
     try:
-        client_agent, manager = await _a2a_client(
+        client_agent, manager = await _a2a_harness_client(
             f"127.0.0.1:{port}",
             id="local-a2a-client",
-            remote_workflow_id="deterministic-workflow",
             valid_headers=["authorization"],
         )
-        session = NoMemorySessionMemory(
-            MemoryConfig(),
-            "client-agent",
-            "default",
-            cache=None,  # type: ignore[arg-type]
-        )
-        session.init("local-a2a-session")
-        memory = session.start_question(
-            "Run the deterministic workflow",
+        turn = TurnRequest(
+            question="Run the deterministic workflow",
+            session_id="local-a2a-session",
+            agent_id="client-agent",
             headers={"authorization": "test-header-value"},
         )
 
-        context = await client_agent.a2a_query(
-            "Run the deterministic workflow",
-            memory,
-            manager=manager,  # type: ignore[arg-type]
-        )
+        result = await client_agent(turn, manager)
+        context: Context = result.contexts[0]
     finally:
         await server.stop(grace=1)
 
@@ -455,7 +462,6 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
     assert captured == {
         "account": "local",
         "agent_id": "deterministic-agent",
-        "workflow_id": "deterministic-workflow",
         "headers": {},
     }
 
@@ -463,9 +469,7 @@ async def test_a2a_client_agent_builds_context_from_streamed_workflow(
 @pytest.mark.asyncio
 async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
     """Run configured client, A2A server, broker, and workflow end to end."""
-    for module in ("hyperforge_static", "hyperforge_summarize"):
-        scan(module)
-        load_all_configurations(module)
+    load_entry_point_plugins()
 
     async def execute_raw(*_args, **_kwargs):
         return GenerativeFullResponse(answer="The A2A release is ready."), 0.0, 0.0
@@ -474,23 +478,26 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
 
     broker = LocalBroker(keepalive_ms=1_000)
     remote_agent_id = "remote-agent"
-    workflow_id = "default"
     agent_manager = StaticAgentManager(
         {
-            remote_agent_id: StandAloneAgentConfig(
-                workflows={
-                    workflow_id: WorkflowConfig(
-                        name="A2A E2E",
-                        context=[
-                            {
-                                "module": "static",
-                                "title": "Release status",
-                                "context": "The A2A release is ready for production.",
-                            }
-                        ],
-                        generation=[{"module": "summarize"}],
-                    )
-                }
+            remote_agent_id: StandaloneAgentConfig(
+                title="A2A E2E",
+                execution_mode="code",
+                toolkits=[
+                    {
+                        "toolkit": "static",
+                        "namespace": "docs",
+                        "title": "Release status",
+                        "context": "The A2A release is ready for production.",
+                    },
+                    {"toolkit": "synthesis", "namespace": "synth"},
+                ],
+                code=(
+                    "fetched = docs__get_static_context()\n"
+                    "ctxs = fetched.get('contexts', [])\n"
+                    "gen = synth__synthesize_answer(question=question, contexts=ctxs)\n"
+                    "output({'answer': gen['answer'], 'contexts': ctxs})\n"
+                ),
             )
         }
     )
@@ -512,6 +519,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
         a2a_account="local",
         a2a_agent_id=remote_agent_id,
     )
+    skills = await build_agent_skills(agent_manager, "local", remote_agent_id)
     server = await _serve(
         HyperforgeA2AExecutor(
             _FakeContext(
@@ -522,15 +530,28 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
             )
         ),
         port,
+        skills=skills,
     )
 
     try:
-        client_agent = await A2AClientAgent.from_config(
-            A2AAgentConfig(
+        tk = await A2AToolkit.from_config(
+            A2AToolkitConfig(
                 source="remote-a2a",
+                namespace="a2a_remote",
                 id="local-a2a-client",
-                remote_workflow_id=workflow_id,
             )
+        )
+        client_agent = HarnessAgent(
+            HarnessAgentConfig(
+                execution_mode="code",
+                code=(
+                    "res = a2a_remote__remote_agent(question=question)\n"
+                    "ctxs = res.get('contexts', [])\n"
+                    "ans = ctxs[0].get('summary', '') if ctxs else ''\n"
+                    "output({'answer': ans, 'contexts': ctxs})\n"
+                ),
+            ),
+            toolkits=[tk],
         )
         monkeypatch.setattr("hyperforge.manager.get_driver_klass", lambda _: A2ADriver)
         manager = await Manager.from_config(
@@ -542,23 +563,17 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
                     config=A2AInnerConfig(endpoint=f"127.0.0.1:{port}"),
                 )
             ],
-            nua=None,  # type: ignore[arg-type]
+            nua=NoopNuaClient(),
             allow_private_network_endpoints=True,
         )
-        session = NoMemorySessionMemory(
-            MemoryConfig(),
-            "client-agent",
-            "default",
-            cache=None,  # type: ignore[arg-type]
+        turn = TurnRequest(
+            question="Is the A2A release ready?",
+            session_id="local-a2a-session",
+            agent_id="client-agent",
         )
-        session.init("local-a2a-session")
-        memory = session.start_question("Is the A2A release ready?")
 
-        context = await client_agent.a2a_query(
-            "Is the A2A release ready?",
-            memory,
-            manager=manager,
-        )
+        result = await client_agent(turn, manager)
+        context = result.contexts[0]
     finally:
         await server.stop(grace=1)
         await worker.finalize()
@@ -570,9 +585,7 @@ async def test_a2a_client_server_workflow_end_to_end(monkeypatch):
 async def test_a2a_grpc_feedback_reply_continues_task(monkeypatch, a2a_task_store):
     captured = {}
 
-    async def feedback_workflow(
-        app, receiver, account, agent_id, session, interaction, workflow_id="default"
-    ):
+    async def feedback_workflow(app, receiver, account, agent_id, session, interaction):
         feedback = Feedback(
             request_id="request-1",
             feedback_id="feedback-1",
@@ -685,9 +698,7 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
 ):
     captured = []
 
-    async def feedback_workflow(
-        app, receiver, account, agent_id, session, interaction, workflow_id="default"
-    ):
+    async def feedback_workflow(app, receiver, account, agent_id, session, interaction):
         first_feedback = Feedback(
             request_id="request-1",
             feedback_id="feedback-1",
@@ -743,12 +754,14 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
     )
 
     try:
-        client_agent, manager = await _a2a_client(f"127.0.0.1:{port}", id="a2a-client")
-        session = NoMemorySessionMemory(
-            MemoryConfig(), "client-agent", "default", cache=NoCache()
+        client_agent, manager = await _a2a_harness_client(
+            f"127.0.0.1:{port}", feedback_enabled=True, id="a2a-client"
         )
-        session.init("a2a-feedback-session")
-        memory = session.start_question("Find sales data")
+        turn = TurnRequest(
+            question="Find sales data",
+            session_id="a2a-feedback-session",
+            agent_id="client-agent",
+        )
         requested_feedback = []
         responses = iter(["EMEA", "Germany"])
 
@@ -764,12 +777,12 @@ async def test_a2a_client_agent_answers_nested_remote_feedback(
                 request_id=feedback.request_id, response=next(responses)
             )
 
-        memory.set_feedback_fn(answer_feedback)
-        context = await client_agent.a2a_query(
-            "Find sales data",
-            memory,
-            manager=manager,  # type: ignore[arg-type]
+        result = await client_agent(
+            turn,
+            manager,
+            channel=InteractionChannel(request_feedback=answer_feedback),
         )
+        context = result.contexts[0]
     finally:
         await server.stop(grace=1)
 
@@ -803,7 +816,6 @@ def test_parse_routing_metadata_defaults_and_allowed_headers():
 
     assert routing.account == "account"
     assert routing.agent_id == "research-agent"
-    assert routing.workflow_id == "default"
     assert routing.session == "a2a-context"
     assert routing.headers == {"authorization": "test-header-value"}
     assert routing.arguments == {"limit": "3", "include_archived": "False"}
@@ -870,7 +882,7 @@ async def test_a2a_grpc_rejects_identity_metadata(monkeypatch, a2a_task_store):
     )
 
 
-async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
+async def test_a2a_grpc_rejects_configuration_selector(monkeypatch, a2a_task_store):
     async def fake_stream_response(*args, **kwargs):  # pragma: no cover - not called
         yield AragAnswer(operation=AnswerOperation.DONE)
 
@@ -886,7 +898,7 @@ async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
         HyperforgeA2AExecutor(
             _FakeContext(
                 settings,
-                _FakeAgentManager({"known-workflow"}),
+                _FakeAgentManager(),
                 task_store=a2a_task_store,
             )
         ),
@@ -895,7 +907,7 @@ async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
 
     try:
         client = build_grpc_client(f"127.0.0.1:{port}", use_tls=False)
-        request = build_send_request("hi", {"workflow_id": "unknown-workflow"})
+        request = build_send_request("hi", {"config_id": "unknown-workflow"})
         texts: list[str] = []
         async for response in client.send_message(request):
             texts.extend(collect_text_from_stream_response(response))
@@ -903,37 +915,28 @@ async def test_a2a_grpc_rejects_unknown_workflow(monkeypatch, a2a_task_store):
     finally:
         await server.stop(grace=1)
 
-    assert any("Unknown workflow_id: unknown-workflow" in text for text in texts)
+    assert any("Unknown A2A metadata field(s): config_id" in text for text in texts)
 
 
 def test_build_agent_card_defaults():
     card = build_agent_card(A2ASettings(a2a_grpc_host="127.0.0.1"))
     assert card.name == "Hyperforge"
     assert card.capabilities.streaming is True
+    assert card.capabilities.extended_agent_card is True
     assert card.skills
     assert card.supported_interfaces[0].protocol_binding == "GRPC"
 
 
-async def test_agent_card_advertises_configured_workflows():
-    agent_manager = StaticAgentManager(
-        {
-            "research-agent": StandAloneAgentConfig(
-                workflows={
-                    "answer": WorkflowConfig(
-                        name="Answer", description="Answer a question"
-                    ),
-                    "summarize": WorkflowConfig(
-                        name="Summarize", description="Summarize context"
-                    ),
-                }
+async def test_hosted_agent_card_advertises_one_agent():
+    agent_manager = SimpleNamespace(
+        get_agent_config_basic=AsyncMock(
+            return_value=SimpleNamespace(
+                title="Research", description="Answer a question"
             )
-        }
+        ),
     )
-
     skills = await build_agent_skills(agent_manager, "account", "research-agent")
     card = build_agent_card(A2ASettings(a2a_grpc_host="127.0.0.1"), skills)
-
     assert [(skill.id, skill.name, skill.description) for skill in card.skills] == [
-        ("research-agent:answer", "Answer", "Answer a question"),
-        ("research-agent:summarize", "Summarize", "Summarize context"),
+        ("research-agent", "Research", "Answer a question"),
     ]

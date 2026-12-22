@@ -88,6 +88,13 @@ class StandaloneSettings(BaseSettings):
         default=False,
         description="Whether to use Redis Cluster mode (only used if broker_redis_dsn is set).",
     )
+    postgresql_dsn: Optional[str] = Field(
+        default=None,
+        description=(
+            "Optional PostgreSQL DSN for durable Harness conversation storage and "
+            "long-term memory in standalone deployments (PostgresHarnessStorage / PostgresHarnessMemory)."
+        ),
+    )
     allow_private_network_endpoints: bool = Field(
         default=True,
         description="Allow drivers to connect to private network endpoints.",

@@ -23,10 +23,13 @@ class HarnessEventType(StrEnum):
     TOOL_COMPLETED = "tool.completed"
     TOOL_FAILED = "tool.failed"
     TOOLS_ACTIVATED = "tools.activated"
+    SKILLS_LOADED = "skills.loaded"
     INBOX_ADDED = "inbox.added"
     INBOX_CONSUMED = "inbox.consumed"
     FEEDBACK_REQUESTED = "feedback.requested"
     FEEDBACK_RESOLVED = "feedback.resolved"
+    OAUTH_REQUESTED = "oauth.requested"
+    OAUTH_RESOLVED = "oauth.resolved"
     MEMORY_REMEMBERED = "memory.remembered"
     MEMORY_FORGOTTEN = "memory.forgotten"
     COMPACTED = "context.compacted"
@@ -35,6 +38,7 @@ class HarnessEventType(StrEnum):
     LLM_FAILED = "llm.failed"
     PROCEDURAL_GUIDANCE = "procedural.guidance"
     PROCEDURAL_STEP = "procedural.step"
+    WORKFLOW_STEP = "workflow.step"
     WORKFLOW_MESSAGE = "workflow.message"
     TURN_COMPLETED = "turn.completed"
     TURN_INTERRUPTED = "turn.interrupted"
@@ -94,6 +98,12 @@ class HarnessEvent(BaseModel):
     type: HarnessEventType
     created_datetime: datetime = Field(default_factory=utcnow)
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class HarnessEventPage(BaseModel):
+    items: list[HarnessEvent] = Field(default_factory=list)
+    next_pointer: str | None = None
+    has_more: bool = False
 
 
 class HarnessMemory(BaseModel):

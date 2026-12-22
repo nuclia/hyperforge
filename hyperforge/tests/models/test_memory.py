@@ -1,91 +1,68 @@
-from nucliadb_models import CreateResourcePayload, InputConversationField
 from nucliadb_models.resource import KnowledgeBoxObj
-from nucliadb_models.text import TextField
-from nucliadb_sdk import NucliaDB
+from nucliadb_sdk.v2 import NucliaDBAsync
 
-from hyperforge.api.models import INFO_FIELD_ID
-from hyperforge.memory.memory import (
-    QUESTION_ANSWERS_FIELD,
-    QuestionMemory,
-    SessionMemory,
+from hyperforge.harness_sdk import (
+    HarnessConversation,
+    HarnessEvent,
+    HarnessEventType,
+    NucliaDBHarnessStorage,
 )
-from hyperforge.models import (
-    Chunk,
-    Context,
-    MemoryConfig,
-    NucliaDBMemoryConfig,
-    Rules,
-)
+from hyperforge.models import Chunk, Context
 
 
-async def test_memory_save_load(sdk: NucliaDB, arag_kb: KnowledgeBoxObj):
-    config = MemoryConfig(
-        nucliadb=NucliaDBMemoryConfig(url=sdk.base_url, kbid=arag_kb.uuid)
-    )
+async def test_nucliadb_harness_storage_save_load(
+    sdk_async: NucliaDBAsync, arag_kb: KnowledgeBoxObj
+):
+    storage = NucliaDBHarnessStorage(sdk_async, arag_kb.uuid)
 
-    resource = sdk.create_resource(
-        kbid=arag_kb.uuid,
-        content=CreateResourcePayload(
-            title="my session",
-            texts={INFO_FIELD_ID: TextField(body="some session info")},
-            conversations={QUESTION_ANSWERS_FIELD: InputConversationField()},
-        ),
-    )
-    rid = resource.uuid
+    assert await storage.get_conversation("sess-1") is None
 
-    # Initially empty
-    memory = SessionMemory.from_config(
-        config, "agent", workflow_id="default", rules=Rules(rules=[])
+    await storage.create_conversation(
+        HarnessConversation(id="sess-1", title="Bread session")
     )
-    memory.init(rid)
-    result, interactions = await memory.context_history()
-    assert result == ""
-    assert interactions == 0
-
-    # After a question, it has a Q & A
-    q = memory.start_question("How to make bread?")
-    await q.add_answer("With ingredients and love", "module", "path")
-    await q.add_final_answer()
-    await q.save()
-    result, interactions = await memory.context_history()
-    assert (
-        interactions == 1
-        and result
-        == "- Question: How to make bread?\n- Answer: With ingredients and love\n"
-    )
-    # After a reload, it still has the Q & A
-    memory = SessionMemory.from_config(
-        config, "agent", workflow_id="default", rules=Rules(rules=[])
-    )
-    memory.init(rid)
-    result, interactions = await memory.context_history()
-    assert (
-        interactions == 1
-        and result
-        == "- Question: How to make bread?\n- Answer: With ingredients and love\n"
-    )
-
-
-def test_contexts_markdown_can_include_summaries_with_chunks():
-    session = SessionMemory.from_config(
-        MemoryConfig(), "agent", workflow_id="default", rules=Rules(rules=[])
-    )
-    memory = QuestionMemory(session, "What is the answer?")
-    memory.contexts = [
-        Context(
-            original_question_uuid="question-1",
-            actual_question_uuid="question-1",
-            question="What is the answer?",
-            source="test",
-            agent="test",
-            summary="The answer is already known from an upstream tool.",
-            citations_id="block-AA",
-            chunks=[Chunk(chunk_id="chunk-1", text="Supporting source text")],
+    await storage.append_event(
+        HarnessEvent(
+            id="ev-1",
+            conversation_id="sess-1",
+            turn_id="t1",
+            type=HarnessEventType.TURN_STARTED,
+            payload={"prompt": "How to make bread?"},
         )
-    ]
+    )
+    await storage.append_event(
+        HarnessEvent(
+            id="ev-2",
+            conversation_id="sess-1",
+            turn_id="t1",
+            type=HarnessEventType.TURN_COMPLETED,
+            payload={"text": "With ingredients and love", "is_answered": True},
+        )
+    )
 
-    markdown = memory.contexts_markdown(include_summaries=True)
+    reloaded = NucliaDBHarnessStorage(sdk_async, arag_kb.uuid)
+    events = [ev async for ev in reloaded.iter_events("sess-1")]
+    assert len(events) == 2
+    assert events[0].payload["prompt"] == "How to make bread?"
+    assert events[1].payload["text"] == "With ingredients and love"
 
-    assert "The answer is already known from an upstream tool." in markdown
-    assert "[block-AA-0]" in markdown
-    assert "Supporting source text" in markdown
+    page1 = await reloaded.list_events("sess-1", limit=1)
+    assert [ev.id for ev in page1.items] == ["ev-1"]
+    assert page1.has_more is True
+    assert page1.next_pointer == "ev-1"
+    page2 = await reloaded.list_events("sess-1", limit=1, pointer=page1.next_pointer)
+    assert [ev.id for ev in page2.items] == ["ev-2"]
+    assert page2.has_more is False
+    assert page2.next_pointer is None
+
+
+def test_context_markdown_renders_chunks_and_summary():
+    ctx = Context(
+        summary="The answer is already known from an upstream tool.",
+        citations_id="block-AA",
+        chunks=[Chunk(chunk_id="chunk-1", text="Supporting source text")],
+    )
+    assert "The answer is already known from an upstream tool." in (
+        ctx.answer_summary_markdown()
+    )
+    assert "[block-AA-0]" in ctx.context_markdown()
+    assert "Supporting source text" in ctx.context_markdown()

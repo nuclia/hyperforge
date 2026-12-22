@@ -40,6 +40,7 @@ class A2ASettings(BaseSettings):
     # workflow-derived Agent Card.
     a2a_account: Optional[str] = None
     a2a_agent_id: Optional[str] = None
+    a2a_server_id: Optional[str] = None
     a2a_auth_enabled: bool = False
     a2a_authorizer_url: Optional[str] = None
     a2a_authorizer_timeout_seconds: float = Field(default=5, gt=0)
@@ -52,9 +53,11 @@ class A2ASettings(BaseSettings):
     valkey_cluster_mode: bool = False
     activate_subject: str = "arag.activate"
     answers_subject: str = (
-        "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.answer"
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.answer"
     )
-    oauth_subject: str = "arag.{account}.{agent_id}.{workflow_id}.{session}.{question}.oauth.{oauth_uuid}"
+    oauth_subject: str = (
+        "arag.{account}.{agent_id}.{config_id}.{session}.{question}.oauth.{oauth_uuid}"
+    )
     pubsub_keepalive_seconds: float = 20
     pubsub_stream_ttl_seconds: int = 300
 

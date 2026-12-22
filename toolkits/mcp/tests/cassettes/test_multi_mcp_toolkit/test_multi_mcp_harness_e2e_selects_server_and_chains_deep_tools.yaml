@@ -1,0 +1,1276 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-nuclia-nuakey:
+      - DUMMY
+    method: GET
+    uri: https://europe-1.dp.progress.cloud/api/authorizer/info
+  response:
+    body:
+      string: '{"auth":"nua_key","user":{"identity_type":"nua_key","user_id":"7f193356-2ec9-48b6-96dd-f7e444bc278c","account_id":"4f9285c7-7151-4431-94e6-3f1fb0d66aca","account_type":"v3enterprise","allow_kb_management":false},"ip_info":null}'
+    headers:
+      alt-svc:
+      - h3=":443"; ma=2592000
+      content-length:
+      - '227'
+      content-type:
+      - application/json
+      date:
+      - Tue, 08 Dec 2026 16:55:10 GMT
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '145'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "multi_mcp_summarize_tools",
+      "system": "\nContext: There are many tools available for a user. However, the
+      number of tools can be large, and it is not always practical to present all
+      of them at once. We need to create a summary of them that accurately reflects
+      the capabilities they provide.\n\nThe user present you with the tools available
+      to them, and you must create a summary of the tools that is accurate and comprehensive.
+      The summary should include the capabilities of the tools and when they should
+      be used.", "chat_history": [], "context": [], "query_context": {}, "query_context_order":
+      {}, "truncate": true, "user_prompt": {"prompt": "Summarize the capabilities
+      of the following MCP server tools concisely (2-4 sentences) so a router agent
+      can decide when to select this MCP server:\n\nServer: Calculation & Math Server
+      (`calc`)\n- `add`: Add two numbers.\n- `multiply`: Multiply two numbers.\n"},
+      "citations": null, "citation_threshold": null, "generative_model": "chatgpt-azure-5.6-luna",
+      "max_tokens": 512, "query_context_images": {}, "prefer_markdown": null, "json_schema":
+      null, "format_prompt": false, "rerank_context": false, "tools": [], "tool_choice":
+      {"type": "required"}, "reasoning": false, "seed": null, "image_generation":
+      false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '1252'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: '{"chunk":{"type":"text","text":"The"}}
+
+        {"chunk":{"type":"text","text":" Calculation"}}
+
+        {"chunk":{"type":"text","text":" &"}}
+
+        {"chunk":{"type":"text","text":" Math"}}
+
+        {"chunk":{"type":"text","text":" Server"}}
+
+        {"chunk":{"type":"text","text":" (`"}}
+
+        {"chunk":{"type":"text","text":"calc"}}
+
+        {"chunk":{"type":"text","text":"`)"}}
+
+        {"chunk":{"type":"text","text":" provides"}}
+
+        {"chunk":{"type":"text","text":" basic"}}
+
+        {"chunk":{"type":"text","text":" arithmetic"}}
+
+        {"chunk":{"type":"text","text":" through"}}
+
+        {"chunk":{"type":"text","text":" `"}}
+
+        {"chunk":{"type":"text","text":"add"}}
+
+        {"chunk":{"type":"text","text":"`"}}
+
+        {"chunk":{"type":"text","text":" and"}}
+
+        {"chunk":{"type":"text","text":" `multiply"}}
+
+        {"chunk":{"type":"text","text":"`, each"}}
+
+        {"chunk":{"type":"text","text":" operating on"}}
+
+        {"chunk":{"type":"text","text":" two numbers"}}
+
+        {"chunk":{"type":"text","text":". Select"}}
+
+        {"chunk":{"type":"text","text":" this server"}}
+
+        {"chunk":{"type":"text","text":" when a"}}
+
+        {"chunk":{"type":"text","text":" task requires numerical"}}
+
+        {"chunk":{"type":"text","text":" addition or multiplication"}}
+
+        {"chunk":{"type":"text","text":", especially for"}}
+
+        {"chunk":{"type":"text","text":" precise calculations that"}}
+
+        {"chunk":{"type":"text","text":" should be delegated"}}
+
+        {"chunk":{"type":"text","text":" to a tool"}}
+
+        {"chunk":{"type":"text","text":"."}}
+
+        {"chunk":{"type":"status","code":"0"}}
+
+        {"chunk":{"type":"meta","input_tokens":6,"output_tokens":13,"model_input_tokens":162,"model_output_tokens":53,"timings":{"generative_first_chunk":0.5137088290066458,"generative":0.92306937801186},"input_nuclia_tokens":0.006,"output_nuclia_tokens":0.013}}
+
+        {"chunk":{"normalized_tokens":{"input":0.00648,"output":0.01272,"image":0.0},"customer_key_tokens":{"input":0.0,"output":0.0,"image":0.0},"type":"consumption"}}
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Tue, 08 Dec 2026 16:55:11 GMT
+      nuclia-learning-id:
+      - 6120aaab2e6f480db7a42c81304d86c6
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '607'
+      x-nuclia-trace-id:
+      - cc3daa23cf84aea6ae0d897d36db1702
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "multi_mcp_summarize_prompts",
+      "system": null, "chat_history": [], "context": [], "query_context": {}, "query_context_order":
+      {}, "truncate": true, "user_prompt": {"prompt": "Summarize the domain workflows/prompts
+      offered by this MCP server concisely (1-3 sentences):\n\nServer: Calculation
+      & Math Server (`calc`)\n- `multiplication_tool_advice`: Explain multiplication
+      steps clearly using fruit-basket examples.\n"}, "citations": null, "citation_threshold":
+      null, "generative_model": "chatgpt-azure-5.6-luna", "max_tokens": 384, "query_context_images":
+      {}, "prefer_markdown": null, "json_schema": null, "format_prompt": false, "rerank_context":
+      false, "tools": [], "tool_choice": {"type": "required"}, "reasoning": false,
+      "seed": null, "image_generation": false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '761'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: '{"chunk":{"type":"text","text":"The"}}
+
+        {"chunk":{"type":"text","text":" Calculation"}}
+
+        {"chunk":{"type":"text","text":" &"}}
+
+        {"chunk":{"type":"text","text":" Math"}}
+
+        {"chunk":{"type":"text","text":" Server"}}
+
+        {"chunk":{"type":"text","text":" offers"}}
+
+        {"chunk":{"type":"text","text":" `"}}
+
+        {"chunk":{"type":"text","text":"multip"}}
+
+        {"chunk":{"type":"text","text":"lication"}}
+
+        {"chunk":{"type":"text","text":"_tool"}}
+
+        {"chunk":{"type":"text","text":"_ad"}}
+
+        {"chunk":{"type":"text","text":"vice"}}
+
+        {"chunk":{"type":"text","text":"`,"}}
+
+        {"chunk":{"type":"text","text":" which"}}
+
+        {"chunk":{"type":"text","text":" explains"}}
+
+        {"chunk":{"type":"text","text":" multiplication"}}
+
+        {"chunk":{"type":"text","text":" step by"}}
+
+        {"chunk":{"type":"text","text":" step using"}}
+
+        {"chunk":{"type":"text","text":" intuitive fruit"}}
+
+        {"chunk":{"type":"text","text":"-basket"}}
+
+        {"chunk":{"type":"text","text":" examples."}}
+
+        {"chunk":{"type":"status","code":"0"}}
+
+        {"chunk":{"type":"meta","input_tokens":3,"output_tokens":7,"model_input_tokens":65,"model_output_tokens":30,"timings":{"generative_first_chunk":0.5719955080021464,"generative":0.8499253670015605},"input_nuclia_tokens":0.003,"output_nuclia_tokens":0.007}}
+
+        {"chunk":{"normalized_tokens":{"input":0.0026,"output":0.0072,"image":0.0},"customer_key_tokens":{"input":0.0,"output":0.0,"image":0.0},"type":"consumption"}}
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Tue, 08 Dec 2026 16:55:12 GMT
+      nuclia-learning-id:
+      - ed15f8879ff440e6ad7f8abae8773804
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '598'
+      x-nuclia-trace-id:
+      - eae1e098fde59d6b70674d1e44aff60d
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "multi_mcp_summarize_tools",
+      "system": "\nContext: There are many tools available for a user. However, the
+      number of tools can be large, and it is not always practical to present all
+      of them at once. We need to create a summary of them that accurately reflects
+      the capabilities they provide.\n\nThe user present you with the tools available
+      to them, and you must create a summary of the tools that is accurate and comprehensive.
+      The summary should include the capabilities of the tools and when they should
+      be used.", "chat_history": [], "context": [], "query_context": {}, "query_context_order":
+      {}, "truncate": true, "user_prompt": {"prompt": "Summarize the capabilities
+      of the following MCP server tools concisely (2-4 sentences) so a router agent
+      can decide when to select this MCP server:\n\nServer: Weather & Elevation Server
+      (`weather`)\n- `get_city_forecast`: Return current temperature and sky condition
+      for a city.\n- `get_city_elevation_meters`: Return city elevation above sea
+      level in meters.\n"}, "citations": null, "citation_threshold": null, "generative_model":
+      "chatgpt-azure-5.6-luna", "max_tokens": 512, "query_context_images": {}, "prefer_markdown":
+      null, "json_schema": null, "format_prompt": false, "rerank_context": false,
+      "tools": [], "tool_choice": {"type": "required"}, "reasoning": false, "seed":
+      null, "image_generation": false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '1354'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: "{\"chunk\":{\"type\":\"text\",\"text\":\"The\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" Weather\"}}\n{\"chunk\":{\"type\":\"text\",\"text\"\
+        :\" &\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" Elev\"}}\n{\"chunk\"\
+        :{\"type\":\"text\",\"text\":\"ation\"}}\n{\"chunk\":{\"type\":\"text\",\"\
+        text\":\" server\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" provides\"\
+        }}\n{\"chunk\":{\"type\":\"text\",\"text\":\" basic\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" city\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"\
+        -level\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" environmental\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\" information\"}}\n{\"chunk\":{\"\
+        type\":\"text\",\"text\":\".\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"\
+        \ Use\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" `\"}}\n{\"chunk\":{\"\
+        type\":\"text\",\"text\":\"get\"}}\n{\"chunk\":{\"type\":\"text\",\"text\"\
+        :\"_city_fore\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"cast`\"}}\n{\"\
+        chunk\":{\"type\":\"text\",\"text\":\" to retrieve\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" a city\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"\
+        \u2019s current\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" temperature\
+        \ and\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" sky condition\"}}\n{\"\
+        chunk\":{\"type\":\"text\",\"text\":\", and `\"}}\n{\"chunk\":{\"type\":\"\
+        text\",\"text\":\"get_city_e\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"\
+        levation_meters\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"` to find\"\
+        }}\n{\"chunk\":{\"type\":\"text\",\"text\":\" its elevation above\"}}\n{\"\
+        chunk\":{\"type\":\"text\",\"text\":\" sea level in\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" meters.\"}}\n{\"chunk\":{\"type\":\"status\",\"code\"\
+        :\"0\"}}\n{\"chunk\":{\"type\":\"meta\",\"input_tokens\":7,\"output_tokens\"\
+        :13,\"model_input_tokens\":182,\"model_output_tokens\":54,\"timings\":{\"\
+        generative_first_chunk\":0.49162127304589376,\"generative\":0.998044453037437},\"\
+        input_nuclia_tokens\":0.007,\"output_nuclia_tokens\":0.013}}\n{\"chunk\":{\"\
+        normalized_tokens\":{\"input\":0.00728,\"output\":0.01296,\"image\":0.0},\"\
+        customer_key_tokens\":{\"input\":0.0,\"output\":0.0,\"image\":0.0},\"type\"\
+        :\"consumption\"}}\n"
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Tue, 08 Dec 2026 16:55:13 GMT
+      nuclia-learning-id:
+      - 4144df98931a4075ad0d980bc16cf3bc
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '497'
+      x-nuclia-trace-id:
+      - cc3daa23cf84aea6ae0d897d36db1702
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"question": "", "retrieval": true, "user_id": "multi_mcp_summarize_prompts",
+      "system": null, "chat_history": [], "context": [], "query_context": {}, "query_context_order":
+      {}, "truncate": true, "user_prompt": {"prompt": "Summarize the domain workflows/prompts
+      offered by this MCP server concisely (1-3 sentences):\n\nServer: Weather & Elevation
+      Server (`weather`)\n- `travel_packing_advice`: Suggest clothing layers based
+      on destination forecast and elevation.\n"}, "citations": null, "citation_threshold":
+      null, "generative_model": "chatgpt-azure-5.6-luna", "max_tokens": 384, "query_context_images":
+      {}, "prefer_markdown": null, "json_schema": null, "format_prompt": false, "rerank_context":
+      false, "tools": [], "tool_choice": {"type": "required"}, "reasoning": false,
+      "seed": null, "image_generation": false}'
+    headers:
+      accept:
+      - application/x-ndjson
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '763'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-origin:
+      - RAO
+      x-show-consumption:
+      - 'true'
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/chat
+  response:
+    body:
+      string: "{\"chunk\":{\"type\":\"text\",\"text\":\"The\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" Weather\"}}\n{\"chunk\":{\"type\":\"text\",\"text\"\
+        :\" &\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" Elev\"}}\n{\"chunk\"\
+        :{\"type\":\"text\",\"text\":\"ation\"}}\n{\"chunk\":{\"type\":\"text\",\"\
+        text\":\" Server\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" offers\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\" a\"}}\n{\"chunk\":{\"type\":\"text\"\
+        ,\"text\":\" `\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"travel\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\"_p\"}}\n{\"chunk\":{\"type\":\"text\"\
+        ,\"text\":\"acking\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"_ad\"}}\n\
+        {\"chunk\":{\"type\":\"text\",\"text\":\"vice\"}}\n{\"chunk\":{\"type\":\"\
+        text\",\"text\":\"`\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\" workflow\"\
+        }}\n{\"chunk\":{\"type\":\"text\",\"text\":\" that recommends\"}}\n{\"chunk\"\
+        :{\"type\":\"text\",\"text\":\" appropriate clothing\"}}\n{\"chunk\":{\"type\"\
+        :\"text\",\"text\":\" layers using\"}}\n{\"chunk\":{\"type\":\"text\",\"text\"\
+        :\" a destination\"}}\n{\"chunk\":{\"type\":\"text\",\"text\":\"\u2019s weather\"\
+        }}\n{\"chunk\":{\"type\":\"text\",\"text\":\" forecast and\"}}\n{\"chunk\"\
+        :{\"type\":\"text\",\"text\":\" elevation.\"}}\n{\"chunk\":{\"type\":\"status\"\
+        ,\"code\":\"0\"}}\n{\"chunk\":{\"type\":\"meta\",\"input_tokens\":3,\"output_tokens\"\
+        :8,\"model_input_tokens\":66,\"model_output_tokens\":34,\"timings\":{\"generative_first_chunk\"\
+        :0.6272899730247445,\"generative\":0.9831011400092393},\"input_nuclia_tokens\"\
+        :0.003,\"output_nuclia_tokens\":0.008}}\n{\"chunk\":{\"normalized_tokens\"\
+        :{\"input\":0.00264,\"output\":0.00816,\"image\":0.0},\"customer_key_tokens\"\
+        :{\"input\":0.0,\"output\":0.0,\"image\":0.0},\"type\":\"consumption\"}}\n"
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      content-type:
+      - application/x-ndjson
+      date:
+      - Tue, 08 Dec 2026 16:55:15 GMT
+      nuclia-learning-id:
+      - a5f42bba3fa14e65ac07447c3b4de51c
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-luna
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '733'
+      x-nuclia-trace-id:
+      - e7ab93f82c06172a45b7e63a337c1d3b
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an assistant connected
+      to multiple MCP servers through a summarized Multi-MCP router. Select the appropriate
+      MCP server first and then call its loaded tools step by step for all calculations.\n\n##
+      Active Skills\n\n### Skill: Multi-MCP Two-Stage Server Selection & Deep Interaction
+      (`hub__multi_mcp_router_guide`)\nFollow this two-stage workflow whenever answering
+      questions with Multi-MCP:\n1. **Choose MCP Server**: Review the summarized servers
+      below and call `hub__select_mcp_server(server_id=...)` for the server whose
+      tools/prompts match the task.\n2. **Deep Interaction**: Once `hub__select_mcp_server`
+      loads the chosen server''s tools, call those loaded tools directly across one
+      or more turns until the task is completely resolved. You may select an additional
+      MCP server if a task spans multiple domains.\n\nSummarized MCP Servers:\n- `calc`
+      (**Calculation & Math Server**)\n  - The Calculation & Math Server (`calc`)
+      provides basic arithmetic through `add` and `multiply`, each operating on two
+      numbers. Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\n  -
+      The Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\n- `weather`
+      (**Weather & Elevation Server**)\n  - The Weather & Elevation server provides
+      basic city-level environmental information. Use `get_city_forecast` to retrieve
+      a city\u2019s current temperature and sky condition, and `get_city_elevation_meters`
+      to find its elevation above sea level in meters.\n  - The Weather & Elevation
+      Server offers a `travel_packing_advice` workflow that recommends appropriate
+      clothing layers using a destination\u2019s weather forecast and elevation.\n\nRecommended
+      tools: `hub__select_mcp_server`\n\nSkills provide specialized instructions and
+      workflows for specific tasks and connectors.\nCall `load_skill` when a task
+      matches an available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>hub__server_calc</id>\n    <name>MCP
+      Server: Calculation & Math Server (calc)</name>\n    <description>The Calculation
+      & Math Server (`calc`) provides basic arithmetic through `add` and `multiply`,
+      each operating on two numbers. Select this server when a task requires numerical
+      addition or multiplication, especially for precise calculations that should
+      be delegated to a tool. The Calculation & Math Server offers `multiplication_tool_advice`,
+      which explains multiplication step by step using intuitive fruit-basket examples.</description>\n  </skill>\n  <skill>\n    <id>hub__server_weather</id>\n    <name>MCP
+      Server: Weather & Elevation Server (weather)</name>\n    <description>The Weather
+      & Elevation server provides basic city-level environmental information. Use
+      `get_city_forecast` to retrieve a city\u2019s current temperature and sky condition,
+      and `get_city_elevation_meters` to find its elevation above sea level in meters.
+      The Weather & Elevation Server offers a `travel_packing_advice` workflow that
+      recommends appropriate clothing layers using a destination\u2019s weather forecast
+      and elevation.</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "Use the MCP tools step by step to calculate (6 * 7) + 15."}], "model":
+      "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools": [{"type":
+      "function", "function": {"name": "hub__select_mcp_server", "description": "Select
+      an MCP server to load and activate its full toolset and prompts for deep interaction.\nAvailable
+      MCP servers (summarized):\n- `calc` (Calculation & Math Server): The Calculation
+      & Math Server (`calc`) provides basic arithmetic through `add` and `multiply`,
+      each operating on two numbers. Select this server when a task requires numerical
+      addition or multiplication, especially for precise calculations that should
+      be delegated to a tool. | The Calculation & Math Server offers `multiplication_tool_advice`,
+      which explains multiplication step by step using intuitive fruit-basket examples.\n-
+      `weather` (Weather & Elevation Server): The Weather & Elevation server provides
+      basic city-level environmental information. Use `get_city_forecast` to retrieve
+      a city\u2019s current temperature and sky condition, and `get_city_elevation_meters`
+      to find its elevation above sea level in meters. | The Weather & Elevation Server
+      offers a `travel_packing_advice` workflow that recommends appropriate clothing
+      layers using a destination\u2019s weather forecast and elevation.", "parameters":
+      {"properties": {"server_id": {"description": "Identifier of the MCP server to
+      select and load tools from.", "title": "Server Id", "type": "string", "enum":
+      ["calc", "weather"]}}, "required": ["server_id"], "title": "SelectMCPServerInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '7708'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"6fd2464835c248b098563a8afd312a2d","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796748918,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"6fd2464835c248b098563a8afd312a2d","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_xLaAWTKqNeI7RUIQzHPwI1Dk","function":{"arguments":"{\"server_id\":\"calc\"}","name":"hub__select_mcp_server"},"type":"function"}]},"index":0}],"created":1796748918,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"6fd2464835c248b098563a8afd312a2d","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796748918,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":91,"prompt_tokens":530,"total_tokens":621,"nuclia_input_tokens":0.53,"nuclia_output_tokens":0.091,"model_input_tokens":1324,"model_output_tokens":38}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 08 Dec 2026 16:55:17 GMT
+      nuclia-learning-id:
+      - 6fd2464835c248b098563a8afd312a2d
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '1190'
+      x-nuclia-trace-id:
+      - 686aba8864a5f607fec11fdedb875c25
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an assistant connected
+      to multiple MCP servers through a summarized Multi-MCP router. Select the appropriate
+      MCP server first and then call its loaded tools step by step for all calculations.\n\n##
+      Active Skills\n\n### Skill: Multi-MCP Two-Stage Server Selection & Deep Interaction
+      (`hub__multi_mcp_router_guide`)\nFollow this two-stage workflow whenever answering
+      questions with Multi-MCP:\n1. **Choose MCP Server**: Review the summarized servers
+      below and call `hub__select_mcp_server(server_id=...)` for the server whose
+      tools/prompts match the task.\n2. **Deep Interaction**: Once `hub__select_mcp_server`
+      loads the chosen server''s tools, call those loaded tools directly across one
+      or more turns until the task is completely resolved. You may select an additional
+      MCP server if a task spans multiple domains.\n\nSummarized MCP Servers:\n- `calc`
+      (**Calculation & Math Server**)\n  - The Calculation & Math Server (`calc`)
+      provides basic arithmetic through `add` and `multiply`, each operating on two
+      numbers. Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\n  -
+      The Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\n- `weather`
+      (**Weather & Elevation Server**)\n  - The Weather & Elevation server provides
+      basic city-level environmental information. Use `get_city_forecast` to retrieve
+      a city\u2019s current temperature and sky condition, and `get_city_elevation_meters`
+      to find its elevation above sea level in meters.\n  - The Weather & Elevation
+      Server offers a `travel_packing_advice` workflow that recommends appropriate
+      clothing layers using a destination\u2019s weather forecast and elevation.\n\nRecommended
+      tools: `hub__select_mcp_server`\n\nSkills provide specialized instructions and
+      workflows for specific tasks and connectors.\nCall `load_skill` when a task
+      matches an available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>hub__server_calc</id>\n    <name>MCP
+      Server: Calculation & Math Server (calc)</name>\n    <description>The Calculation
+      & Math Server (`calc`) provides basic arithmetic through `add` and `multiply`,
+      each operating on two numbers. Select this server when a task requires numerical
+      addition or multiplication, especially for precise calculations that should
+      be delegated to a tool. The Calculation & Math Server offers `multiplication_tool_advice`,
+      which explains multiplication step by step using intuitive fruit-basket examples.</description>\n  </skill>\n  <skill>\n    <id>hub__server_weather</id>\n    <name>MCP
+      Server: Weather & Elevation Server (weather)</name>\n    <description>The Weather
+      & Elevation server provides basic city-level environmental information. Use
+      `get_city_forecast` to retrieve a city\u2019s current temperature and sky condition,
+      and `get_city_elevation_meters` to find its elevation above sea level in meters.
+      The Weather & Elevation Server offers a `travel_packing_advice` workflow that
+      recommends appropriate clothing layers using a destination\u2019s weather forecast
+      and elevation.</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "Use the MCP tools step by step to calculate (6 * 7) + 15."}, {"role":
+      "assistant", "content": null, "tool_calls": [{"id": "call_xLaAWTKqNeI7RUIQzHPwI1Dk",
+      "type": "function", "function": {"name": "hub__select_mcp_server", "arguments":
+      "{\"server_id\": \"calc\"}"}}]}, {"role": "tool", "content": "{\"activated_tools\":[{\"description\":\"Add
+      two numbers.\",\"name\":\"hub__calc_add\",\"parameters\":{\"properties\":{\"a\":{\"title\":\"A\",\"type\":\"number\"},\"b\":{\"title\":\"B\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"title\":\"addArguments\",\"type\":\"object\"}},{\"description\":\"Multiply
+      two numbers.\",\"name\":\"hub__calc_multiply\",\"parameters\":{\"properties\":{\"a\":{\"title\":\"A\",\"type\":\"number\"},\"b\":{\"title\":\"B\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"title\":\"multiplyArguments\",\"type\":\"object\"}},{\"description\":\"Fetch
+      and render a named prompt template from the MCP server.\",\"name\":\"hub__calc_get_mcp_prompt\",\"parameters\":{\"properties\":{\"arguments\":{\"additionalProperties\":{\"type\":\"string\"},\"description\":\"String
+      arguments passed to the MCP prompt.\",\"title\":\"Arguments\",\"type\":\"object\"},\"name\":{\"description\":\"Exact
+      MCP prompt name.\",\"title\":\"Name\",\"type\":\"string\"}},\"required\":[\"name\"],\"title\":\"GetMCPPromptInput\",\"type\":\"object\"}}],\"next_step\":\"Tools
+      for this MCP server are now loaded into your active toolset. Call the loaded
+      tools directly (e.g. `hub__calc_add`, `hub__calc_multiply`, `hub__calc_get_mcp_prompt`)
+      across as many turns as needed to complete the task, or call `select_mcp_server`
+      again if you also need another MCP server.\",\"prompts\":[{\"arguments\":[],\"description\":\"Explain
+      multiplication steps clearly using fruit-basket examples.\",\"instructions\":\"Use
+      `multiply` first and `add` second when combining products and sums.\",\"name\":\"multiplication_tool_advice\"}],\"prompts_summary\":\"The
+      Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\",\"resources\":[],\"server_id\":\"calc\",\"server_instructions\":\"\",\"title\":\"Calculation
+      & Math Server\",\"tools_summary\":\"The Calculation & Math Server (`calc`) provides
+      basic arithmetic through `add` and `multiply`, each operating on two numbers.
+      Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\"}",
+      "tool_call_id": "call_xLaAWTKqNeI7RUIQzHPwI1Dk"}], "model": "chatgpt-azure-5.6-terra",
+      "stream": true, "max_tokens": 50000, "tools": [{"type": "function", "function":
+      {"name": "hub__select_mcp_server", "description": "Select an MCP server to load
+      and activate its full toolset and prompts for deep interaction.\nAvailable MCP
+      servers (summarized):\n- `calc` (Calculation & Math Server): The Calculation
+      & Math Server (`calc`) provides basic arithmetic through `add` and `multiply`,
+      each operating on two numbers. Select this server when a task requires numerical
+      addition or multiplication, especially for precise calculations that should
+      be delegated to a tool. | The Calculation & Math Server offers `multiplication_tool_advice`,
+      which explains multiplication step by step using intuitive fruit-basket examples.\n-
+      `weather` (Weather & Elevation Server): The Weather & Elevation server provides
+      basic city-level environmental information. Use `get_city_forecast` to retrieve
+      a city\u2019s current temperature and sky condition, and `get_city_elevation_meters`
+      to find its elevation above sea level in meters. | The Weather & Elevation Server
+      offers a `travel_packing_advice` workflow that recommends appropriate clothing
+      layers using a destination\u2019s weather forecast and elevation.", "parameters":
+      {"properties": {"server_id": {"description": "Identifier of the MCP server to
+      select and load tools from.", "title": "Server Id", "type": "string", "enum":
+      ["calc", "weather"]}}, "required": ["server_id"], "title": "SelectMCPServerInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "hub__calc_add",
+      "description": "Add two numbers.", "parameters": {"properties": {"a": {"title":
+      "A", "type": "number"}, "b": {"title": "B", "type": "number"}}, "required":
+      ["a", "b"], "title": "addArguments", "type": "object"}}}, {"type": "function",
+      "function": {"name": "hub__calc_multiply", "description": "Multiply two numbers.",
+      "parameters": {"properties": {"a": {"title": "A", "type": "number"}, "b": {"title":
+      "B", "type": "number"}}, "required": ["a", "b"], "title": "multiplyArguments",
+      "type": "object"}}}, {"type": "function", "function": {"name": "hub__calc_get_mcp_prompt",
+      "description": "Fetch and render a named prompt template from the MCP server.",
+      "parameters": {"properties": {"name": {"description": "Exact MCP prompt name.",
+      "title": "Name", "type": "string"}, "arguments": {"additionalProperties": {"type":
+      "string"}, "description": "String arguments passed to the MCP prompt.", "title":
+      "Arguments", "type": "object"}}, "required": ["name"], "title": "GetMCPPromptInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "spawn_agent",
+      "description": "", "parameters": {"properties": {"prompt": {"title": "Prompt",
+      "type": "string"}, "include_history": {"default": false, "title": "Include History",
+      "type": "boolean"}}, "required": ["prompt"], "title": "SpawnAgentInput", "type":
+      "object"}}}, {"type": "function", "function": {"name": "send_message", "description":
+      "", "parameters": {"properties": {"agent_id": {"title": "Agent Id", "type":
+      "string"}, "message": {"title": "Message", "type": "string"}}, "required": ["agent_id",
+      "message"], "title": "SendMessageInput", "type": "object"}}}, {"type": "function",
+      "function": {"name": "wait_agent", "description": "", "parameters": {"properties":
+      {"agent_id": {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"],
+      "title": "AgentIdInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "compact", "description": "", "parameters": {"properties": {"summary":
+      {"title": "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '11156'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"37b989c158fb47a587fdb17895203b2a","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796748919,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"37b989c158fb47a587fdb17895203b2a","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_i8Egzz4rY5wr3nq8HiFjZSzc","function":{"arguments":"{\"a\":6,\"b\":7}","name":"hub__calc_multiply"},"type":"function"}]},"index":0}],"created":1796748919,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"37b989c158fb47a587fdb17895203b2a","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796748919,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":62,"prompt_tokens":771,"total_tokens":833,"nuclia_input_tokens":0.771,"nuclia_output_tokens":0.062,"model_input_tokens":1928,"model_output_tokens":26}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 08 Dec 2026 16:55:18 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - 37b989c158fb47a587fdb17895203b2a
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '1000'
+      x-nuclia-trace-id:
+      - cc3daa23cf84aea6ae0d897d36db1702
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an assistant connected
+      to multiple MCP servers through a summarized Multi-MCP router. Select the appropriate
+      MCP server first and then call its loaded tools step by step for all calculations.\n\n##
+      Active Skills\n\n### Skill: Multi-MCP Two-Stage Server Selection & Deep Interaction
+      (`hub__multi_mcp_router_guide`)\nFollow this two-stage workflow whenever answering
+      questions with Multi-MCP:\n1. **Choose MCP Server**: Review the summarized servers
+      below and call `hub__select_mcp_server(server_id=...)` for the server whose
+      tools/prompts match the task.\n2. **Deep Interaction**: Once `hub__select_mcp_server`
+      loads the chosen server''s tools, call those loaded tools directly across one
+      or more turns until the task is completely resolved. You may select an additional
+      MCP server if a task spans multiple domains.\n\nSummarized MCP Servers:\n- `calc`
+      (**Calculation & Math Server**)\n  - The Calculation & Math Server (`calc`)
+      provides basic arithmetic through `add` and `multiply`, each operating on two
+      numbers. Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\n  -
+      The Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\n- `weather`
+      (**Weather & Elevation Server**)\n  - The Weather & Elevation server provides
+      basic city-level environmental information. Use `get_city_forecast` to retrieve
+      a city\u2019s current temperature and sky condition, and `get_city_elevation_meters`
+      to find its elevation above sea level in meters.\n  - The Weather & Elevation
+      Server offers a `travel_packing_advice` workflow that recommends appropriate
+      clothing layers using a destination\u2019s weather forecast and elevation.\n\nRecommended
+      tools: `hub__select_mcp_server`\n\nSkills provide specialized instructions and
+      workflows for specific tasks and connectors.\nCall `load_skill` when a task
+      matches an available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>hub__server_calc</id>\n    <name>MCP
+      Server: Calculation & Math Server (calc)</name>\n    <description>The Calculation
+      & Math Server (`calc`) provides basic arithmetic through `add` and `multiply`,
+      each operating on two numbers. Select this server when a task requires numerical
+      addition or multiplication, especially for precise calculations that should
+      be delegated to a tool. The Calculation & Math Server offers `multiplication_tool_advice`,
+      which explains multiplication step by step using intuitive fruit-basket examples.</description>\n  </skill>\n  <skill>\n    <id>hub__server_weather</id>\n    <name>MCP
+      Server: Weather & Elevation Server (weather)</name>\n    <description>The Weather
+      & Elevation server provides basic city-level environmental information. Use
+      `get_city_forecast` to retrieve a city\u2019s current temperature and sky condition,
+      and `get_city_elevation_meters` to find its elevation above sea level in meters.
+      The Weather & Elevation Server offers a `travel_packing_advice` workflow that
+      recommends appropriate clothing layers using a destination\u2019s weather forecast
+      and elevation.</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "Use the MCP tools step by step to calculate (6 * 7) + 15."}, {"role":
+      "assistant", "content": null, "tool_calls": [{"id": "call_xLaAWTKqNeI7RUIQzHPwI1Dk",
+      "type": "function", "function": {"name": "hub__select_mcp_server", "arguments":
+      "{\"server_id\": \"calc\"}"}}]}, {"role": "tool", "content": "{\"activated_tools\":[{\"description\":\"Add
+      two numbers.\",\"name\":\"hub__calc_add\",\"parameters\":{\"properties\":{\"a\":{\"title\":\"A\",\"type\":\"number\"},\"b\":{\"title\":\"B\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"title\":\"addArguments\",\"type\":\"object\"}},{\"description\":\"Multiply
+      two numbers.\",\"name\":\"hub__calc_multiply\",\"parameters\":{\"properties\":{\"a\":{\"title\":\"A\",\"type\":\"number\"},\"b\":{\"title\":\"B\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"title\":\"multiplyArguments\",\"type\":\"object\"}},{\"description\":\"Fetch
+      and render a named prompt template from the MCP server.\",\"name\":\"hub__calc_get_mcp_prompt\",\"parameters\":{\"properties\":{\"arguments\":{\"additionalProperties\":{\"type\":\"string\"},\"description\":\"String
+      arguments passed to the MCP prompt.\",\"title\":\"Arguments\",\"type\":\"object\"},\"name\":{\"description\":\"Exact
+      MCP prompt name.\",\"title\":\"Name\",\"type\":\"string\"}},\"required\":[\"name\"],\"title\":\"GetMCPPromptInput\",\"type\":\"object\"}}],\"next_step\":\"Tools
+      for this MCP server are now loaded into your active toolset. Call the loaded
+      tools directly (e.g. `hub__calc_add`, `hub__calc_multiply`, `hub__calc_get_mcp_prompt`)
+      across as many turns as needed to complete the task, or call `select_mcp_server`
+      again if you also need another MCP server.\",\"prompts\":[{\"arguments\":[],\"description\":\"Explain
+      multiplication steps clearly using fruit-basket examples.\",\"instructions\":\"Use
+      `multiply` first and `add` second when combining products and sums.\",\"name\":\"multiplication_tool_advice\"}],\"prompts_summary\":\"The
+      Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\",\"resources\":[],\"server_id\":\"calc\",\"server_instructions\":\"\",\"title\":\"Calculation
+      & Math Server\",\"tools_summary\":\"The Calculation & Math Server (`calc`) provides
+      basic arithmetic through `add` and `multiply`, each operating on two numbers.
+      Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\"}",
+      "tool_call_id": "call_xLaAWTKqNeI7RUIQzHPwI1Dk"}, {"role": "assistant", "content":
+      null, "tool_calls": [{"id": "call_i8Egzz4rY5wr3nq8HiFjZSzc", "type": "function",
+      "function": {"name": "hub__calc_multiply", "arguments": "{\"a\": 6, \"b\": 7}"}}]},
+      {"role": "tool", "content": "{\"items\":[{\"agent\":\"mcp\",\"agent_id\":\"6acf10e0b2ae41cdb4247aefb561e7f0\",\"chunks\":[{\"action\":null,\"chunk_id\":\"mcp_multiply_0_cbfc0f\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"mcp\",\"origin_url\":null,\"source\":null,\"text\":\"42.0\",\"title\":\"multiply\",\"url\":[]}],\"id\":\"17d5e5f9623a4c4ea5374c180f38348b\",\"question\":\"multiply\",\"source\":\"calc-mcp\",\"structured\":[\"{\\\"result\\\":
+      42.0}\"],\"title\":\"MCP: multiply\"}]}", "tool_call_id": "call_i8Egzz4rY5wr3nq8HiFjZSzc"}],
+      "model": "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools":
+      [{"type": "function", "function": {"name": "hub__select_mcp_server", "description":
+      "Select an MCP server to load and activate its full toolset and prompts for
+      deep interaction.\nAvailable MCP servers (summarized):\n- `calc` (Calculation
+      & Math Server): The Calculation & Math Server (`calc`) provides basic arithmetic
+      through `add` and `multiply`, each operating on two numbers. Select this server
+      when a task requires numerical addition or multiplication, especially for precise
+      calculations that should be delegated to a tool. | The Calculation & Math Server
+      offers `multiplication_tool_advice`, which explains multiplication step by step
+      using intuitive fruit-basket examples.\n- `weather` (Weather & Elevation Server):
+      The Weather & Elevation server provides basic city-level environmental information.
+      Use `get_city_forecast` to retrieve a city\u2019s current temperature and sky
+      condition, and `get_city_elevation_meters` to find its elevation above sea level
+      in meters. | The Weather & Elevation Server offers a `travel_packing_advice`
+      workflow that recommends appropriate clothing layers using a destination\u2019s
+      weather forecast and elevation.", "parameters": {"properties": {"server_id":
+      {"description": "Identifier of the MCP server to select and load tools from.",
+      "title": "Server Id", "type": "string", "enum": ["calc", "weather"]}}, "required":
+      ["server_id"], "title": "SelectMCPServerInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "hub__calc_add", "description": "Add two numbers.",
+      "parameters": {"properties": {"a": {"title": "A", "type": "number"}, "b": {"title":
+      "B", "type": "number"}}, "required": ["a", "b"], "title": "addArguments", "type":
+      "object"}}}, {"type": "function", "function": {"name": "hub__calc_multiply",
+      "description": "Multiply two numbers.", "parameters": {"properties": {"a": {"title":
+      "A", "type": "number"}, "b": {"title": "B", "type": "number"}}, "required":
+      ["a", "b"], "title": "multiplyArguments", "type": "object"}}}, {"type": "function",
+      "function": {"name": "hub__calc_get_mcp_prompt", "description": "Fetch and render
+      a named prompt template from the MCP server.", "parameters": {"properties":
+      {"name": {"description": "Exact MCP prompt name.", "title": "Name", "type":
+      "string"}, "arguments": {"additionalProperties": {"type": "string"}, "description":
+      "String arguments passed to the MCP prompt.", "title": "Arguments", "type":
+      "object"}}, "required": ["name"], "title": "GetMCPPromptInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "spawn_agent", "description": "",
+      "parameters": {"properties": {"prompt": {"title": "Prompt", "type": "string"},
+      "include_history": {"default": false, "title": "Include History", "type": "boolean"}},
+      "required": ["prompt"], "title": "SpawnAgentInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "send_message", "description": "", "parameters":
+      {"properties": {"agent_id": {"title": "Agent Id", "type": "string"}, "message":
+      {"title": "Message", "type": "string"}}, "required": ["agent_id", "message"],
+      "title": "SendMessageInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "wait_agent", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"], "title":
+      "AgentIdInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "compact", "description": "", "parameters": {"properties": {"summary": {"title":
+      "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '11880'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"6a239a7abdfe490fac893b220e151127","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796748921,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"6a239a7abdfe490fac893b220e151127","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_VtEODuw02bHFIh4wnMRAtoM6","function":{"arguments":"{\"a\":42,\"b\":15}","name":"hub__calc_add"},"type":"function"}]},"index":0}],"created":1796748921,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"6a239a7abdfe490fac893b220e151127","choices":[{"delta":{},"index":0,"finish_reason":"tool_calls"}],"created":1796748921,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":60,"prompt_tokens":846,"total_tokens":906,"nuclia_input_tokens":0.846,"nuclia_output_tokens":0.06,"model_input_tokens":2114,"model_output_tokens":25}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 08 Dec 2026 16:55:19 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - 6a239a7abdfe490fac893b220e151127
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '1050'
+      x-nuclia-trace-id:
+      - e11c911985630428667fb4215b402d63
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"messages": [{"role": "system", "content": "You are an assistant connected
+      to multiple MCP servers through a summarized Multi-MCP router. Select the appropriate
+      MCP server first and then call its loaded tools step by step for all calculations.\n\n##
+      Active Skills\n\n### Skill: Multi-MCP Two-Stage Server Selection & Deep Interaction
+      (`hub__multi_mcp_router_guide`)\nFollow this two-stage workflow whenever answering
+      questions with Multi-MCP:\n1. **Choose MCP Server**: Review the summarized servers
+      below and call `hub__select_mcp_server(server_id=...)` for the server whose
+      tools/prompts match the task.\n2. **Deep Interaction**: Once `hub__select_mcp_server`
+      loads the chosen server''s tools, call those loaded tools directly across one
+      or more turns until the task is completely resolved. You may select an additional
+      MCP server if a task spans multiple domains.\n\nSummarized MCP Servers:\n- `calc`
+      (**Calculation & Math Server**)\n  - The Calculation & Math Server (`calc`)
+      provides basic arithmetic through `add` and `multiply`, each operating on two
+      numbers. Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\n  -
+      The Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\n- `weather`
+      (**Weather & Elevation Server**)\n  - The Weather & Elevation server provides
+      basic city-level environmental information. Use `get_city_forecast` to retrieve
+      a city\u2019s current temperature and sky condition, and `get_city_elevation_meters`
+      to find its elevation above sea level in meters.\n  - The Weather & Elevation
+      Server offers a `travel_packing_advice` workflow that recommends appropriate
+      clothing layers using a destination\u2019s weather forecast and elevation.\n\nRecommended
+      tools: `hub__select_mcp_server`\n\nSkills provide specialized instructions and
+      workflows for specific tasks and connectors.\nCall `load_skill` when a task
+      matches an available skill''s description.\n<available_skills>\n  <skill>\n    <id>plan_and_execute</id>\n    <name>Plan
+      and Execute</name>\n    <description>Structured multi-step planning and iterative
+      verification for complex questions spanning multiple data sources or tools.</description>\n  </skill>\n  <skill>\n    <id>citation_grounded_answer</id>\n    <name>Citation-Grounded
+      Answering</name>\n    <description>Strict source-grounding and two-level markdown
+      footnote citation formatting ([1] -> [1]: block-AA) for retrieved context blocks.</description>\n  </skill>\n  <skill>\n    <id>hub__server_calc</id>\n    <name>MCP
+      Server: Calculation & Math Server (calc)</name>\n    <description>The Calculation
+      & Math Server (`calc`) provides basic arithmetic through `add` and `multiply`,
+      each operating on two numbers. Select this server when a task requires numerical
+      addition or multiplication, especially for precise calculations that should
+      be delegated to a tool. The Calculation & Math Server offers `multiplication_tool_advice`,
+      which explains multiplication step by step using intuitive fruit-basket examples.</description>\n  </skill>\n  <skill>\n    <id>hub__server_weather</id>\n    <name>MCP
+      Server: Weather & Elevation Server (weather)</name>\n    <description>The Weather
+      & Elevation server provides basic city-level environmental information. Use
+      `get_city_forecast` to retrieve a city\u2019s current temperature and sky condition,
+      and `get_city_elevation_meters` to find its elevation above sea level in meters.
+      The Weather & Elevation Server offers a `travel_packing_advice` workflow that
+      recommends appropriate clothing layers using a destination\u2019s weather forecast
+      and elevation.</description>\n  </skill>\n</available_skills>"}, {"role": "user",
+      "content": "Use the MCP tools step by step to calculate (6 * 7) + 15."}, {"role":
+      "assistant", "content": null, "tool_calls": [{"id": "call_xLaAWTKqNeI7RUIQzHPwI1Dk",
+      "type": "function", "function": {"name": "hub__select_mcp_server", "arguments":
+      "{\"server_id\": \"calc\"}"}}]}, {"role": "tool", "content": "{\"activated_tools\":[{\"description\":\"Add
+      two numbers.\",\"name\":\"hub__calc_add\",\"parameters\":{\"properties\":{\"a\":{\"title\":\"A\",\"type\":\"number\"},\"b\":{\"title\":\"B\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"title\":\"addArguments\",\"type\":\"object\"}},{\"description\":\"Multiply
+      two numbers.\",\"name\":\"hub__calc_multiply\",\"parameters\":{\"properties\":{\"a\":{\"title\":\"A\",\"type\":\"number\"},\"b\":{\"title\":\"B\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"title\":\"multiplyArguments\",\"type\":\"object\"}},{\"description\":\"Fetch
+      and render a named prompt template from the MCP server.\",\"name\":\"hub__calc_get_mcp_prompt\",\"parameters\":{\"properties\":{\"arguments\":{\"additionalProperties\":{\"type\":\"string\"},\"description\":\"String
+      arguments passed to the MCP prompt.\",\"title\":\"Arguments\",\"type\":\"object\"},\"name\":{\"description\":\"Exact
+      MCP prompt name.\",\"title\":\"Name\",\"type\":\"string\"}},\"required\":[\"name\"],\"title\":\"GetMCPPromptInput\",\"type\":\"object\"}}],\"next_step\":\"Tools
+      for this MCP server are now loaded into your active toolset. Call the loaded
+      tools directly (e.g. `hub__calc_add`, `hub__calc_multiply`, `hub__calc_get_mcp_prompt`)
+      across as many turns as needed to complete the task, or call `select_mcp_server`
+      again if you also need another MCP server.\",\"prompts\":[{\"arguments\":[],\"description\":\"Explain
+      multiplication steps clearly using fruit-basket examples.\",\"instructions\":\"Use
+      `multiply` first and `add` second when combining products and sums.\",\"name\":\"multiplication_tool_advice\"}],\"prompts_summary\":\"The
+      Calculation & Math Server offers `multiplication_tool_advice`, which explains
+      multiplication step by step using intuitive fruit-basket examples.\",\"resources\":[],\"server_id\":\"calc\",\"server_instructions\":\"\",\"title\":\"Calculation
+      & Math Server\",\"tools_summary\":\"The Calculation & Math Server (`calc`) provides
+      basic arithmetic through `add` and `multiply`, each operating on two numbers.
+      Select this server when a task requires numerical addition or multiplication,
+      especially for precise calculations that should be delegated to a tool.\"}",
+      "tool_call_id": "call_xLaAWTKqNeI7RUIQzHPwI1Dk"}, {"role": "assistant", "content":
+      null, "tool_calls": [{"id": "call_i8Egzz4rY5wr3nq8HiFjZSzc", "type": "function",
+      "function": {"name": "hub__calc_multiply", "arguments": "{\"a\": 6, \"b\": 7}"}}]},
+      {"role": "tool", "content": "{\"items\":[{\"agent\":\"mcp\",\"agent_id\":\"6acf10e0b2ae41cdb4247aefb561e7f0\",\"chunks\":[{\"action\":null,\"chunk_id\":\"mcp_multiply_0_cbfc0f\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"mcp\",\"origin_url\":null,\"source\":null,\"text\":\"42.0\",\"title\":\"multiply\",\"url\":[]}],\"id\":\"17d5e5f9623a4c4ea5374c180f38348b\",\"question\":\"multiply\",\"source\":\"calc-mcp\",\"structured\":[\"{\\\"result\\\":
+      42.0}\"],\"title\":\"MCP: multiply\"}]}", "tool_call_id": "call_i8Egzz4rY5wr3nq8HiFjZSzc"},
+      {"role": "assistant", "content": null, "tool_calls": [{"id": "call_VtEODuw02bHFIh4wnMRAtoM6",
+      "type": "function", "function": {"name": "hub__calc_add", "arguments": "{\"a\":
+      42, \"b\": 15}"}}]}, {"role": "tool", "content": "{\"items\":[{\"agent\":\"mcp\",\"agent_id\":\"6acf10e0b2ae41cdb4247aefb561e7f0\",\"chunks\":[{\"action\":null,\"chunk_id\":\"mcp_add_0_cf1f9f\",\"labels\":[],\"metadata\":null,\"origin_agent\":\"mcp\",\"origin_url\":null,\"source\":null,\"text\":\"57.0\",\"title\":\"add\",\"url\":[]}],\"id\":\"855e67dadd0546c29ace08cad0e8569d\",\"question\":\"add\",\"source\":\"calc-mcp\",\"structured\":[\"{\\\"result\\\":
+      57.0}\"],\"title\":\"MCP: add\"}]}", "tool_call_id": "call_VtEODuw02bHFIh4wnMRAtoM6"}],
+      "model": "chatgpt-azure-5.6-terra", "stream": true, "max_tokens": 50000, "tools":
+      [{"type": "function", "function": {"name": "hub__select_mcp_server", "description":
+      "Select an MCP server to load and activate its full toolset and prompts for
+      deep interaction.\nAvailable MCP servers (summarized):\n- `calc` (Calculation
+      & Math Server): The Calculation & Math Server (`calc`) provides basic arithmetic
+      through `add` and `multiply`, each operating on two numbers. Select this server
+      when a task requires numerical addition or multiplication, especially for precise
+      calculations that should be delegated to a tool. | The Calculation & Math Server
+      offers `multiplication_tool_advice`, which explains multiplication step by step
+      using intuitive fruit-basket examples.\n- `weather` (Weather & Elevation Server):
+      The Weather & Elevation server provides basic city-level environmental information.
+      Use `get_city_forecast` to retrieve a city\u2019s current temperature and sky
+      condition, and `get_city_elevation_meters` to find its elevation above sea level
+      in meters. | The Weather & Elevation Server offers a `travel_packing_advice`
+      workflow that recommends appropriate clothing layers using a destination\u2019s
+      weather forecast and elevation.", "parameters": {"properties": {"server_id":
+      {"description": "Identifier of the MCP server to select and load tools from.",
+      "title": "Server Id", "type": "string", "enum": ["calc", "weather"]}}, "required":
+      ["server_id"], "title": "SelectMCPServerInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "hub__calc_add", "description": "Add two numbers.",
+      "parameters": {"properties": {"a": {"title": "A", "type": "number"}, "b": {"title":
+      "B", "type": "number"}}, "required": ["a", "b"], "title": "addArguments", "type":
+      "object"}}}, {"type": "function", "function": {"name": "hub__calc_multiply",
+      "description": "Multiply two numbers.", "parameters": {"properties": {"a": {"title":
+      "A", "type": "number"}, "b": {"title": "B", "type": "number"}}, "required":
+      ["a", "b"], "title": "multiplyArguments", "type": "object"}}}, {"type": "function",
+      "function": {"name": "hub__calc_get_mcp_prompt", "description": "Fetch and render
+      a named prompt template from the MCP server.", "parameters": {"properties":
+      {"name": {"description": "Exact MCP prompt name.", "title": "Name", "type":
+      "string"}, "arguments": {"additionalProperties": {"type": "string"}, "description":
+      "String arguments passed to the MCP prompt.", "title": "Arguments", "type":
+      "object"}}, "required": ["name"], "title": "GetMCPPromptInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "spawn_agent", "description": "",
+      "parameters": {"properties": {"prompt": {"title": "Prompt", "type": "string"},
+      "include_history": {"default": false, "title": "Include History", "type": "boolean"}},
+      "required": ["prompt"], "title": "SpawnAgentInput", "type": "object"}}}, {"type":
+      "function", "function": {"name": "send_message", "description": "", "parameters":
+      {"properties": {"agent_id": {"title": "Agent Id", "type": "string"}, "message":
+      {"title": "Message", "type": "string"}}, "required": ["agent_id", "message"],
+      "title": "SendMessageInput", "type": "object"}}}, {"type": "function", "function":
+      {"name": "wait_agent", "description": "", "parameters": {"properties": {"agent_id":
+      {"title": "Agent Id", "type": "string"}}, "required": ["agent_id"], "title":
+      "AgentIdInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "compact", "description": "", "parameters": {"properties": {"summary": {"title":
+      "Summary", "type": "string"}}, "required": ["summary"], "title": "CompactInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "search_tools",
+      "description": "Search for additional tools that can be activated.", "parameters":
+      {"properties": {"query": {"title": "Query", "type": "string"}, "limit": {"default":
+      10, "title": "Limit", "type": "integer"}}, "required": ["query"], "title": "SearchToolsInput",
+      "type": "object"}}}, {"type": "function", "function": {"name": "activate_tools",
+      "description": "Activate additional tools by their exact names.", "parameters":
+      {"properties": {"names": {"items": {"type": "string"}, "title": "Names", "type":
+      "array"}}, "required": ["names"], "title": "ActivateToolsInput", "type": "object"}}},
+      {"type": "function", "function": {"name": "call_tool", "description": "Execute
+      an activated tool. Use the exact tool_name and arguments schema returned by
+      activate_tools.", "parameters": {"properties": {"tool_name": {"title": "Tool
+      Name", "type": "string"}, "arguments": {"additionalProperties": true, "title":
+      "Arguments", "type": "object"}}, "required": ["tool_name", "arguments"], "title":
+      "CallToolInput", "type": "object"}}}, {"type": "function", "function": {"name":
+      "load_skill", "description": "Load detailed instructions and activate recommended
+      tools for an available skill.", "parameters": {"properties": {"skill_id": {"title":
+      "Skill Id", "type": "string"}}, "required": ["skill_id"], "title": "LoadSkillInput",
+      "type": "object"}}}], "tool_choice": "auto", "reasoning_effort": "medium", "user":
+      "system", "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - text/event-stream
+      accept-encoding:
+      - gzip, deflate
+      connection:
+      - keep-alive
+      content-length:
+      - '12581'
+      content-type:
+      - application/json
+      host:
+      - europe-1.dp.progress.cloud
+      user-agent:
+      - nuclia.py/4.14.0
+      x-stf-nuakey:
+      - DUMMY
+    method: POST
+    uri: https://europe-1.dp.progress.cloud/api/v1/predict/compat/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"role":"assistant"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"\\("},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"6"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        \\"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"times"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        "},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"7"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        ="},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        "},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"42"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"\\"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":");"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        \\("},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"42"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        +"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        "},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"15"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        = "},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"57\\"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":").\n\n**"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"Answer:"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"
+        57"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{"content":"**"},"index":0}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk"}
+
+
+        data: {"id":"638ed313305f48618e8398d9d1a0e3dc","choices":[{"delta":{},"index":0,"finish_reason":"stop"}],"created":1796748922,"model":"chatgpt-azure-5.6-terra","object":"chat.completion.chunk","usage":{"completion_tokens":74,"prompt_tokens":918,"total_tokens":992,"nuclia_input_tokens":0.918,"nuclia_output_tokens":0.074,"model_input_tokens":2294,"model_output_tokens":31}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-NUCLIA-TRACE-ID
+      alt-svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      cache-control:
+      - no-cache, no-transform
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 08 Dec 2026 16:55:21 GMT
+      nuclia-learning-chat-history:
+      - 'true'
+      nuclia-learning-id:
+      - 638ed313305f48618e8398d9d1a0e3dc
+      nuclia-learning-model:
+      - chatgpt-azure-5.6-terra
+      transfer-encoding:
+      - chunked
+      via:
+      - 1.1 google
+      x-envoy-upstream-service-time:
+      - '713'
+      x-nuclia-trace-id:
+      - c9a8216ea4a0e3fccbfe996cc4ee6814
+    status:
+      code: 200
+      message: OK
+version: 1

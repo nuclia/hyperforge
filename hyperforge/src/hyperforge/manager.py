@@ -106,9 +106,15 @@ class Manager:
     drivers: Dict[str, Driver]
     nua: AsyncNuaClient
 
-    def __init__(self, *, send_rao_origin: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        send_rao_origin: bool = True,
+        allow_private_network_endpoints: bool = False,
+    ) -> None:
         self.drivers: Dict[str, Driver] = {}
         self.send_rao_origin = send_rao_origin
+        self.allow_private_network_endpoints = allow_private_network_endpoints
 
     @classmethod
     async def from_config(
@@ -118,7 +124,10 @@ class Manager:
         allow_private_network_endpoints: bool = False,
         send_rao_origin: bool = True,
     ):
-        manager = cls(send_rao_origin=send_rao_origin)
+        manager = cls(
+            send_rao_origin=send_rao_origin,
+            allow_private_network_endpoints=allow_private_network_endpoints,
+        )
 
         manager.nua = nua
         for driver in drivers:

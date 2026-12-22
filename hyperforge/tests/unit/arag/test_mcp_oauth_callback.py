@@ -21,7 +21,7 @@ _TEST_KEY = Fernet.generate_key().decode()
 _ROUTING = MCPOAuthRoutingParams(
     account_id="acct-1",
     agent_id="agent-1",
-    workflow_id="wf-1",
+    config_id="wf-1",
     session_id="sess-1",
     question_id="q-1",
     oauth_uuid="q-1",
@@ -45,12 +45,11 @@ def _inject_key(monkeypatch):
 
 def _make_app():
     """Return a minimal FastAPI app that mounts only the oauth router."""
-    from fastapi import FastAPI
-
+    from hyperforge.api.request import HyperforgeApplication
     from hyperforge.api.settings import Settings
-    from hyperforge.api.v1.router import router
+    from hyperforge.api.v2.router import router
 
-    app = FastAPI()
+    app = HyperforgeApplication()
     app.settings = Settings()
     app.broker = AsyncMock()
     app.include_router(router)

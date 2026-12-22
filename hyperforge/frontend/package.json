@@ -16,7 +16,7 @@
     "pinia": "^3.0.0",
     "uuid": "14.0.3",
     "vue": "^3.4.0",
-    "vue-router": "^5.0.0"
+    "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@types/uuid": "^9.0.7",

@@ -10,16 +10,20 @@ if TYPE_CHECKING:
 import nucliadb_telemetry.context
 import nucliadb_telemetry.metrics
 import prometheus_client
-from lru import LRU
 from nucliadb_telemetry import errors
 from nucliadb_telemetry.utils import get_telemetry
 from opentelemetry import trace
 
 from hyperforge.broker import Broker
-from hyperforge.configure import load_all_configurations, scan
+from hyperforge.configure import (
+    load_all_configurations,
+    load_entry_point_plugins,
+    scan,
+)
 from hyperforge.db.agents import AgentManager
 from hyperforge.engine import State, get_state
 from hyperforge.errors import actionable_exception_group, exception_detail
+from hyperforge.harness.turn import InteractionChannel, TurnRequest, TurnResult
 from hyperforge.interaction import (
     AnswerOperation,
     AragAnswer,
@@ -27,7 +31,6 @@ from hyperforge.interaction import (
     Feedback,
     OAuthAuthenticateURL,
 )
-from hyperforge.memory.memory import QuestionMemory
 from hyperforge.pubsub import (
     AgentAnswer,
     AgentDone,
@@ -41,7 +44,10 @@ from hyperforge.pubsub import (
 from hyperforge.server import SERVICE_NAME, logger
 from hyperforge.server.cache import Cache
 from hyperforge.server.settings import Settings
-from hyperforge.server.utils import get_memory
+from hyperforge.server.utils import (
+    close_managed_postgres_databases,
+    resolve_session_backends,
+)
 from hyperforge.server.web import WebServer, start_health_check
 
 HOSTNAME = os.environ.get("HOSTNAME", "arag-server").encode()
@@ -71,12 +77,11 @@ class SessionManager:
         settings: Settings,
         broker: Broker,
         agent_manager: Union[AgentManager, "StaticAgentManager"],
-        cache: Cache,
+        cache: Cache | None = None,
     ):
         self.settings = settings
         self.agent_manager = agent_manager
         self.broker = broker
-        self.memory: LRU = LRU(800)
         self.activation_task: asyncio.Task | None = None
         self.tasks = []
         self.cache = cache
@@ -102,20 +107,19 @@ class SessionManager:
                 errors.capture_exception(e)
 
     async def initialize(self, health_check: bool = True) -> None:
-
         for load_module in self.settings.load_modules:
             try:
                 scan(load_module)
                 load_all_configurations(load_module)
             except ImportError:
                 logger.error(f"Module {load_module} could not be loaded")
+        load_entry_point_plugins()
 
         self.activation_task = asyncio.create_task(self.activation_listener())
         if health_check and self.settings.health_check_enabled:
             self.server = await start_health_check()
 
     async def finalize(self):
-
         for task in self.tasks:
             if not task.done():
                 task.cancel()
@@ -125,8 +129,8 @@ class SessionManager:
             await self.server.shutdown()
             self.server = None
         await self.broker.finalize()
-
         await self.agent_manager.finalize()
+        await close_managed_postgres_databases()
 
     def _remove_task(self, task: asyncio.Task):
         if task in self.tasks:
@@ -151,16 +155,24 @@ class SessionManager:
                 message.agent_id,
                 message.session,
                 message.question_id,
-                message.workflow_id,
+                "default",
             )
 
-            # Get or load session
             config = await self.agent_manager.get_agent_config(
                 account=message.account,
                 agent_id=message.agent_id,
                 internal_nucliadb_url=self.settings.internal_nucliadb_url,
-                workflow_id=message.workflow_id,
             )
+
+            harness_storage, harness_memory = await resolve_session_backends(
+                settings=self.settings,
+                agent_manager=self.agent_manager,
+                account_id=message.account,
+                agent_id=message.agent_id,
+                session_id=message.session,
+                memory_config=config.memory,
+            )
+            audit_sink = getattr(self.agent_manager, "audit_store", None)
 
             state = await get_state(
                 agent_id=message.agent_id,
@@ -172,32 +184,21 @@ class SessionManager:
                 account=message.account,
                 kbid=None if self.settings.standalone else message.agent_id,
                 allow_private_network_endpoints=self.settings.allow_private_network_endpoints,
+                storage=harness_storage,
+                harness_memory=harness_memory,
+                audit_sink=audit_sink,
             )
 
-            if message.session not in self.memory:
-                memory = await get_memory(
-                    settings=self.settings,
-                    session=message.session,
-                    cache=self.cache,
-                    config=config.memory,
-                    agent=message.agent_id,
-                    workflow_id=message.workflow_id,
-                    account_id=message.account,
-                )
-                # Ephemeral sessions are short-lived and should not be persisted in
-                # the shared LRU cache across activations.
-                if message.session != "ephemeral":
-                    self.memory[message.session] = memory
-            else:
-                memory = self.memory[message.session]
-
-            memory.rules = config.rules.rules
-
-            question = memory.start_question(
-                message.question,
+            turn_request = TurnRequest(
+                question=message.question,
+                session_id=message.session,
+                agent_id=message.agent_id,
+                account_id=message.account,
+                config_id="default",
                 question_id=message.question_id,
-                headers=message.headers,
-                arguments=message.arguments,
+                headers=dict(message.headers),
+                arguments=dict(message.arguments),
+                rules=list(config.rules.rules),
                 streaming=message.streaming,
                 chat_history=message.chat_history,
             )
@@ -206,10 +207,10 @@ class SessionManager:
                 self.answer(
                     message.account,
                     message.agent_id,
-                    message.workflow_id,
+                    "default",
                     topic,
                     state,
-                    question,
+                    turn_request,
                 )
             )
             task.add_done_callback(self._remove_task)
@@ -251,14 +252,14 @@ class SessionManager:
         agent_id: str,
         session: str,
         question: str,
-        workflow_id: str = "default",
+        config_id: str = "default",
     ):
         return self.settings.answers_subject.format(
             account=account,
             agent_id=agent_id,
             session=session,
             question=question,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
 
     async def send_message(
@@ -268,7 +269,6 @@ class SessionManager:
     ) -> None:
         try:
             await self.broker.publish(topic, message)
-
         except Exception as e:
             logger.exception("Error publishing answer to %s", topic)
             errors.capture_exception(e)
@@ -284,7 +284,7 @@ class SessionManager:
         account_id: str,
         agent_id: str,
         session_id: str,
-        workflow_id: str,
+        config_id: str,
         question_uuid: str,
         oauth_uuid: str,
         timeout_ms: int = 300000,
@@ -295,11 +295,8 @@ class SessionManager:
             session=session_id,
             question=question_uuid,
             oauth_uuid=oauth_uuid,
-            workflow_id=workflow_id,
+            config_id=config_id,
         )
-        # Cap the XREAD block time so it doesn't exceed the overall question
-        # timeout.  We leave a 10 s margin so the caller can still handle the
-        # None return before the outer asyncio.timeout fires.
         margin_ms = 10_000
         max_block_ms = self.settings.question_timeout_seconds * 1000 - margin_ms
         effective_timeout_ms = min(timeout_ms, max(max_block_ms, 0))
@@ -351,12 +348,13 @@ class SessionManager:
         self,
         account_id: str,
         agent_id: str,
-        workflow_id: str,
+        config_id: str,
         topic: str,
         state: State,
-        question_memory: QuestionMemory,
+        turn_request: TurnRequest,
     ):
         error = None
+        turn_result: TurnResult | None = None
 
         keepalive = asyncio.create_task(self.keep_alive(topic))
         observation = answer_observer()
@@ -364,23 +362,18 @@ class SessionManager:
         answer_running.inc()
 
         try:
-            callback = partial(self.callback, topic)
-            question_memory.set_callback_fn(callback)
-
-            feedback = partial(self.feedback, topic)
-            question_memory.set_feedback_fn(feedback)
-
-            oauth = partial(self.oauth, topic)
-            question_memory.set_oauth_fn(oauth)
-
-            oauth_callback = partial(
-                self.get_oauth_callback,
-                account_id,
-                agent_id,
-                question_memory.session.id,
-                workflow_id,
+            channel = InteractionChannel(
+                emit_answer=partial(self.callback, topic),
+                request_feedback=partial(self.feedback, topic),
+                request_oauth=partial(self.oauth, topic),
+                recv_oauth_callback=partial(
+                    self.get_oauth_callback,
+                    account_id,
+                    agent_id,
+                    turn_request.session_id,
+                    config_id,
+                ),
             )
-            question_memory.set_oauth_callback_fn(oauth_callback)
 
             await self.callback(
                 topic,
@@ -388,7 +381,9 @@ class SessionManager:
             )
 
             async with asyncio.timeout(self.settings.question_timeout_seconds):
-                await state.agent(question_memory, state.manager)
+                turn_result = await state.agent(
+                    turn_request, state.manager, channel=channel
+                )
 
         except BaseExceptionGroup as exc:
             error_group = actionable_exception_group(exc)
@@ -416,15 +411,21 @@ class SessionManager:
             topic,
             AragAnswer(
                 exception=error,
-                answer=question_memory.final_answer,
-                answer_citations=question_memory.final_answer_citations,
-                answer_urls=question_memory.final_answer_urls,
-                operation=AnswerOperation.ERROR
-                if error is not None
-                else AnswerOperation.ANSWER,
-                data_visualizations=question_memory.data_visualizations
-                if question_memory.data_visualizations
-                else None,
+                answer=turn_result.final_answer if turn_result else None,
+                answer_citations=(
+                    turn_result.final_answer_citations if turn_result else None
+                ),
+                answer_urls=turn_result.final_answer_urls if turn_result else [],
+                operation=(
+                    AnswerOperation.ERROR
+                    if error is not None
+                    else AnswerOperation.ANSWER
+                ),
+                data_visualizations=(
+                    turn_result.data_visualizations
+                    if turn_result and turn_result.data_visualizations
+                    else None
+                ),
             ),
         )
         await self.send_message(
@@ -432,16 +433,11 @@ class SessionManager:
             AgentDone(),
         )
 
-        try:
-            await question_memory.save()
+        if turn_result is not None:
             self.process_event(
                 "memory_saved",
-                {"account_id": account_id, "question_memory": question_memory},
+                {"account_id": account_id, "turn_result": turn_result},
             )
-        except Exception as e:
-            # Log memory errors but don't report them to the user
-            logger.exception("Error saving memory")
-            errors.capture_exception(e)
 
     def process_event(self, event_name: str, data: dict):
         if self.hooks is not None and event_name in self.hooks:
