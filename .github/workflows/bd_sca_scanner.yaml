@@ -11,6 +11,7 @@ on:
     branches:
       - main
     paths:
+      - '.github/workflows/bd_sca_scanner.yaml'
       - '**/*.lock'
       - '**/package.json'
       - '**/package-lock.json'
@@ -34,9 +35,9 @@ jobs:
         id: calculate-detect-args
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            echo "DETECT_ARGS=--detect.excluded.directories=.bridge --detect.included.detector.types=uv,npm --detect.uv.dependency.groups.excluded=dev --detect.timeout=600 --detect.excluded.detector.types=GIT --detect.blackduck.rapid.compare.mode=BOM_COMPARE_STRICT" >> $GITHUB_OUTPUT
+            echo "DETECT_ARGS=--detect.excluded.directories=.bridge --detect.included.detector.types=uv,npm --detect.uv.dependency.groups.excluded=dev --detect.npm.dependency.types.excluded=DEV --detect.timeout=600 --detect.excluded.detector.types=GIT --detect.blackduck.rapid.compare.mode=BOM_COMPARE_STRICT" >> $GITHUB_OUTPUT
           else
-            echo "DETECT_ARGS=--detect.excluded.directories=.bridge --detect.included.detector.types=uv,npm --detect.uv.dependency.groups.excluded=dev --detect.timeout=600 --detect.excluded.detector.types=GIT" >> $GITHUB_OUTPUT
+            echo "DETECT_ARGS=--detect.excluded.directories=.bridge --detect.included.detector.types=uv,npm --detect.uv.dependency.groups.excluded=dev --detect.npm.dependency.types.excluded=DEV --detect.timeout=600 --detect.excluded.detector.types=GIT" >> $GITHUB_OUTPUT
           fi
 
       - name: Run Black Duck SCA PR Scan
