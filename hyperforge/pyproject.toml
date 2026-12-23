@@ -34,6 +34,7 @@ dependencies = [
     "httpcore>=1.0.9,<1.1",
     "urllib3>=2.8.0,<3",
     "jinja2",
+    "pyyaml",
     "jsonschema",
     "RestrictedPython>=8.5",
     "databases[asyncpg]",
@@ -91,6 +92,7 @@ hyperforge-a2a-grpc = "hyperforge.a2a.run:run"
 hyperforge-sandbox = "hyperforge.server:sandbox.run"
 hyperforge-extract-openapi = "hyperforge.api.commands:extract_openapi"
 hyperforge-standalone = "hyperforge.standalone:run.run"
+hyperforge-mcp-proxy = "hyperforge.mcp_proxy.commands:run"
 
 [tool.ruff]
 extend = "../ruff.toml"
