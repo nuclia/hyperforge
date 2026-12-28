@@ -1,4 +1,6 @@
+import ast
 import os
+import re
 import sys
 from dataclasses import dataclass
 from functools import partial
@@ -39,6 +41,7 @@ from .model import (
     encode_protocol_value,
 )
 from .modules import (
+    ALLOWED_EXTRA_BUILTINS,
     ALLOWED_GLOBAL_MODULES,
     SAFE_BUILTIN_TYPES,
     WRITABLE_CONTAINER_TYPES,
@@ -73,17 +76,64 @@ def internal_import(
     return __import__(name, globals, locals, fromlist, level)
 
 
-def redacted_error(exc: BaseException, *, compiling: bool = False) -> str:
+_UNBOUND_LOCAL_RE = re.compile(
+    r"^(?:cannot access local variable|local variable) '([^']+)' "
+    r"(?:where it is not associated with a value|referenced before assignment)$"
+)
+
+
+def _source_name_identifiers(source: str | None) -> frozenset[str]:
+    if not source:
+        return frozenset()
+    try:
+        tree = ast.parse(source, mode="exec")
+    except SyntaxError:
+        return frozenset()
+    return frozenset(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
+
+
+def _extract_missing_name(exc: NameError) -> str | None:
+    if isinstance(exc.name, str):
+        return exc.name
+    if (
+        isinstance(exc, UnboundLocalError)
+        and len(exc.args) == 1
+        and isinstance(exc.args[0], str)
+    ):
+        match = _UNBOUND_LOCAL_RE.match(exc.args[0])
+        if match is not None:
+            return match.group(1)
+    return None
+
+
+def redacted_error(
+    exc: BaseException,
+    *,
+    compiling: bool = False,
+    source: str | None = None,
+) -> str:
     """Describe a generated-code failure without exposing runtime data.
 
     Compile errors only reflect the submitted source, so their message is kept.
-    Runtime messages may contain tool results and are reduced to the builtin type.
+    For NameError (and UnboundLocalError), the missing identifier is included
+    only when it appears literally as a name in the submitted source.
+    Other runtime messages may contain tool results and are reduced to the builtin type.
     """
     if compiling and isinstance(exc, SyntaxError):
         detail = exc.msg if isinstance(exc.msg, str) else "; ".join(exc.msg)
         return f"{REDACTED_EXECUTION_ERROR}: {detail}"
     exc_type = type(exc)
     if exc_type.__module__ == "builtins":
+        if isinstance(exc, NameError):
+            missing_name = _extract_missing_name(exc)
+            if (
+                missing_name is not None
+                and missing_name.isidentifier()
+                and missing_name in _source_name_identifiers(source)
+            ):
+                return (
+                    f"{REDACTED_EXECUTION_ERROR} ({exc_type.__name__}: {missing_name})"
+                )
         return f"{REDACTED_EXECUTION_ERROR} ({exc_type.__name__})"
     return REDACTED_EXECUTION_ERROR
 
@@ -245,16 +295,7 @@ class PythonAgentWorker:
                             for name, value in safe_builtins.items()
                             if name not in BLOCKED_EXCEPTIONS
                         },
-                        "sum": sum,
-                        "min": min,
-                        "max": max,
-                        "any": any,
-                        "all": all,
-                        "map": map,
-                        "filter": filter,
-                        "reversed": reversed,
-                        "iter": iter,
-                        "next": next,
+                        **ALLOWED_EXTRA_BUILTINS,
                         "__import__": internal_import,
                         **{value.__name__: value for value in SAFE_BUILTIN_TYPES},
                     },
@@ -284,7 +325,9 @@ class PythonAgentWorker:
                 raise _OutputDeliveryFailed(REDACTED_EXECUTION_ERROR)
         except BaseException as exc:
             error = (
-                redacted_error(exc, compiling=compiling) if redact_errors else str(exc)
+                redacted_error(exc, compiling=compiling, source=code)
+                if redact_errors
+                else str(exc)
             )
             task = RestrictedPythonTask(
                 function="_error",

@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field, RootModel, field_serializer
 
 from hyperforge.codemode import RestrictedPythonTask, WorkerExecutionRequest
 from hyperforge.codemode import sandbox as sandbox_module
-from hyperforge.codemode.worker import guarded_module_attribute
+from hyperforge.codemode import worker as worker_module
+from hyperforge.codemode.worker import guarded_module_attribute, redacted_error
 from hyperforge.harness_sdk import (
     AgentHarness,
     CodeModeDispatch,
@@ -266,6 +267,18 @@ async def test_codemode_supports_common_aggregation_patterns(
             "raise SyntaxError('leak')",
             r"Generated code execution failed \(SyntaxError\)$",
         ),
+        (
+            "output(missing_helper(1))",
+            r"Generated code execution failed \(NameError: missing_helper\)$",
+        ),
+        (
+            "def f():\n    count = count + 1\nf()",
+            r"Generated code execution failed \(UnboundLocalError: count\)$",
+        ),
+        (
+            "raise NameError('secret_token')",
+            r"Generated code execution failed \(NameError\)$",
+        ),
     ],
 )
 async def test_codemode_reports_error_kind(code: str, expected: str) -> None:
@@ -276,6 +289,38 @@ async def test_codemode_reports_error_kind(code: str, expected: str) -> None:
             ToolCallContext(harness=harness, name=codemode.name),
             CodemodeInput(code=code).model_dump(),
         )
+
+
+@pytest.mark.asyncio
+async def test_codemode_name_error_redacts_runtime_tool_values_passed_as_name() -> None:
+    @tool()
+    async def get_secret(_context: ToolCallContext, _input: UpperInput) -> UpperOutput:
+        return UpperOutput(value="sensitive_runtime_identifier")
+
+    scoped = local_codemode()
+    harness = AgentHarness(
+        model="test", model_client=UnusedModel(), tools=[scoped, get_secret]
+    )
+
+    with pytest.raises(
+        RuntimeError, match=r"^Generated code execution failed \(NameError\)$"
+    ):
+        await scoped.execute(
+            _ctx(harness),
+            {
+                "code": (
+                    "res = get_secret(value='x')\n"
+                    "raise NameError('leak', name=res['value'])"
+                )
+            },
+        )
+    assert (
+        redacted_error(
+            NameError("leak", name="not-an-identifier!"),
+            source="x = 1",
+        )
+        == "Generated code execution failed (NameError)"
+    )
 
 
 @pytest.mark.asyncio
@@ -809,6 +854,94 @@ async def test_codemode_provides_collections_heapq_bisect_and_aggregate_builtins
         3,
         None,
     ]
+
+
+@pytest.mark.asyncio
+async def test_every_advertised_builtin_works_in_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    match = re.search(
+        r"builtins including ([^.]+)\.", codemode_module.CODEMODE_USAGE_GUIDANCE
+    )
+    assert match is not None
+    advertised = [
+        token.strip()
+        for part in match.group(1).replace(", and ", ", ").split(",")
+        if (token := part.strip())
+    ]
+    assert {
+        "len",
+        "range",
+        "sum",
+        "sorted",
+        "min",
+        "max",
+        "any",
+        "all",
+        "map",
+        "filter",
+        "reversed",
+        "enumerate",
+        "zip",
+        "set",
+        "iter",
+        "next",
+    }.issubset(advertised)
+
+    # Simulate older RestrictedPython (< 8.5) where `sorted` and `zip` are absent
+    # from `safe_builtins` so the worker's explicit builtins table is exercised.
+    stripped_safe_builtins = {
+        k: v
+        for k, v in worker_module.safe_builtins.items()
+        if k not in {"sorted", "zip", "enumerate", "set"}
+    }
+    monkeypatch.setattr(worker_module, "safe_builtins", stripped_safe_builtins)
+
+    builtin_probes: dict[str, tuple[str, Any]] = {
+        "len": ("len([1, 2, 3])", 3),
+        "range": ("list(range(3))", [0, 1, 2]),
+        "sum": ("sum([2, 1])", 3),
+        "sorted": ("sorted([2, 1])", [1, 2]),
+        "min": ("min([3, 1, 2])", 1),
+        "max": ("max([3, 1, 2])", 3),
+        "any": ("any([False, True])", True),
+        "all": ("all([True, True])", True),
+        "map": ("list(map(str, [1, 2]))", ["1", "2"]),
+        "filter": ("list(filter(None, [0, 1, 2]))", [1, 2]),
+        "reversed": ("list(reversed([1, 2]))", [2, 1]),
+        "enumerate": (
+            "[[i, v] for i, v in enumerate(['a', 'b'])]",
+            [[0, "a"], [1, "b"]],
+        ),
+        "zip": ("[[a, b] for a, b in zip([1, 2], ['x', 'y'])]", [[1, "x"], [2, "y"]]),
+        "set": (
+            "s = set([1, 2, 2])\ns.add(3)\ns.discard(1)\nsorted(s.union({4}))",
+            [2, 3, 4],
+        ),
+        "iter": ("list(iter([4, 5]))", [4, 5]),
+        "next": ("next(iter([9]))", 9),
+    }
+    assert set(advertised) == set(builtin_probes)
+
+    scoped = local_codemode()
+    harness = AgentHarness(model="test", model_client=UnusedModel())
+    for name in advertised:
+        expr_or_block, expected = builtin_probes[name]
+        code = (
+            f"{expr_or_block.rsplit(chr(10), 1)[0]}\noutput({expr_or_block.rsplit(chr(10), 1)[1]})"
+            if "\n" in expr_or_block
+            else f"output({expr_or_block})"
+        )
+        res = await scoped.execute(_ctx(harness), {"code": code})
+        assert res.value == expected, f"Builtin {name!r} failed"
+        # Also verify in the real isolated subprocess worker
+        iso_res = await codemode.execute(
+            ToolCallContext(harness=harness, name=codemode.name),
+            CodemodeInput(code=code).model_dump(),
+        )
+        assert iso_res.value == expected, f"Builtin {name!r} failed in isolated worker"
 
 
 @pytest.mark.asyncio
